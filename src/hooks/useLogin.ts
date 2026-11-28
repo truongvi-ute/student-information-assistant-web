@@ -5,7 +5,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { authService } from "@/services/auth.service";
 import { authStorage } from "@/utils/auth-storage";
 import { ApiClientError } from "@/lib/api/api-error";
-import { getDefaultHomeByRole } from "@/routes";
+import { ROUTES, getDefaultHomeByRole } from "@/routes";
 import { validateLoginForm } from "@/validations/auth.validation";
 
 interface UseLoginOptions {
@@ -93,8 +93,9 @@ export function useLogin(options?: UseLoginOptions) {
         response.user?.role ||
         authStorage.getUser()?.role;
 
-      const redirectTarget =
-        typeof router.query.redirect === "string" && router.query.redirect
+      const redirectTarget = response.mustChangePassword
+        ? ROUTES.AUTH.CHANGE_PASSWORD
+        : typeof router.query.redirect === "string" && router.query.redirect
           ? router.query.redirect
           : getDefaultHomeByRole(resolvedRole);
 
