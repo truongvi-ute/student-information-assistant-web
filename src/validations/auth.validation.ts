@@ -6,12 +6,35 @@ export function isValidEmail(email: string): boolean {
   return EMAIL_REGEX.test(email.trim());
 }
 
+// Kiểm tra chính sách mật khẩu khớp với Backend PasswordPolicy.java
+export function validatePasswordPolicy(password: string): string | null {
+  if (!password || !password.trim()) {
+    return "Vui lòng nhập mật khẩu.";
+  }
+
+  if (password.length < 6 || password.length > 72) {
+    return "Mật khẩu phải có độ dài từ 6 đến 72 ký tự.";
+  }
+
+  const hasLetter = /[a-zA-Z]/.test(password);
+  const hasDigit = /\d/.test(password);
+  if (!hasLetter || !hasDigit) {
+    return "Mật khẩu phải chứa ít nhất 1 chữ cái và 1 chữ số.";
+  }
+
+  return null;
+}
+
 // Kiểm tra tính hợp lệ dữ liệu đăng nhập
 export function validateLoginForm(identifier: string, password: string): string | null {
   const trimmed = identifier.trim();
 
   if (!trimmed) {
-    return "Vui lòng nhập Email sinh viên hoặc Mã số sinh viên (MSSV).";
+    return "Vui lòng nhập địa chỉ Email tài khoản.";
+  }
+
+  if (!isValidEmail(trimmed)) {
+    return "Địa chỉ email không đúng định dạng.";
   }
 
   if (!password) {
@@ -45,8 +68,9 @@ export function validateRegisterForm(
     return "Địa chỉ email không đúng định dạng.";
   }
 
-  if (password.length < 8) {
-    return "Mật khẩu phải có ít nhất 8 ký tự.";
+  const passwordError = validatePasswordPolicy(password);
+  if (passwordError) {
+    return passwordError;
   }
 
   if (password !== confirmPassword) {
@@ -59,7 +83,7 @@ export function validateRegisterForm(
 // Kiểm tra mã OTP gồm 6 chữ số
 export function validateOtp(otp: string): string | null {
   const trimmed = otp.trim();
-  if (!trimmed || trimmed.length < 6) {
+  if (!trimmed || trimmed.length !== 6 || !/^\d{6}$/.test(trimmed)) {
     return "Vui lòng nhập đầy đủ 6 chữ số mã OTP.";
   }
   return null;
@@ -74,8 +98,9 @@ export function validateResetPassword(
     return "Vui lòng nhập đầy đủ mật khẩu mới và xác nhận mật khẩu.";
   }
 
-  if (newPassword.length < 8) {
-    return "Mật khẩu phải có ít nhất 8 ký tự.";
+  const passwordError = validatePasswordPolicy(newPassword);
+  if (passwordError) {
+    return passwordError;
   }
 
   if (newPassword !== confirmPassword) {

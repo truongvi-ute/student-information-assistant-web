@@ -14,22 +14,17 @@ export interface ApiSuccessResponse<T> {
   data: T;
 }
 
-/**Standard API error response **
- * 
- * {
-    "success": false,
-    "message": "Invalid credentials",
-    "data": null,
-    "error": {
-    "code": "INVALID_CREDENTIALS"
-    }
- * 
-*/
+/**
+ * Standard API error response from Spring Boot (GlobalExceptionHandler / Lock responses)
+ */
 export interface ApiErrorResponse {
-  success: false;
+  status?: number;
+  error?: string | ApiError;
   message: string;
-  data: null;
-  error?: ApiError;
+  timestamp?: string;
+  lockRemainingSeconds?: number;
+  success?: false;
+  data?: null;
 }
 
 export interface ApiError {

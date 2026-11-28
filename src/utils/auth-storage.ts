@@ -1,7 +1,7 @@
 import type { UserProfile } from "@/types/auth";
 
 const AUTH_TOKEN_KEY = "hcmute_auth_token";
-const REFRESH_TOKEN_KEY = "hcmute_refresh_token";
+const LEGACY_REFRESH_TOKEN_KEY = "hcmute_refresh_token";
 const USER_PROFILE_KEY = "hcmute_user_profile";
 const REMEMBERED_EMAIL_KEY = "hcmute_remembered_email";
 
@@ -44,19 +44,11 @@ export const authStorage = {
     localStorage.setItem(AUTH_TOKEN_KEY, token);
   },
 
-  getRefreshToken(): string | null {
-    if (!isClient()) return null;
-    return localStorage.getItem(REFRESH_TOKEN_KEY);
-  },
-
-  setRefreshToken(token: string): void {
+  // Giữ tạm no-op đến Step 2.4 để giữ tương thích khi AuthContext và authService chưa dọn lời gọi.
+  setRefreshToken(_token: string): void {
+    void _token;
     if (!isClient()) return;
-    localStorage.setItem(REFRESH_TOKEN_KEY, token);
-  },
-
-  clearRefreshToken(): void {
-    if (!isClient()) return;
-    localStorage.removeItem(REFRESH_TOKEN_KEY);
+    localStorage.removeItem(LEGACY_REFRESH_TOKEN_KEY);
   },
 
   getUser(): UserProfile | null {
@@ -105,7 +97,7 @@ export const authStorage = {
   clearAuth(): void {
     if (!isClient()) return;
     localStorage.removeItem(AUTH_TOKEN_KEY);
-    localStorage.removeItem(REFRESH_TOKEN_KEY);
+    localStorage.removeItem(LEGACY_REFRESH_TOKEN_KEY);
     localStorage.removeItem(USER_PROFILE_KEY);
   },
 
