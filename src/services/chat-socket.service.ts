@@ -7,6 +7,7 @@ import type {
   ChatSocketHandlers,
   SendChatMessageRequest,
 } from "@/types/chat";
+import { refreshAccessToken } from "@/lib/api/api-client";
 import { authStorage } from "@/utils/auth-storage";
 
 function resolveWebSocketUrl(): string {
@@ -40,8 +41,14 @@ export class ChatSocketService {
   private subscriptions: StompSubscription[] = [];
   private hasConnectedOnce = false;
   private isDisconnecting = false;
+  private connectionSeq = 0;
+  private hasRetriedAuthRefresh = false;
 
   connect(handlers: ChatSocketHandlers, options?: { isReconnect?: boolean }): void {
+    const seq = ++this.connectionSeq;
+    if (!options?.isReconnect) {
+      this.hasRetriedAuthRefresh = false;
+    }
     const token = authStorage.getToken();
     if (!token) {
       handlers.onConnectionChange(false, {
@@ -119,6 +126,7 @@ export class ChatSocketService {
 
         const isReconnect = this.hasConnectedOnce;
         this.hasConnectedOnce = true;
+        this.hasRetriedAuthRefresh = false;
         handlers.onConnectionChange(true, { isReconnect });
       },
       onStompError: (frame) => {
@@ -127,7 +135,30 @@ export class ChatSocketService {
         this.clearSubscriptions();
         this.client = null;
         void client.deactivate();
-        const friendlyMessage = mapStompErrorMessage(frame.headers?.message);
+
+        const rawMessage = frame.headers?.message;
+        const friendlyMessage = mapStompErrorMessage(rawMessage);
+        const isTokenError =
+          typeof rawMessage === "string" &&
+          (rawMessage.includes("Invalid bearer token") || rawMessage.includes("Missing bearer token"));
+
+        if (isTokenError && !this.hasRetriedAuthRefresh) {
+          this.hasRetriedAuthRefresh = true;
+          void refreshAccessToken().then((newToken) => {
+            if (seq !== this.connectionSeq) return;
+            if (newToken) {
+              this.connect(handlers, { isReconnect: true });
+              return;
+            }
+            handlers.onConnectionChange(false, {
+              isReconnect: this.hasConnectedOnce,
+              permanent: true,
+            });
+            handlers.onError?.(new Error(friendlyMessage));
+          });
+          return;
+        }
+
         handlers.onConnectionChange(false, {
           isReconnect: this.hasConnectedOnce,
           permanent: true,
@@ -165,6 +196,7 @@ export class ChatSocketService {
   }
 
   disconnect(): void {
+    this.connectionSeq++;
     this.isDisconnecting = true;
     this.clearSubscriptions();
     const client = this.client;

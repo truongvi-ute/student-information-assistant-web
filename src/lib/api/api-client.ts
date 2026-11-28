@@ -1,25 +1,124 @@
-import type { ApiErrorResponse } from "@/types/api";
+import type { ApiError, ApiErrorResponse } from "@/types/api";
+import type { AccessTokenRefreshResponse } from "@/types/auth";
 
 import { ApiClientError } from "@/lib/api/api-error";
 import { authStorage } from "@/utils/auth-storage";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080/api";
 
+export const AUTH_SESSION_EXPIRED_EVENT = "auth:session-expired";
+
 type RequestOptions = Omit<RequestInit, "body"> & {
   body?: unknown;
+  skipAuthRefresh?: boolean;
 };
+
+const NON_REFRESHABLE_ENDPOINTS = new Set([
+  "/auth/login",
+  "/auth/register",
+  "/auth/register/resend-otp",
+  "/auth/register/verify-otp",
+  "/auth/refresh",
+  "/auth/logout",
+  "/auth/forgot-password",
+  "/auth/forgot-password/resend-otp",
+  "/auth/forgot-password/verify-otp",
+  "/auth/reset-password",
+]);
+
+let refreshPromise: Promise<string | null> | null = null;
+
+function shouldAttemptRefresh(endpoint: string, skipAuthRefresh?: boolean): boolean {
+  if (skipAuthRefresh) return false;
+  const cleanPath = endpoint.split("?")[0] || endpoint;
+  return !NON_REFRESHABLE_ENDPOINTS.has(cleanPath);
+}
+
+function notifySessionExpired(): void {
+  authStorage.clearAuth();
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent(AUTH_SESSION_EXPIRED_EVENT));
+  }
+}
+
+/**
+ * Gọi POST /api/auth/refresh dựa trên HttpOnly Cookie.
+ * Đảm bảo tại một thời điểm chỉ có tối đa 1 request refresh chạy (Single-Flight).
+ */
+export async function refreshAccessToken(): Promise<string | null> {
+  if (refreshPromise) {
+    return refreshPromise;
+  }
+
+  refreshPromise = (async () => {
+    try {
+      const response = await fetch(`${API_URL}/auth/refresh`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        credentials: "include",
+      });
+
+      if (!response.ok) {
+        return null;
+      }
+
+      const data = (await response.json()) as AccessTokenRefreshResponse;
+      if (data?.accessToken) {
+        authStorage.setToken(data.accessToken);
+        return data.accessToken;
+      }
+
+      return null;
+    } catch {
+      return null;
+    } finally {
+      refreshPromise = null;
+    }
+  })();
+
+  return refreshPromise;
+}
+
+function normalizeApiError(
+  status: number,
+  errorResponse?: ApiErrorResponse,
+): { message: string; error?: ApiError } {
+  let message = errorResponse?.message || `Lỗi máy chủ (${status})`;
+
+  if (
+    status === 429 &&
+    typeof errorResponse?.lockRemainingSeconds === "number" &&
+    errorResponse.lockRemainingSeconds > 0
+  ) {
+    message = `${message} (Vui lòng thử lại sau ${errorResponse.lockRemainingSeconds} giây)`;
+  }
+
+  const rawError = errorResponse?.error;
+  const normalizedError: ApiError | undefined =
+    typeof rawError === "object" && rawError !== null
+      ? rawError
+      : typeof rawError === "string"
+        ? { code: rawError, details: errorResponse?.lockRemainingSeconds }
+        : undefined;
+
+  return { message, error: normalizedError };
+}
 
 async function request<T>(
   endpoint: string,
   options: RequestOptions = {},
+  isRetry = false,
 ): Promise<T> {
+  const { skipAuthRefresh, ...fetchOptions } = options;
   const token = authStorage.getToken();
   const isFormData =
-    typeof FormData !== "undefined" && options.body instanceof FormData;
+    typeof FormData !== "undefined" && fetchOptions.body instanceof FormData;
 
   const headers: Record<string, string> = {
     ...(isFormData ? {} : { "Content-Type": "application/json" }),
-    ...(options.headers as Record<string, string>),
+    ...(fetchOptions.headers as Record<string, string>),
   };
 
   if (token && !headers["Authorization"]) {
@@ -29,13 +128,13 @@ async function request<T>(
   let response: Response;
   try {
     response = await fetch(`${API_URL}${endpoint}`, {
-      ...options,
+      ...fetchOptions,
       headers,
       body:
-        options.body !== undefined
+        fetchOptions.body !== undefined
           ? isFormData
-            ? (options.body as FormData)
-            : JSON.stringify(options.body)
+            ? (fetchOptions.body as FormData)
+            : JSON.stringify(fetchOptions.body)
           : undefined,
       credentials: "include",
     });
@@ -46,6 +145,25 @@ async function request<T>(
       "Không thể kết nối đến máy chủ. Vui lòng kiểm tra lại dịch vụ backend (http://localhost:8080).",
       { code: "NETWORK_ERROR", details: errorDetails }
     );
+  }
+
+  if (
+    response.status === 401 &&
+    !isRetry &&
+    shouldAttemptRefresh(endpoint, skipAuthRefresh)
+  ) {
+    const newAccessToken = await refreshAccessToken();
+    if (newAccessToken) {
+      const nextHeaders = { ...(fetchOptions.headers as Record<string, string>) };
+      delete nextHeaders["Authorization"];
+      return request<T>(
+        endpoint,
+        { ...options, headers: nextHeaders },
+        true,
+      );
+    }
+
+    notifySessionExpired();
   }
 
   let body: unknown;
@@ -81,11 +199,14 @@ async function request<T>(
 
   if (isFailedResponse) {
     const errorResponse = body as ApiErrorResponse | undefined;
+    const { message, error } = normalizeApiError(response.status, errorResponse);
 
     throw new ApiClientError(
       response.status,
-      errorResponse?.message || `Lỗi máy chủ (${response.status})`,
-      errorResponse?.error,
+      message,
+      error,
+      errorResponse?.timestamp,
+      errorResponse?.lockRemainingSeconds,
     );
   }
 
@@ -122,6 +243,7 @@ function extractFilenameFromContentDisposition(header: string | null): string | 
 async function requestBlob(
   endpoint: string,
   options: Omit<RequestInit, "body" | "method"> = {},
+  isRetry = false,
 ): Promise<BlobDownloadResult> {
   const token = authStorage.getToken();
   const headers: Record<string, string> = {
@@ -149,15 +271,29 @@ async function requestBlob(
     );
   }
 
+  if (response.status === 401 && !isRetry && shouldAttemptRefresh(endpoint)) {
+    const newAccessToken = await refreshAccessToken();
+    if (newAccessToken) {
+      const nextHeaders = { ...(options.headers as Record<string, string>) };
+      delete nextHeaders["Authorization"];
+      return requestBlob(endpoint, { ...options, headers: nextHeaders }, true);
+    }
+
+    notifySessionExpired();
+  }
+
   if (!response.ok) {
     const contentType = response.headers.get("content-type");
     if (contentType && contentType.includes("application/json")) {
       try {
         const errBody = (await response.json()) as ApiErrorResponse;
+        const { message, error } = normalizeApiError(response.status, errBody);
         throw new ApiClientError(
           response.status,
-          errBody?.message || `Lỗi máy chủ (${response.status})`,
-          errBody?.error
+          message,
+          error,
+          errBody?.timestamp,
+          errBody?.lockRemainingSeconds,
         );
       } catch (err) {
         if (err instanceof ApiClientError) throw err;
@@ -206,8 +342,10 @@ export const apiClient = {
   post<T>(
     endpoint: string,
     body?: unknown,
+    options?: RequestOptions,
   ) {
     return request<T>(endpoint, {
+      ...options,
       method: "POST",
       body,
     });
