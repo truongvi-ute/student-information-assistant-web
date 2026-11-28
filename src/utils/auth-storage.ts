@@ -44,13 +44,6 @@ export const authStorage = {
     localStorage.setItem(AUTH_TOKEN_KEY, token);
   },
 
-  // Giữ tạm no-op đến Step 2.4 để giữ tương thích khi AuthContext và authService chưa dọn lời gọi.
-  setRefreshToken(_token: string): void {
-    void _token;
-    if (!isClient()) return;
-    localStorage.removeItem(LEGACY_REFRESH_TOKEN_KEY);
-  },
-
   getUser(): UserProfile | null {
     if (!isClient()) return null;
     try {
