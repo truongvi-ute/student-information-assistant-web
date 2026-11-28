@@ -14,6 +14,7 @@ interface AuthLayoutProps {
   description?: string;
   heroContent?: ReactNode;
   wide?: boolean;
+  hideBackToChatbot?: boolean;
 }
 
 export const AuthLayout: React.FC<AuthLayoutProps> = ({
@@ -22,8 +23,18 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
   description = "Nền tảng hỗ trợ sinh viên HCMUTE cùng trí tuệ nhân tạo.",
   heroContent,
   wide = false,
+  hideBackToChatbot = false,
 }) => {
   const shouldReduceMotion = useReducedMotion();
+  const brandContent = (
+    <>
+      <Image src="/assets/images/hcmute-logo.png" alt="Logo HCMUTE" width={48} height={52} className="h-[52px] w-12 shrink-0 object-contain" />
+      <span className="flex flex-col gap-1">
+        <span className="text-base font-semibold leading-5 tracking-tight text-[var(--ink-950)]">AIChatBot</span>
+        <span className="text-[11px] font-medium leading-4 tracking-[0.08em] text-[var(--ink-600)]">HCMUTE</span>
+      </span>
+    </>
+  );
 
   return (
     <>
@@ -37,13 +48,15 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
         <main className="flex min-h-dvh items-center justify-center px-4 py-8 sm:px-6">
           <Card className={`relative grid w-full gap-0 overflow-hidden border-white p-2 shadow-[0_24px_70px_rgba(8,31,75,0.15)] ${wide ? "max-w-[1024px] lg:grid-cols-[320px_1fr]" : "max-w-[940px] md:grid-cols-[0.85fr_1.15fr]"}`}>
             <aside className={`hidden flex-col gap-6 rounded-lg border border-blue-100 bg-linear-to-br from-[#F4F8FF] via-[var(--chat-info-bg)] to-[var(--chat-selected-bg)] p-5 text-[var(--ink-950)] ${wide ? "lg:flex" : "md:flex"} lg:p-6`}>
-              <Link href={ROUTES.PUBLIC.CHATBOT} className="inline-flex w-fit shrink-0 items-center gap-2 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-[var(--chat-primary)] focus-visible:ring-offset-4">
-                <Image src="/assets/images/hcmute-logo.png" alt="Logo HCMUTE" width={48} height={52} className="h-[52px] w-12 shrink-0 object-contain" />
-                <span className="flex flex-col gap-1">
-                  <span className="text-base font-semibold leading-5 tracking-tight text-[var(--ink-950)]">AIChatBot</span>
-                  <span className="text-[11px] font-medium leading-4 tracking-[0.08em] text-[var(--ink-600)]">HCMUTE</span>
-                </span>
-              </Link>
+              {hideBackToChatbot ? (
+                <div className="inline-flex w-fit shrink-0 items-center gap-2 rounded-md">
+                  {brandContent}
+                </div>
+              ) : (
+                <Link href={ROUTES.PUBLIC.CHATBOT} className="inline-flex w-fit shrink-0 items-center gap-2 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-[var(--chat-primary)] focus-visible:ring-offset-4">
+                  {brandContent}
+                </Link>
+              )}
 
               {heroContent || (
                 <motion.div
@@ -79,11 +92,13 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
               )}
             </aside>
 
-            <Button asChild variant="ghost" size="icon" className="absolute right-3 top-3 z-30 h-8 w-8 rounded-full text-slate-400 hover:text-slate-700">
-              <Link href={ROUTES.PUBLIC.CHATBOT} aria-label="Quay lại Chatbot">
-                <X className="h-4 w-4" />
-              </Link>
-            </Button>
+            {!hideBackToChatbot && (
+              <Button asChild variant="ghost" size="icon" className="absolute right-3 top-3 z-30 h-8 w-8 rounded-full text-slate-400 hover:text-slate-700">
+                <Link href={ROUTES.PUBLIC.CHATBOT} aria-label="Quay lại Chatbot">
+                  <X className="h-4 w-4" />
+                </Link>
+              </Button>
+            )}
 
             <CardContent className="flex min-w-0 flex-col items-center justify-center px-5 py-12 sm:px-7 md:pl-8 md:pr-6">
               {children}

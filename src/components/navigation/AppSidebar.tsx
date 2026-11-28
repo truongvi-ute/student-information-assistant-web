@@ -1,7 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useState, useRef, useEffect, useMemo, type ReactNode } from "react";
-import { PanelLeftClose, PanelLeft, LogOut, MoreHorizontal } from "lucide-react";
+import { PanelLeftClose, PanelLeft, LogOut, MoreHorizontal, KeyRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { ROUTES } from "@/routes";
@@ -98,6 +98,17 @@ export function AppSidebar({
                 <p className="mt-0.5 truncate text-[11px] text-[#475569]">{currentUser.email}</p>
                 <p className="mt-1 text-[11px] text-[#475569]">{displayRole}</p>
               </div>
+              <Link
+                href={ROUTES.AUTH.CHANGE_PASSWORD}
+                onClick={() => {
+                  setProfileMenuOpen(false);
+                  onNavigate();
+                }}
+                className="flex w-full items-center gap-2 px-3.5 py-2.5 text-left text-xs font-medium text-[#0F172A] hover:bg-[#F1F5F9]"
+              >
+                <KeyRound className="h-4 w-4 text-[#475569]" />
+                Đổi mật khẩu
+              </Link>
               <button
                 type="button"
                 onClick={() => {
