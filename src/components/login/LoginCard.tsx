@@ -66,7 +66,7 @@ export const LoginCard: React.FC<LoginCardProps> = ({
                 htmlFor="login-identifier"
                 className="auth-floating-label"
               >
-                Email sinh viên hoặc MSSV
+                Email tài khoản
               </label>
               <div className="pl-3 pr-2.5 flex items-center pointer-events-none text-slate-600">
                 <Mail className="w-[18px] h-[18px] stroke-[1.8]" aria-hidden="true" />

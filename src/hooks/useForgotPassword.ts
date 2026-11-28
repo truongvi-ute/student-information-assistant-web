@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { authService } from "@/services/auth.service";
 import { ApiClientError } from "@/lib/api/api-error";
-import { isValidEmail } from "@/validations/auth.validation";
+import { isValidEmail, validateResetPassword } from "@/validations/auth.validation";
 import type { ForgotPasswordStep } from "@/types/auth";
 
 export interface UseForgotPasswordReturn {
@@ -96,7 +96,7 @@ export function useForgotPassword(initialEmail: string = ""): UseForgotPasswordR
     setError(null);
 
     try {
-      const response = await authService.forgotPassword({ email });
+      const response = await authService.resendForgotPasswordOtp(email);
       setCooldown(response.resendAvailableInSeconds || 60);
       setSuccessMessage(response.message || "Đã gửi lại mã OTP mới.");
     } catch (err: unknown) {
@@ -152,21 +152,9 @@ export function useForgotPassword(initialEmail: string = ""): UseForgotPasswordR
     newPassword: string,
     confirmPassword: string
   ): Promise<boolean> => {
-    // Validate chính sách mật khẩu theo Backend PasswordPolicy
-    if (!newPassword || newPassword.length < 6 || newPassword.length > 72) {
-      setError("Mật khẩu mới phải có độ dài từ 6 đến 72 ký tự.");
-      return false;
-    }
-
-    const hasLetter = /[a-zA-Z]/.test(newPassword);
-    const hasDigit = /\d/.test(newPassword);
-    if (!hasLetter || !hasDigit) {
-      setError("Mật khẩu phải chứa ít nhất 1 chữ cái và 1 chữ số.");
-      return false;
-    }
-
-    if (newPassword !== confirmPassword) {
-      setError("Mật khẩu xác nhận không trùng khớp.");
+    const validationError = validateResetPassword(newPassword, confirmPassword);
+    if (validationError) {
+      setError(validationError);
       return false;
     }
 
