@@ -4,6 +4,8 @@ import type {
   AiChatbotTurnResponse,
   AiConversationResponse,
   CreateAiConversationRequest,
+  GuestChatSessionResponse,
+  GuestChatTurnResponse,
   SendAiMessageRequest,
 } from "@/types/chatbot";
 
@@ -48,6 +50,22 @@ export const chatbotService = {
   deleteConversation(conversationId: string): Promise<void> {
     return apiClient.delete<void>(
       `/chat/ai/conversations/${encodeURIComponent(conversationId)}`
+    );
+  },
+
+  getGuestSession(): Promise<GuestChatSessionResponse> {
+    return apiClient.get<GuestChatSessionResponse>("/chat/ai/guest/session", {
+      skipAuthRefresh: true,
+    });
+  },
+
+  askGuestQuestion(
+    payload: SendAiMessageRequest
+  ): Promise<GuestChatTurnResponse> {
+    return apiClient.post<GuestChatTurnResponse>(
+      "/chat/ai/guest/messages",
+      payload,
+      { skipAuthRefresh: true }
     );
   },
 };
