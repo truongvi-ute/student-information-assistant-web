@@ -94,7 +94,7 @@ export const RegistrationCard: React.FC<RegistrationCardProps> = ({
           <PasswordField
             id="password"
             label="Mật khẩu"
-            placeholder="Ít nhất 8 ký tự"
+            placeholder="Từ 6 ký tự, gồm chữ và số"
             value={password}
             onChange={(event) =>
               setPassword(event.target.value)

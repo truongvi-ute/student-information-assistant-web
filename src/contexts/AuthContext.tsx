@@ -10,6 +10,7 @@ import { authStorage } from "@/utils/auth-storage";
 import { authService } from "@/services/auth.service";
 import type { UserProfile } from "@/types/auth";
 import { ApiClientError } from "@/lib/api/api-error";
+import { AUTH_SESSION_EXPIRED_EVENT } from "@/lib/api/api-client";
 
 interface AuthContextType {
   user: UserProfile | null;
@@ -36,6 +37,27 @@ export function AuthProvider({ children }: AuthProviderProps) {
   const [postLoginRedirect, setPostLoginRedirect] = useState<string | null>(null);
   const [profileError, setProfileError] = useState<string | null>(null);
 
+  const clearSessionState = useCallback(() => {
+    authStorage.clearAuth();
+    setUser(null);
+    setIsAuthenticated(false);
+    setPostLoginRedirect(null);
+  }, []);
+
+  // Lắng nghe sự kiện phiên hết hạn hoàn toàn (khi /auth/refresh thất bại)
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+
+    const handleSessionExpired = () => {
+      clearSessionState();
+    };
+
+    window.addEventListener(AUTH_SESSION_EXPIRED_EVENT, handleSessionExpired);
+    return () => {
+      window.removeEventListener(AUTH_SESSION_EXPIRED_EVENT, handleSessionExpired);
+    };
+  }, [clearSessionState]);
+
   const refreshProfile = useCallback(async () => {
     setProfileError(null);
 
@@ -46,10 +68,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
       setIsAuthenticated(true);
     } catch (error: unknown) {
       if (error instanceof ApiClientError && error.status === 401) {
-        authStorage.clearAuth();
-        setUser(null);
-        setIsAuthenticated(false);
-        setPostLoginRedirect(null);
+        clearSessionState();
       } else {
         setProfileError(
           error instanceof Error
@@ -60,7 +79,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
       throw error;
     }
-  }, []);
+  }, [clearSessionState]);
 
   // Khôi phục thông tin đăng nhập khi ứng dụng khởi tạo.
   useEffect(() => {
@@ -68,12 +87,17 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
     const restoreSession = async () => {
       try {
-        const token = authStorage.getToken();
+        let token = authStorage.getToken();
+        const cachedUser = authStorage.getUser();
+
+        // Nếu mất accessToken nhưng vẫn còn dấu vết phiên cũ, thử làm mới từ HttpOnly Cookie
+        if (!token && cachedUser) {
+          token = await authService.refresh();
+        }
 
         if (!token) {
           if (!cancelled) {
-            setUser(null);
-            setIsAuthenticated(false);
+            clearSessionState();
           }
           return;
         }
@@ -88,12 +112,20 @@ export function AuthProvider({ children }: AuthProviderProps) {
       } catch (error: unknown) {
         if (cancelled) return;
 
-        setUser(null);
-        setIsAuthenticated(false);
-
         if (error instanceof ApiClientError && error.status === 401) {
-          authStorage.clearAuth();
+          clearSessionState();
+        } else if (
+          error instanceof ApiClientError &&
+          error.status === 403 &&
+          authStorage.getUser()?.mustChangePassword
+        ) {
+          const pendingUser = authStorage.getUser();
+          setUser(pendingUser);
+          setIsAuthenticated(Boolean(pendingUser));
+          setProfileError(null);
         } else {
+          setUser(null);
+          setIsAuthenticated(false);
           setProfileError(
             error instanceof Error
               ? error.message
@@ -112,11 +144,12 @@ export function AuthProvider({ children }: AuthProviderProps) {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [clearSessionState]);
 
   // Cập nhật trạng thái sau khi đăng nhập thành công.
   const login = useCallback(
     (token: string, refreshToken?: string, newUser?: UserProfile, redirectTo?: string) => {
+      void refreshToken;
       if (!token.trim()) {
         throw new Error("Không tìm thấy token đăng nhập.");
       }
@@ -128,7 +161,6 @@ export function AuthProvider({ children }: AuthProviderProps) {
         authStorage.clearAuth();
         authStorage.setToken(token);
       }
-      if (refreshToken) authStorage.setRefreshToken(refreshToken);
       if (newUser) {
         authStorage.setUser(newUser);
       }

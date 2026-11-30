@@ -7,6 +7,7 @@ export interface UserProfile {
   email: string;
   fullName: string;
   role?: string;
+  mustChangePassword?: boolean;
   academicContext?: string | null;
   avatarUrl?: string | null;
 }
@@ -20,7 +21,6 @@ export interface LoginRequest {
 export interface LoginResponse {
   message?: string;
   accessToken?: string;
-  refreshToken?: string;
   token?: string;
   role?: string;
   mustChangePassword?: boolean;
@@ -28,6 +28,16 @@ export interface LoginResponse {
   id?: number | string;
   email?: string;
   fullName?: string;
+}
+
+export interface AccessTokenRefreshResponse {
+  accessToken: string;
+}
+
+export interface ChangePasswordRequest {
+  currentPassword: string;
+  newPassword: string;
+  confirmPassword: string;
 }
 
 export interface RegisterRequest {
@@ -91,7 +101,7 @@ export interface ForgotPasswordResponse {
 
 /**
  * Payload xác thực OTP quên mật khẩu (Bước 2)
- * POST /api/auth/forgot-password/verify
+ * POST /api/auth/forgot-password/verify-otp
  */
 export interface VerifyForgotPasswordOtpRequest {
   email: string;

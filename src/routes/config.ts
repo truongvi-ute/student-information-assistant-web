@@ -94,12 +94,12 @@ export const ROUTE_CONFIGS: Record<string, RouteConfig> = {
     layout: "auth",
     description: "Khôi phục mật khẩu tài khoản sinh viên HCMUTE qua mã xác thực OTP.",
   },
-  [ROUTES.AUTH.RESET_PASSWORD]: {
-    path: ROUTES.AUTH.RESET_PASSWORD,
-    title: "Đặt lại mật khẩu — HCMUTE Student Assistant",
-    access: "auth-only",
+  [ROUTES.AUTH.CHANGE_PASSWORD]: {
+    path: ROUTES.AUTH.CHANGE_PASSWORD,
+    title: "Đổi mật khẩu — HCMUTE Student Assistant",
+    access: "protected",
     layout: "auth",
-    description: "Thiết lập mật khẩu mới cho tài khoản.",
+    description: "Cập nhật mật khẩu bảo mật cho tài khoản HCMUTE Student Assistant.",
   },
   [ROUTES.PORTAL.TRAINING]: {
     path: ROUTES.PORTAL.TRAINING,

@@ -116,9 +116,18 @@ export function getDefaultHomeByRole(role?: string | null): string {
 export function determineRedirect(
   pathname: string,
   isAuthenticated: boolean,
-  userRole?: string | null
+  userRole?: string | null,
+  mustChangePassword?: boolean
 ): string | null {
   const normalizedRole = userRole?.toUpperCase();
+
+  // Nếu tài khoản bắt buộc đổi mật khẩu lần đầu (ADMIN / ADVISOR), khóa ở trang /change-password
+  if (isAuthenticated && mustChangePassword) {
+    if (!matchPath(pathname, ROUTES.AUTH.CHANGE_PASSWORD)) {
+      return ROUTES.AUTH.CHANGE_PASSWORD;
+    }
+    return null;
+  }
 
   // Đã đăng nhập thì không vào trang đăng nhập, đăng ký.
   if (isAuthenticated && isAuthOnlyRoute(pathname)) {
@@ -127,6 +136,9 @@ export function determineRedirect(
 
   // Chưa đăng nhập thì chuyển về login.
   if (!isAuthenticated && isProtectedRoute(pathname)) {
+    if (matchPath(pathname, ROUTES.AUTH.CHANGE_PASSWORD)) {
+      return ROUTES.AUTH.LOGIN;
+    }
     return buildLoginUrl({ redirect: pathname });
   }
 

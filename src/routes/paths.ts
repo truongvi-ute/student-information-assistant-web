@@ -15,7 +15,7 @@ export const ROUTES = {
     VERIFY_OTP: "/verify-otp",
     VERIFY_REGISTRATION: "/verify-registration",
     FORGOT_PASSWORD: "/forgot-password",
-    RESET_PASSWORD: "/reset-password",
+    CHANGE_PASSWORD: "/change-password",
   },
 
   // Các trang công khai và liên kết đến mục trên trang chủ

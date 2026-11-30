@@ -178,7 +178,7 @@ export const OtpCard: React.FC<OtpCardProps> = ({
 
         {/* Security Help Note */}
         <p className="mt-4 text-center text-[12px] text-slate-600 leading-normal px-2">
-          Mã OTP có thời hạn trong vòng <span className="text-slate-900 font-medium">5 phút</span>.
+          Mã OTP có thời hạn trong vòng <span className="text-slate-900 font-medium">3 phút</span>.
           Vui lòng kiểm tra kỹ cả thư mục <span className="text-slate-900 font-medium">Spam / Rác</span> nếu
           chưa thấy email.
         </p>

@@ -59,17 +59,28 @@ export function RouteGuard({
   const routeConfig = getRouteConfig(router.pathname);
   const isPublic = routeConfig?.access === "public";
   const isAuthOnly = routeConfig?.access === "auth-only";
+  const mustChangePassword = Boolean(isAuthenticated && user?.mustChangePassword);
   let redirectTarget: string | null = null;
 
-  if (router.isReady && !isAuthLoading && !isPublic) {
-    if (isAuthenticated && isAuthOnly && postLoginRedirect) {
-      redirectTarget = getSafePostLoginRedirect(postLoginRedirect, user?.role);
-    } else {
+  if (router.isReady && !isAuthLoading) {
+    if (mustChangePassword) {
       redirectTarget = determineRedirect(
         router.asPath,
         isAuthenticated,
-        user?.role
+        user?.role,
+        true
       );
+    } else if (!isPublic) {
+      if (isAuthenticated && isAuthOnly && postLoginRedirect) {
+        redirectTarget = getSafePostLoginRedirect(postLoginRedirect, user?.role);
+      } else {
+        redirectTarget = determineRedirect(
+          router.asPath,
+          isAuthenticated,
+          user?.role,
+          user?.mustChangePassword
+        );
+      }
     }
   }
   useEffect(() => {
@@ -111,8 +122,8 @@ export function RouteGuard({
     clearPostLoginRedirect,
   ]);
 
-  // Trang công khai không cần chờ xác thực.
-  if (isPublic) {
+  // Trang công khai không cần chờ xác thực (trừ khi tài khoản đang bắt buộc đổi mật khẩu).
+  if (isPublic && !mustChangePassword) {
     return <>{children}</>;
   }
 

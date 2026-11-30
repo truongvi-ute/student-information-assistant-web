@@ -1,4 +1,4 @@
-import { apiClient } from "@/lib/api/api-client";
+import { apiClient, refreshAccessToken } from "@/lib/api/api-client";
 import { authStorage } from "@/utils/auth-storage";
 
 import type {
@@ -13,6 +13,7 @@ import type {
   VerifyForgotPasswordOtpRequest,
   ForgotPasswordOtpVerificationResponse,
   ResetPasswordRequest,
+  ChangePasswordRequest,
   MessageResponse,
 } from "@/types/auth";
 
@@ -30,29 +31,32 @@ export const authService = {
     );
 
     const token = response.accessToken || response.token;
+    const mustChangePassword = Boolean(response.mustChangePassword);
 
     if (token) {
       authStorage.clearAuth();
       authStorage.setToken(token);
 
-      if (response.refreshToken) {
-        authStorage.setRefreshToken(response.refreshToken);
-      }
-
       if (response.user) {
         authStorage.setUser({
           ...response.user,
           role: response.user.role || response.role,
+          mustChangePassword:
+            response.user.mustChangePassword ?? mustChangePassword,
         });
       } else {
         try {
-          await this.getProfile();
+          const profile = await this.getProfile();
+          if (mustChangePassword && !profile.mustChangePassword) {
+            authStorage.setUser({ ...profile, mustChangePassword: true });
+          }
         } catch {
           authStorage.setUser({
             id: authStorage.getAccountId() || "",
             email: data.email.trim(),
             fullName: data.email.trim().split("@")[0] || "",
             role: response.role,
+            mustChangePassword,
           });
         }
       }
@@ -65,6 +69,13 @@ export const authService = {
     }
 
     return response;
+  },
+
+  /**
+   * Làm mới Access Token bằng HttpOnly Cookie refresh_token
+   */
+  async refresh(): Promise<string | null> {
+    return refreshAccessToken();
   },
 
 
@@ -87,7 +98,7 @@ export const authService = {
     data: VerifyRegistrationRequest
   ): Promise<void> {
     await apiClient.post<void>(
-      "/auth/register/verify",
+      "/auth/register/verify-otp",
       {
         email: data.email.trim().toLowerCase(),
         otp: data.otp.trim(),
@@ -110,10 +121,18 @@ export const authService = {
   },
 
   /**
-   * Đăng xuất phía frontend
+   * Đăng xuất: thu hồi refresh token family trên Backend và xóa phiên local
    */
   async logout(): Promise<void> {
-    authStorage.clearAuth();
+    try {
+      await apiClient.post<void>("/auth/logout", undefined, {
+        skipAuthRefresh: true,
+      });
+    } catch {
+      // Bỏ qua lỗi mạng khi logout để luôn đảm bảo xóa sạch state ở client
+    } finally {
+      authStorage.clearAuth();
+    }
   },
 
   async getProfile(): Promise<UserProfile> {
@@ -122,13 +141,17 @@ export const authService = {
       fullName: string;
       email: string;
       role?: string;
+      mustChangePassword?: boolean;
     }>("/users/me");
 
+    const existingUser = authStorage.getUser();
     const profile: UserProfile = {
       id: response.accountId,
       email: response.email,
       fullName: response.fullName,
       role: response.role,
+      mustChangePassword:
+        response.mustChangePassword ?? existingUser?.mustChangePassword ?? false,
     };
 
     authStorage.setUser(profile);
@@ -151,13 +174,27 @@ export const authService = {
   },
 
   /**
+   * Gửi lại mã OTP quên mật khẩu
+   */
+  async resendForgotPasswordOtp(
+    email: string
+  ): Promise<ForgotPasswordResponse> {
+    return apiClient.post<ForgotPasswordResponse>(
+      "/auth/forgot-password/resend-otp",
+      {
+        email: email.trim().toLowerCase(),
+      }
+    );
+  },
+
+  /**
    * Bước 2: Xác thực mã OTP 6 số để nhận resetToken
    */
   async verifyForgotPasswordOtp(
     data: VerifyForgotPasswordOtpRequest
   ): Promise<ForgotPasswordOtpVerificationResponse> {
     return apiClient.post<ForgotPasswordOtpVerificationResponse>(
-      "/auth/forgot-password/verify",
+      "/auth/forgot-password/verify-otp",
       {
         email: data.email.trim().toLowerCase(),
         otp: data.otp.trim(),
@@ -175,6 +212,22 @@ export const authService = {
       "/auth/reset-password",
       {
         resetToken: data.resetToken.trim(),
+        newPassword: data.newPassword,
+        confirmPassword: data.confirmPassword,
+      }
+    );
+  },
+
+  /**
+   * Đổi mật khẩu khi đã đăng nhập (dùng cho cả đổi mật khẩu lần đầu của Admin/Advisor)
+   */
+  async changePassword(
+    data: ChangePasswordRequest
+  ): Promise<MessageResponse> {
+    return apiClient.post<MessageResponse>(
+      "/auth/change-password",
+      {
+        currentPassword: data.currentPassword,
         newPassword: data.newPassword,
         confirmPassword: data.confirmPassword,
       }
