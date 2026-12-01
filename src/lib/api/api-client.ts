@@ -24,12 +24,15 @@ const NON_REFRESHABLE_ENDPOINTS = new Set([
   "/auth/forgot-password/resend-otp",
   "/auth/forgot-password/verify-otp",
   "/auth/reset-password",
+  "/chat/ai/guest/session",
+  "/chat/ai/guest/messages",
 ]);
 
 let refreshPromise: Promise<string | null> | null = null;
 
 function shouldAttemptRefresh(endpoint: string, skipAuthRefresh?: boolean): boolean {
   if (skipAuthRefresh) return false;
+  if (!authStorage.getToken() && !authStorage.getUser()) return false;
   const cleanPath = endpoint.split("?")[0] || endpoint;
   return !NON_REFRESHABLE_ENDPOINTS.has(cleanPath);
 }

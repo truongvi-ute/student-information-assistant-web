@@ -4,12 +4,19 @@ import { ArrowUp, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 export function ChatbotComposer() {
-  const { draft, setDraft, sendQuestion, canUseChatbot, isSending, authPromptReason } = useChatbot();
+  const { draft, setDraft, sendQuestion, canUseChatbot, isSending, authPromptReason, guestSession } =
+    useChatbot();
   const isDisabled = !canUseChatbot || isSending;
 
   const placeholder =
     authPromptReason === "guest"
-      ? "Đăng nhập tài khoản sinh viên để đặt câu hỏi..."
+      ? guestSession.isLoading
+        ? "Đang khởi tạo phiên khách..."
+        : guestSession.remainingTurns <= 0
+          ? `Bạn đã dùng hết ${guestSession.maxTurns} lượt hỏi cho khách. Vui lòng đăng nhập để tiếp tục...`
+          : isSending
+            ? "Đang chờ trợ lý AI phản hồi..."
+            : `Nhập câu hỏi của bạn (còn ${guestSession.remainingTurns}/${guestSession.maxTurns} lượt)...`
       : authPromptReason === "non-student"
         ? "Chức năng Trợ lý AI chỉ dành cho Sinh viên..."
         : isSending

@@ -1,4 +1,4 @@
-export type AiSenderType = "STUDENT" | "ADVISOR" | "AI";
+export type AiSenderType = "STUDENT" | "ADVISOR" | "AI" | "GUEST";
 
 export interface AiCitationResponse {
   documentId: string | null;
@@ -39,6 +39,21 @@ export interface AiChatbotTurnResponse {
   title: string;
   studentMessage: AiMessageResponse;
   aiMessage: AiMessageResponse;
+}
+
+export interface GuestChatSessionResponse {
+  active: boolean;
+  usedTurns: number;
+  maxTurns: number;
+  remainingTurns: number;
+}
+
+export interface GuestChatTurnResponse {
+  studentMessage: AiMessageResponse;
+  aiMessage: AiMessageResponse;
+  usedTurns: number;
+  maxTurns: number;
+  remainingTurns: number;
 }
 
 export interface CreateAiConversationRequest {

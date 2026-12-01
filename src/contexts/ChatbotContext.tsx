@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from "react";
 import { useAuth } from "@/contexts/AuthContext";
+import { ApiClientError } from "@/lib/api/api-error";
 import { chatbotService } from "@/services/chatbot.service";
 import type {
   AiCitationResponse,
@@ -17,8 +18,20 @@ import type {
   ChatbotConversation,
   ChatbotMessage,
 } from "@/types/chatbot";
+import { generateClientMessageId } from "@/utils/client-message-id";
 
 export type ChatbotAuthReason = "guest" | "non-student" | null;
+
+export interface GuestSessionState {
+  usedTurns: number;
+  maxTurns: number;
+  remainingTurns: number;
+  isLoading: boolean;
+}
+
+const GUEST_CONVERSATION_ID = "guest-session";
+const GUEST_STORAGE_KEY = "sia_guest_chat_session";
+const DEFAULT_GUEST_MAX_TURNS = 3;
 
 interface ChatbotContextType {
   conversations: ChatbotConversation[];
@@ -29,6 +42,7 @@ interface ChatbotContextType {
   canUseChatbot: boolean;
   isAuthLoading: boolean;
   authPromptReason: ChatbotAuthReason;
+  guestSession: GuestSessionState;
   isLoadingConversations: boolean;
   conversationsError: string | null;
   refreshConversations: () => Promise<void>;
@@ -86,9 +100,78 @@ function getErrorMessage(error: unknown, fallback: string): string {
   return fallback;
 }
 
+function isSessionStorageAvailable(): boolean {
+  return (
+    typeof window !== "undefined" &&
+    typeof window.sessionStorage !== "undefined"
+  );
+}
+
+function readGuestMessagesFromStorage(): ChatbotMessage[] {
+  if (!isSessionStorageAvailable()) return [];
+  try {
+    const raw = window.sessionStorage.getItem(GUEST_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (item): item is ChatbotMessage =>
+        typeof item === "object" &&
+        item !== null &&
+        typeof (item as ChatbotMessage).id === "string" &&
+        ((item as ChatbotMessage).role === "user" ||
+          (item as ChatbotMessage).role === "assistant") &&
+        typeof (item as ChatbotMessage).content === "string" &&
+        Array.isArray((item as ChatbotMessage).citations)
+    );
+  } catch {
+    return [];
+  }
+}
+
+function writeGuestMessagesToStorage(messages: ChatbotMessage[]): void {
+  if (!isSessionStorageAvailable()) return;
+  try {
+    const persisted = messages.filter((msg) => !msg.isPending);
+    window.sessionStorage.setItem(GUEST_STORAGE_KEY, JSON.stringify(persisted));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function clearGuestMessagesStorage(): void {
+  if (!isSessionStorageAvailable()) return;
+  try {
+    window.sessionStorage.removeItem(GUEST_STORAGE_KEY);
+  } catch {
+    // Ignore storage cleanup errors
+  }
+}
+
+function buildGuestConversation(
+  messages: ChatbotMessage[],
+  draft = ""
+): ChatbotConversation {
+  const lastMessage = messages[messages.length - 1];
+  const firstMessage = messages[0];
+  return {
+    id: GUEST_CONVERSATION_ID,
+    title: "Phiên hỏi đáp khách",
+    lastMessage: lastMessage?.content ?? "",
+    lastMessageAt: lastMessage?.sentAt ?? null,
+    createdAt: firstMessage?.sentAt ?? "",
+    messages,
+    messagesLoaded: true,
+    hasNext: false,
+    page: 0,
+    draft,
+  };
+}
+
 export function ChatbotProvider({ children }: { children: ReactNode }) {
   const { user, isAuthenticated, isLoading: isAuthLoading } = useAuth();
   const isStudent = isAuthenticated && user?.role?.toUpperCase() === "STUDENT";
+  const isGuest = !isAuthLoading && !isAuthenticated;
   const authPromptReason: ChatbotAuthReason = isAuthLoading
     ? null
     : !isAuthenticated
@@ -96,12 +179,20 @@ export function ChatbotProvider({ children }: { children: ReactNode }) {
       : !isStudent
         ? "non-student"
         : null;
-  const sessionKey = isStudent ? user?.id || "student" : "guest";
+  const sessionKey = isAuthLoading
+    ? "loading"
+    : isStudent
+      ? user?.id || "student"
+      : isGuest
+        ? "guest"
+        : `non-student-${user?.id || "other"}`;
 
   return (
     <ChatbotProviderInner
       key={sessionKey}
       isStudent={isStudent}
+      isGuest={isGuest}
+      isAuthenticated={isAuthenticated}
       isAuthLoading={isAuthLoading}
       authPromptReason={authPromptReason}
     >
@@ -113,6 +204,8 @@ export function ChatbotProvider({ children }: { children: ReactNode }) {
 interface ChatbotProviderInnerProps {
   children: ReactNode;
   isStudent: boolean;
+  isGuest: boolean;
+  isAuthenticated: boolean;
   isAuthLoading: boolean;
   authPromptReason: ChatbotAuthReason;
 }
@@ -120,11 +213,23 @@ interface ChatbotProviderInnerProps {
 function ChatbotProviderInner({
   children,
   isStudent,
+  isGuest,
+  isAuthenticated,
   isAuthLoading,
   authPromptReason,
 }: ChatbotProviderInnerProps) {
-  const [conversations, setConversations] = useState<ChatbotConversation[]>([]);
-  const [activeId, setActiveId] = useState<string | null>(null);
+  const [conversations, setConversations] = useState<ChatbotConversation[]>(() =>
+    isGuest ? [buildGuestConversation(readGuestMessagesFromStorage())] : []
+  );
+  const [activeId, setActiveId] = useState<string | null>(() =>
+    isGuest ? GUEST_CONVERSATION_ID : null
+  );
+  const [guestSession, setGuestSession] = useState<GuestSessionState>(() => ({
+    usedTurns: 0,
+    maxTurns: DEFAULT_GUEST_MAX_TURNS,
+    remainingTurns: DEFAULT_GUEST_MAX_TURNS,
+    isLoading: isGuest,
+  }));
   const [newConversationDraft, setNewConversationDraft] = useState("");
   const [searchTerm, setSearchTerm] = useState("");
 
@@ -140,7 +245,48 @@ function ChatbotProviderInner({
   const [selectedCitationMessageId, setSelectedCitationMessageId] = useState<string | null>(null);
 
   const scrollPositions = useRef<Record<string, number>>({});
-  const activeIdRef = useRef<string | null>(null);
+  const activeIdRef = useRef<string | null>(isGuest ? GUEST_CONVERSATION_ID : null);
+
+  useEffect(() => {
+    if (!isAuthLoading && isAuthenticated) {
+      clearGuestMessagesStorage();
+    }
+  }, [isAuthLoading, isAuthenticated]);
+
+  useEffect(() => {
+    if (isAuthLoading || !isGuest) return;
+
+    let cancelled = false;
+    chatbotService
+      .getGuestSession()
+      .then((session) => {
+        if (cancelled) return;
+        if (!session.active) {
+          clearGuestMessagesStorage();
+          setConversations([buildGuestConversation([])]);
+          setActiveId(GUEST_CONVERSATION_ID);
+          activeIdRef.current = GUEST_CONVERSATION_ID;
+          setSelectedCitationMessageId(null);
+        }
+        setGuestSession({
+          usedTurns: session.usedTurns,
+          maxTurns: session.maxTurns,
+          remainingTurns: session.remainingTurns,
+          isLoading: false,
+        });
+      })
+      .catch((error: unknown) => {
+        if (cancelled) return;
+        setGuestSession((prev) => ({ ...prev, isLoading: false }));
+        setSendError(
+          getErrorMessage(error, "Không thể kiểm tra trạng thái phiên khách.")
+        );
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isAuthLoading, isGuest]);
 
   useEffect(() => {
     activeIdRef.current = activeId;
@@ -340,10 +486,130 @@ function ChatbotProviderInner({
     [activeId]
   );
 
+  const canUseChatbot =
+    isStudent ||
+    (isGuest && !guestSession.isLoading && guestSession.remainingTurns > 0);
+
   const sendQuestion = useCallback(
     async (question: string) => {
       const content = question.trim();
-      if (!content || !isStudent || isSending) return;
+      if (!content || isSending) return;
+      if (!isStudent && !isGuest) return;
+      if (isGuest && (guestSession.isLoading || guestSession.remainingTurns <= 0)) {
+        return;
+      }
+
+      if (isGuest) {
+        setIsSending(true);
+        setSendError(null);
+
+        const tempMessageId = `pending-${generateClientMessageId()}`;
+        const optimisticUserMessage: ChatbotMessage = {
+          id: tempMessageId,
+          role: "user",
+          content,
+          citations: [],
+          isPending: true,
+        };
+
+        setNewConversationDraft("");
+        setConversations((current) => {
+          const existing = current.find(
+            (item) => item.id === GUEST_CONVERSATION_ID
+          );
+          if (!existing) {
+            return [buildGuestConversation([optimisticUserMessage])];
+          }
+          return current.map((item) =>
+            item.id === GUEST_CONVERSATION_ID
+              ? {
+                  ...item,
+                  draft: "",
+                  messages: [...item.messages, optimisticUserMessage],
+                }
+              : item
+          );
+        });
+        setActiveId(GUEST_CONVERSATION_ID);
+        activeIdRef.current = GUEST_CONVERSATION_ID;
+
+        try {
+          const turn = await chatbotService.askGuestQuestion({
+            question: content,
+          });
+          const studentMsg = mapApiMessage(turn.studentMessage);
+          const aiMsg = mapApiMessage(turn.aiMessage);
+
+          setConversations((current) => {
+            const existing = current.find(
+              (item) => item.id === GUEST_CONVERSATION_ID
+            );
+            const baseMessages = existing
+              ? existing.messages.filter((m) => m.id !== tempMessageId)
+              : [];
+            const nextMessages = [...baseMessages, studentMsg, aiMsg];
+            writeGuestMessagesToStorage(nextMessages);
+
+            if (!existing) {
+              return [buildGuestConversation(nextMessages)];
+            }
+            return current.map((item) =>
+              item.id === GUEST_CONVERSATION_ID
+                ? {
+                    ...item,
+                    lastMessage: aiMsg.content,
+                    lastMessageAt: aiMsg.sentAt ?? item.lastMessageAt,
+                    createdAt: item.createdAt || studentMsg.sentAt || "",
+                    messagesLoaded: true,
+                    messages: nextMessages,
+                  }
+                : item
+            );
+          });
+          setGuestSession({
+            usedTurns: turn.usedTurns,
+            maxTurns: turn.maxTurns,
+            remainingTurns: turn.remainingTurns,
+            isLoading: false,
+          });
+          setSelectedCitationMessageId(aiMsg.id);
+        } catch (askError: unknown) {
+          setConversations((current) =>
+            current.map((item) =>
+              item.id === GUEST_CONVERSATION_ID
+                ? {
+                    ...item,
+                    draft: content,
+                    messages: item.messages.filter(
+                      (m) => m.id !== tempMessageId
+                    ),
+                  }
+                : item
+            )
+          );
+          if (askError instanceof ApiClientError && askError.status === 429) {
+            setGuestSession((prev) => ({
+              ...prev,
+              usedTurns: prev.maxTurns,
+              remainingTurns: 0,
+              isLoading: false,
+            }));
+            setSendError(
+              "Bạn đã dùng hết 3 lượt hỏi cho phiên khách. Vui lòng đăng nhập hoặc đăng ký tài khoản Sinh viên để tiếp tục."
+            );
+          } else {
+            setSendError(
+              getErrorMessage(
+                askError,
+                "Không thể nhận phản hồi từ trợ lý AI. Vui lòng thử lại."
+              )
+            );
+          }
+        } finally {
+          setIsSending(false);
+        }
+        return;
+      }
 
       setIsSending(true);
       setSendError(null);
@@ -362,7 +628,7 @@ function ChatbotProviderInner({
           targetId = created.conversationId;
         }
 
-        const tempMessageId = `pending-${crypto.randomUUID()}`;
+        const tempMessageId = `pending-${generateClientMessageId()}`;
         const optimisticUserMessage: ChatbotMessage = {
           id: tempMessageId,
           role: "user",
@@ -428,7 +694,14 @@ function ChatbotProviderInner({
         setIsSending(false);
       }
     },
-    [activeId, isStudent, isSending]
+    [
+      activeId,
+      guestSession.isLoading,
+      guestSession.remainingTurns,
+      isGuest,
+      isSending,
+      isStudent,
+    ]
   );
 
   const deleteConversation = useCallback(
@@ -467,9 +740,10 @@ function ChatbotProviderInner({
         draft,
         searchTerm,
         setSearchTerm,
-        canUseChatbot: isStudent,
+        canUseChatbot,
         isAuthLoading,
         authPromptReason,
+        guestSession,
         isLoadingConversations,
         conversationsError,
         refreshConversations,

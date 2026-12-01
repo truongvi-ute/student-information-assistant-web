@@ -89,7 +89,7 @@ function AppWorkspaceContent({ children }: { children: ReactNode }) {
           onToggleCollapse={toggleSidebar}
           onNavigate={closeMobileSidebar}
         >
-          {router.pathname === ROUTES.PUBLIC.CHATBOT && (!user || user.role === "STUDENT") && (
+          {router.pathname === ROUTES.PUBLIC.CHATBOT && user?.role === "STUDENT" && (
             <ChatbotConversationList isCollapsed={isCollapsed} onSelect={closeMobileSidebar} />
           )}
           {router.pathname === ROUTES.PORTAL.CHAT && (

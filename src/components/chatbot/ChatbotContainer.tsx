@@ -25,6 +25,7 @@ export function ChatbotContainer() {
     canUseChatbot,
     isAuthLoading,
     authPromptReason,
+    guestSession,
     isLoadingMessages,
     isLoadingOlderMessages,
     messagesError,
@@ -107,6 +108,31 @@ export function ChatbotContainer() {
           </Button>
         </header>
 
+        {!isAuthLoading &&
+          authPromptReason === "guest" &&
+          (guestSession.isLoading || guestSession.remainingTurns > 0) && (
+            <div className="shrink-0 border-b border-[#BFDBFE] bg-[#EFF6FF] px-4 py-2 sm:px-6">
+              <div className="mx-auto flex max-w-3xl flex-wrap items-center justify-between gap-2 text-xs text-[#1E3A8A]">
+                <span>
+                  {guestSession.isLoading
+                    ? "Đang kiểm tra phiên khách..."
+                    : `Chế độ khách · Còn ${guestSession.remainingTurns}/${guestSession.maxTurns} lượt hỏi (lịch sử không được lưu dài hạn)`}
+                </span>
+                <div className="flex items-center gap-3 font-medium">
+                  <Link href={ROUTES.AUTH.LOGIN} className="text-[#1D4ED8] hover:underline">
+                    Đăng nhập
+                  </Link>
+                  <span aria-hidden="true" className="text-[#93C5FD]">
+                    ·
+                  </span>
+                  <Link href={ROUTES.AUTH.REGISTER} className="text-[#1D4ED8] hover:underline">
+                    Đăng ký
+                  </Link>
+                </div>
+              </div>
+            </div>
+          )}
+
         <div
           ref={contentRef}
           onScroll={(event) => {
@@ -115,21 +141,6 @@ export function ChatbotContainer() {
           className="min-h-0 flex-1 overflow-y-auto px-4 py-6 sm:px-6"
         >
           <div className="mx-auto max-w-3xl space-y-5">
-            {!isAuthLoading && authPromptReason === "guest" && (
-              <div className="rounded-xl border border-[#BFDBFE] bg-[#EFF6FF] p-4 text-sm text-[#1E3A8A]">
-                <p className="font-medium">Bạn đang ở chế độ khách.</p>
-                <p className="mt-1 text-xs text-[#1E40AF]">
-                  Vui lòng đăng nhập bằng tài khoản Sinh viên để đặt câu hỏi cho Trợ lý AI và lưu lịch sử tra cứu.
-                </p>
-                <Link
-                  href={ROUTES.AUTH.LOGIN}
-                  className="mt-3 inline-flex items-center rounded-lg bg-[#1D4ED8] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#1E40AF]"
-                >
-                  Đăng nhập ngay
-                </Link>
-              </div>
-            )}
-
             {!isAuthLoading && authPromptReason === "non-student" && (
               <div className="rounded-xl border border-[#FDE68A] bg-[#FFFBEB] p-4 text-sm text-[#92400E]">
                 <p className="font-medium">Trợ lý AI chỉ dành cho tài khoản Sinh viên.</p>
@@ -172,9 +183,11 @@ export function ChatbotContainer() {
                     </button>
                   ))}
                 </div>
-                <Link href={ROUTES.PORTAL.CHAT} className="mt-5 inline-block text-sm text-[#1D4ED8] hover:underline">
-                  Liên hệ Cố vấn
-                </Link>
+                {authPromptReason !== "guest" && (
+                  <Link href={ROUTES.PORTAL.CHAT} className="mt-5 inline-block text-sm text-[#1D4ED8] hover:underline">
+                    Liên hệ Cố vấn
+                  </Link>
+                )}
               </div>
             ) : (
               <div role="log" aria-label="Nội dung hội thoại AI" className="space-y-5">
@@ -245,9 +258,11 @@ export function ChatbotContainer() {
                   </div>
                 )}
 
-                <Link href={ROUTES.PORTAL.CHAT} className="inline-block text-xs text-[#1D4ED8] hover:underline">
-                  Cần hỗ trợ thêm? Liên hệ Cố vấn
-                </Link>
+                {authPromptReason !== "guest" && (
+                  <Link href={ROUTES.PORTAL.CHAT} className="inline-block text-xs text-[#1D4ED8] hover:underline">
+                    Cần hỗ trợ thêm? Liên hệ Cố vấn
+                  </Link>
+                )}
               </div>
             )}
 
@@ -269,6 +284,36 @@ export function ChatbotContainer() {
             )}
           </div>
         </div>
+
+        {!isAuthLoading &&
+          authPromptReason === "guest" &&
+          !guestSession.isLoading &&
+          guestSession.remainingTurns <= 0 && (
+            <div className="shrink-0 px-4 pt-2 sm:px-6">
+              <div className="mx-auto max-w-3xl rounded-xl border border-[#BFDBFE] bg-[#EFF6FF] p-4 text-sm text-[#1E3A8A]">
+                <p className="font-medium">
+                  Bạn đã dùng hết {guestSession.maxTurns} lượt hỏi miễn phí trong phiên hiện tại.
+                </p>
+                <p className="mt-1 text-xs text-[#1E40AF]">
+                  Đăng nhập hoặc đăng ký tài khoản Sinh viên để tiếp tục đặt câu hỏi không giới hạn và lưu lịch sử tra cứu.
+                </p>
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <Link
+                    href={ROUTES.AUTH.LOGIN}
+                    className="inline-flex items-center rounded-lg bg-[#1D4ED8] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#1E40AF]"
+                  >
+                    Đăng nhập
+                  </Link>
+                  <Link
+                    href={ROUTES.AUTH.REGISTER}
+                    className="inline-flex items-center rounded-lg border border-[#BFDBFE] bg-white px-3 py-1.5 text-xs font-medium text-[#1D4ED8] hover:bg-[#DBEAFE]"
+                  >
+                    Đăng ký tài khoản Sinh viên
+                  </Link>
+                </div>
+              </div>
+            </div>
+          )}
 
         <ChatbotComposer />
       </main>
