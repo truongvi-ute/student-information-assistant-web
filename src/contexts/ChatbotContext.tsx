@@ -11,6 +11,7 @@ import {
 import { useAuth } from "@/contexts/AuthContext";
 import { ApiClientError } from "@/lib/api/api-error";
 import { chatbotService } from "@/services/chatbot.service";
+import { generateClientMessageId } from "@/utils/client-message-id";
 import type {
   AiCitationResponse,
   AiConversationResponse,
@@ -18,7 +19,6 @@ import type {
   ChatbotConversation,
   ChatbotMessage,
 } from "@/types/chatbot";
-import { generateClientMessageId } from "@/utils/client-message-id";
 
 export type ChatbotAuthReason = "guest" | "non-student" | null;
 
@@ -61,6 +61,7 @@ interface ChatbotContextType {
   sendQuestion: (question: string) => Promise<void>;
   deleteConversation: (id: string) => Promise<void>;
   setDraft: (value: string) => void;
+  composerFocusNonce: number;
   getScrollPosition: (id: string) => number | undefined;
   saveScrollPosition: (id: string, position: number) => void;
   clearConversations: () => void;
@@ -243,6 +244,7 @@ function ChatbotProviderInner({
   const [isSending, setIsSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
   const [selectedCitationMessageId, setSelectedCitationMessageId] = useState<string | null>(null);
+  const [composerFocusNonce, setComposerFocusNonce] = useState(0);
 
   const scrollPositions = useRef<Record<string, number>>({});
   const activeIdRef = useRef<string | null>(isGuest ? GUEST_CONVERSATION_ID : null);
@@ -393,6 +395,8 @@ function ChatbotProviderInner({
     async (id: string) => {
       setActiveId(id);
       activeIdRef.current = id;
+      setIsLoadingMessages(false);
+      setIsLoadingOlderMessages(false);
       setSendError(null);
       setMessagesError(null);
       setSelectedCitationMessageId(null);
@@ -434,18 +438,19 @@ function ChatbotProviderInner({
 
   const loadOlderMessages = useCallback(async () => {
     if (!activeId || !isStudent || isLoadingOlderMessages) return;
-    const currentConv = conversations.find((item) => item.id === activeId);
+    const targetId = activeId;
+    const currentConv = conversations.find((item) => item.id === targetId);
     if (!currentConv || !currentConv.hasNext) return;
 
     const nextPage = currentConv.page + 1;
     setIsLoadingOlderMessages(true);
     setMessagesError(null);
     try {
-      const history = await chatbotService.getMessages(activeId, nextPage, 30);
+      const history = await chatbotService.getMessages(targetId, nextPage, 30);
       const olderMessages = history.messages.map(mapApiMessage);
       setConversations((current) =>
         current.map((item) => {
-          if (item.id !== activeId) return item;
+          if (item.id !== targetId) return item;
           const existingIds = new Set(item.messages.map((m) => m.id));
           const uniqueOlder = olderMessages.filter((m) => !existingIds.has(m.id));
           return {
@@ -457,21 +462,31 @@ function ChatbotProviderInner({
         })
       );
     } catch (error: unknown) {
-      setMessagesError(getErrorMessage(error, "Không thể tải thêm tin nhắn cũ."));
+      if (activeIdRef.current === targetId) {
+        setMessagesError(getErrorMessage(error, "Không thể tải thêm tin nhắn cũ."));
+      }
     } finally {
-      setIsLoadingOlderMessages(false);
+      if (activeIdRef.current === targetId) {
+        setIsLoadingOlderMessages(false);
+      }
     }
   }, [activeId, conversations, isStudent, isLoadingOlderMessages]);
 
   const createConversation = useCallback(() => {
+    if (isSending) return;
+    const wasAlreadyNew = activeIdRef.current === null;
     setActiveId(null);
     activeIdRef.current = null;
-    setNewConversationDraft("");
+    setIsLoadingMessages(false);
+    setIsLoadingOlderMessages(false);
     setSendError(null);
     setMessagesError(null);
     setSelectedCitationMessageId(null);
-    setSearchTerm("");
-  }, []);
+    if (!wasAlreadyNew) {
+      setSearchTerm("");
+    }
+    setComposerFocusNonce((n) => n + 1);
+  }, [isSending]);
 
   const setDraft = useCallback(
     (value: string) => {
@@ -673,7 +688,9 @@ function ChatbotProviderInner({
             };
             return [updated, ...current.filter((item) => item.id !== targetId)];
           });
-          setSelectedCitationMessageId(aiMsg.id);
+          if (activeIdRef.current === targetId) {
+            setSelectedCitationMessageId(aiMsg.id);
+          }
         } catch (askError: unknown) {
           setConversations((current) =>
             current.map((item) =>
@@ -686,7 +703,9 @@ function ChatbotProviderInner({
                 : item
             )
           );
-          setSendError(getErrorMessage(askError, "Không thể nhận phản hồi từ trợ lý AI. Vui lòng thử lại."));
+          if (activeIdRef.current === targetId) {
+            setSendError(getErrorMessage(askError, "Không thể nhận phản hồi từ trợ lý AI. Vui lòng thử lại."));
+          }
         }
       } catch (createError: unknown) {
         setSendError(getErrorMessage(createError, "Không thể khởi tạo cuộc hội thoại AI."));
@@ -762,6 +781,7 @@ function ChatbotProviderInner({
         sendQuestion,
         deleteConversation,
         setDraft,
+        composerFocusNonce,
         getScrollPosition,
         saveScrollPosition,
         clearConversations,

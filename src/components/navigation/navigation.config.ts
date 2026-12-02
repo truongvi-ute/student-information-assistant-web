@@ -4,9 +4,9 @@ import {
   Users,
   BookOpen,
   FileText,
-  MessageSquare,
+  MessageUser,
   Bot,
-} from "lucide-react";
+} from "@/components/icons/hugeicons";
 import { ROUTES } from "@/routes";
 
 export interface NavItem {
@@ -58,7 +58,7 @@ export const APP_NAV_ITEMS: NavItem[] = [
   {
     title: "Tư vấn trực tiếp",
     href: ROUTES.PORTAL.CHAT,
-    icon: MessageSquare,
+    icon: MessageUser,
     roles: ["ADVISOR", "STUDENT", "GUEST"],
   },
   {

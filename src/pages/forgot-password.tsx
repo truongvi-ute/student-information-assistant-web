@@ -10,7 +10,7 @@ const ForgotPasswordView = dynamic(
     ssr: false,
     loading: () => (
       <div
-        className="w-full min-h-screen bg-[#071a3d]"
+        className="w-full min-h-screen bg-[#F6F8FC]"
         suppressHydrationWarning
       />
     ),
@@ -21,10 +21,10 @@ export default function ForgotPasswordPage() {
   return (
     <>
       <Head>
-        <title>Khôi phục mật khẩu — HCMUTE Student Assistant</title>
+        <title>Khôi phục mật khẩu | UTEChatBot HCMUTE</title>
         <meta
           name="description"
-          content="Khôi phục và đặt lại mật khẩu tài khoản HCMUTE Student Assistant qua mã xác thực OTP."
+          content="Khôi phục và đặt lại mật khẩu tài khoản UTEChatBot HCMUTE qua mã xác thực OTP."
         />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
       </Head>

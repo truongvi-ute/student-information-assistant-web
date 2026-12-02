@@ -5,7 +5,6 @@ interface FormFieldProps {
   id: string;
   label: string;
   type?: string;
-  placeholder: string;
   value: string;
   onChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
   icon: React.ComponentType<{ className?: string }>;
@@ -32,9 +31,9 @@ export const FormField: React.FC<FormFieldProps> = ({
   return (
     <div className="w-full">
       <div
-        className={`auth-floating-field relative flex items-center w-full h-[52px] rounded-lg transition-colors duration-150 motion-reduce:transition-none has-[:disabled]:bg-slate-50 has-[:disabled]:hover:border-[#CBD5E1] ${isGlass
+        className={`auth-floating-field relative flex items-center w-full h-[52px] rounded-xl transition-[border-color,box-shadow,background-color] duration-150 motion-reduce:transition-none has-[:disabled]:bg-[#F6F8FC] has-[:disabled]:hover:border-[#C5D2E6] ${isGlass
           ? "border border-white/15 bg-white/[0.07] hover:border-white/25 focus-within:border-blue-400 focus-within:bg-white/[0.12] focus-within:ring-2 focus-within:ring-blue-400/25"
-          : "border border-[#CBD5E1] bg-white hover:border-[#94A3B8] focus-within:border-[var(--chat-primary)] focus-within:ring-2 focus-within:ring-[var(--chat-primary)]/15"
+          : "border border-[#C5D2E6] bg-white hover:border-[#9FB4D1] focus-within:border-[#0E4DA4] focus-within:ring-2 focus-within:ring-[#0E4DA4]/15"
           }`}
       >
         <label

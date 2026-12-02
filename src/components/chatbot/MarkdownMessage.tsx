@@ -16,46 +16,46 @@ function isSafeHref(href?: string): boolean {
 
 const markdownComponents: Components = {
   h1: ({ children }) => (
-    <h1 className="mt-3 mb-1.5 text-base font-bold text-[#0F172A] first:mt-0">
+    <h1 className="font-display mt-3.5 mb-1.5 text-base font-bold text-[#0B1A33] first:mt-0">
       {children}
     </h1>
   ),
   h2: ({ children }) => (
-    <h2 className="mt-3 mb-1.5 text-sm font-bold text-[#0F172A] first:mt-0">
+    <h2 className="font-display mt-3 mb-1.5 text-[15px] font-bold text-[#0B1A33] first:mt-0">
       {children}
     </h2>
   ),
   h3: ({ children }) => (
-    <h3 className="mt-2.5 mb-1 text-sm font-semibold text-[#0F172A] first:mt-0">
+    <h3 className="font-display mt-2.5 mb-1 text-sm font-semibold text-[#0B1A33] first:mt-0">
       {children}
     </h3>
   ),
   p: ({ children }) => (
-    <p className="mb-2 text-justify leading-relaxed text-[#0F172A] last:mb-0">
+    <p className="mb-2.5 text-left leading-[1.65] text-[#0B1A33] [overflow-wrap:anywhere] last:mb-0">
       {children}
     </p>
   ),
   strong: ({ children }) => (
-    <strong className="font-semibold text-[#0F172A]">{children}</strong>
+    <strong className="font-semibold text-[#0B1A33]">{children}</strong>
   ),
   ul: ({ children }) => (
-    <ul className="mb-2 list-disc space-y-1 pl-5 text-[#0F172A] last:mb-0">
+    <ul className="mb-2.5 list-disc space-y-1.5 pl-5 text-[#0B1A33] last:mb-0">
       {children}
     </ul>
   ),
   ol: ({ children }) => (
-    <ol className="mb-2 list-decimal space-y-1 pl-5 text-[#0F172A] last:mb-0">
+    <ol className="mb-2.5 list-decimal space-y-1.5 pl-5 text-[#0B1A33] last:mb-0">
       {children}
     </ol>
   ),
-  li: ({ children }) => <li className="text-justify leading-relaxed">{children}</li>,
+  li: ({ children }) => <li className="text-left leading-[1.62] [overflow-wrap:anywhere]">{children}</li>,
   blockquote: ({ children }) => (
-    <blockquote className="my-2 border-l-2 border-[#93C5FD] bg-[#F8FAFC] py-1 pl-3 pr-2 text-xs text-[#475569]">
+    <blockquote className="my-2.5 border-l-2 border-[#0E4DA4] bg-[#F6F8FC] py-1.5 pl-3 pr-2.5 text-[13px] text-[#3B4D66]">
       {children}
     </blockquote>
   ),
   pre: ({ children }) => (
-    <pre className="my-2 overflow-x-auto rounded-lg bg-[#0F172A] p-3 text-xs text-[#F8FAFC]">
+    <pre className="scrollbar-navy my-2.5 overflow-x-auto rounded-xl bg-[#0B1A33] p-3.5 text-xs text-[#F8FBFF]">
       {children}
     </pre>
   ),
@@ -70,7 +70,7 @@ const markdownComponents: Components = {
     }
     return (
       <code
-        className="rounded bg-[#F1F5F9] px-1.5 py-0.5 font-mono text-[12px] text-[#1E3A8A]"
+        className="rounded bg-[#EEF3FA] px-1.5 py-0.5 font-mono text-[12px] text-[#0A3C82]"
         {...props}
       >
         {children}
@@ -78,20 +78,20 @@ const markdownComponents: Components = {
     );
   },
   table: ({ children }) => (
-    <div className="my-2 overflow-x-auto rounded-lg border border-[#E2E8F0]">
+    <div className="my-2.5 overflow-x-auto rounded-xl border border-[#DCE4F0]">
       <table className="w-full border-collapse text-left text-xs">{children}</table>
     </div>
   ),
   thead: ({ children }) => (
-    <thead className="bg-[#F8FAFC] text-[#0F172A]">{children}</thead>
+    <thead className="bg-[#EEF3FA] text-[#0B1A33]">{children}</thead>
   ),
   th: ({ children }) => (
-    <th className="border-b border-[#E2E8F0] px-3 py-2 font-semibold">{children}</th>
+    <th className="border-b border-[#DCE4F0] px-3 py-2 font-semibold">{children}</th>
   ),
   td: ({ children }) => (
-    <td className="border-b border-[#F1F5F9] px-3 py-2 text-[#334155]">{children}</td>
+    <td className="border-b border-[#DCE4F0] px-3 py-2 text-[#3B4D66]">{children}</td>
   ),
-  hr: () => <hr className="my-3 border-[#E2E8F0]" />,
+  hr: () => <hr className="my-3.5 border-[#DCE4F0]" />,
   a: ({ href, children }) =>
     isSafeHref(href) ? (
       <a

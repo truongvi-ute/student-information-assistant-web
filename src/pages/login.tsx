@@ -9,7 +9,7 @@ const LoginView = dynamic(
     ssr: false,
     loading: () => (
       <div
-        className="w-full min-h-screen bg-[#071a3d]"
+        className="w-full min-h-screen bg-[#F6F8FC]"
         suppressHydrationWarning
       />
     ),
@@ -21,11 +21,11 @@ export default function LoginPage() {
     <>
       <Head>
         <title>
-          Đăng nhập tài khoản — HCMUTE Student Assistant
+          Đăng nhập tài khoản | UTEChatBot HCMUTE
         </title>
         <meta
           name="description"
-          content="Đăng nhập tài khoản HCMUTE Student Assistant để truy cập nền tảng trợ lý học tập thông minh cùng trí tuệ nhân tạo."
+          content="Đăng nhập tài khoản UTEChatBot HCMUTE để truy cập nền tảng trợ lý học tập và kết nối cố vấn."
           key="description"
         />
       </Head>

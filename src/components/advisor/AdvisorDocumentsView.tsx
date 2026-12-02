@@ -1,24 +1,27 @@
-import { Fragment, useState, useMemo, useEffect, useCallback, useRef } from "react";
+import { Fragment, useState, useMemo, useEffect, useCallback, useRef, useId } from "react";
+import { motion, useReducedMotion } from "framer-motion";
 import {
   Upload,
   Search,
-  Send,
   ShieldAlert,
   CheckCircle2,
   X,
   Loader2,
   AlertCircle,
   RefreshCw,
-  Edit3,
-  Archive,
   ChevronDown,
-  Eye,
-} from "lucide-react";
+  MoreHorizontal,
+} from "@/components/icons/hugeicons";
 import { useAuth } from "@/contexts/AuthContext";
 import { DocumentUploadModal } from "@/components/documents/DocumentUploadModal";
 import { DocumentUpdateRequestModal } from "@/components/documents/DocumentUpdateRequestModal";
 import { DocumentDeleteRequestModal } from "@/components/documents/DocumentDeleteRequestModal";
 import { DocumentReviewModal } from "@/components/documents/DocumentReviewModal";
+import {
+  DocumentPipelineBar,
+  matchesDocumentStageFilter,
+  type DocumentStageFilter,
+} from "@/components/documents/DocumentPipelineBar";
 import {
   DocumentLifecycleBadge,
   DocumentProcessingBadge,
@@ -34,13 +37,137 @@ import type {
   CreateDocumentUpdateRequestPayload,
   DocumentItem,
   DocumentRagRequestResponse,
-  DocumentLifecycleStatus,
   DocumentUploadResponse,
 } from "@/types/document";
 import {
   formatFileSize,
   normalizeOptionalDescription,
 } from "@/validations/document.validation";
+import {
+  DOC_BTN_HEADER_PRIMARY,
+  DOC_BTN_HEADER_SECONDARY,
+  DOC_BTN_MOBILE_MODIFIER,
+  DOC_BTN_MODAL_PRIMARY,
+  DOC_BTN_MODAL_SECONDARY,
+  DOC_BTN_ROW_NEUTRAL,
+  DOC_CARD_SURFACE,
+  DOC_EMPTY_STATE_CARD,
+  DOC_ERROR_STATE_CARD,
+  DOC_MOBILE_CARD,
+  DOC_MODAL_BODY,
+  DOC_MODAL_CLOSE_BTN,
+  DOC_MODAL_FOOTER,
+  DOC_MODAL_OVERLAY,
+  DOC_MODAL_PANEL,
+  DOC_SEARCH_INPUT,
+  DOC_TABLE_BODY,
+  DOC_TABLE_CELL,
+  DOC_TABLE_HEAD,
+  DOC_TABLE_HEAD_CELL,
+  DOC_TABLE_ROW,
+} from "@/components/documents/documentTableStyles";
+
+const REQUEST_TYPE_LABELS = {
+  ADD: "Thêm mới",
+  UPDATE: "Cập nhật",
+  DELETE: "Đề nghị ngừng sử dụng",
+};
+
+function isActiveReadyDocument(doc: DocumentItem) {
+  return doc.lifecycleStatus === "ACTIVE" && doc.ragStatus === "READY";
+}
+
+function DraftActionsMenu({
+  title,
+  secondaryLabel,
+  onSecondaryAction,
+  onDelete,
+}: {
+  title: string;
+  secondaryLabel: string;
+  onSecondaryAction: () => void;
+  onDelete: () => void;
+}) {
+  const menuId = useId();
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const firstItemRef = useRef<HTMLButtonElement>(null);
+  const lastItemRef = useRef<HTMLButtonElement>(null);
+  const itemClass =
+    "block min-h-10 w-full cursor-pointer px-3 py-2 text-left text-[13px] focus-visible:bg-[var(--surface-subtle)] focus-visible:outline-none hover:bg-[var(--surface-subtle)]";
+
+  function selectAction(action: () => void) {
+    menuRef.current?.hidePopover();
+    triggerRef.current?.focus();
+    action();
+  }
+
+  return (
+    <>
+      <button
+        ref={triggerRef}
+        type="button"
+        popoverTarget={menuId}
+        aria-label={`Thao tác khác cho ${title}`}
+        aria-haspopup="menu"
+        className={`${DOC_BTN_ROW_NEUTRAL} w-10 min-h-10 px-0 @4xl:w-8 @4xl:min-h-8`}
+      >
+        <MoreHorizontal className="size-4" aria-hidden="true" />
+      </button>
+      <div
+        ref={menuRef}
+        id={menuId}
+        popover="auto"
+        role="menu"
+        aria-label={`Thao tác bản nháp ${title}`}
+        onToggle={(event) => {
+          if (event.newState === "open") firstItemRef.current?.focus();
+        }}
+        onKeyDown={(event) => {
+          switch (event.key) {
+            case "ArrowDown":
+            case "ArrowUp":
+              event.preventDefault();
+              (event.target === firstItemRef.current ? lastItemRef : firstItemRef).current?.focus();
+              break;
+            case "Home":
+            case "End":
+              event.preventDefault();
+              (event.key === "Home" ? firstItemRef : lastItemRef).current?.focus();
+              break;
+            case "Tab":
+              menuRef.current?.hidePopover();
+              triggerRef.current?.focus();
+              break;
+          }
+        }}
+        className="fixed inset-auto m-0 mt-1.5 w-max max-w-[calc(100vw-1rem)] rounded-[var(--radius-sm)] border border-[var(--border-card-flat)] bg-white p-1 text-[var(--ink-950)] [box-shadow:var(--shadow-floating)] [position-area:bottom_span-left] [position-try-fallbacks:flip-block,flip-inline,flip-block_flip-inline]"
+      >
+        <button
+          ref={firstItemRef}
+          type="button"
+          role="menuitem"
+          tabIndex={-1}
+          className={`${itemClass} rounded-[var(--radius-xs)]`}
+          onClick={() => selectAction(onSecondaryAction)}
+        >
+          {secondaryLabel}
+        </button>
+        <div role="separator" className="my-1 border-t border-[var(--border-row)]" />
+        <button
+          ref={lastItemRef}
+          type="button"
+          role="menuitem"
+          tabIndex={-1}
+          className={`${itemClass} rounded-[var(--radius-xs)] text-[var(--status-error-fg)]`}
+          onClick={() => selectAction(onDelete)}
+        >
+          Xóa bản nháp
+        </button>
+      </div>
+    </>
+  );
+}
 
 type AdvisorDocTab = "DOCUMENTS" | "REQUESTS";
 
@@ -144,7 +271,7 @@ function ConfirmAddRequestModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-xs"
+      className={DOC_MODAL_OVERLAY}
       onClick={() => {
         if (!isSubmitting) onClose();
       }}
@@ -155,100 +282,109 @@ function ConfirmAddRequestModal({
       <div
         ref={modalRef}
         onClick={(e) => e.stopPropagation()}
-        className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-lg border border-slate-200 bg-white p-5 shadow-xl"
+        className={`${DOC_MODAL_PANEL} max-w-lg`}
       >
-        <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-          <h3
-            id="confirm-add-request-title"
-            className="text-base font-semibold text-slate-900"
-          >
-            {isResend
-              ? "Gửi lại yêu cầu thêm tài liệu"
-              : "Gửi yêu cầu thêm tài liệu"}
-          </h3>
-          <button
-            ref={closeButtonRef}
-            type="button"
-            onClick={() => {
-              if (!isSubmitting) onClose();
-            }}
-            disabled={isSubmitting}
-            aria-label="Đóng hộp thoại xác nhận"
-            className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600 disabled:opacity-50"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
+        <div className={`${DOC_MODAL_BODY} space-y-4`}>
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h3
+                id="confirm-add-request-title"
+                className="font-display text-[20px] font-bold leading-snug tracking-[-0.015em] text-[var(--ink-950)]"
+              >
+                {isResend
+                  ? "Gửi lại yêu cầu thêm tài liệu"
+                  : "Gửi yêu cầu thêm tài liệu"}
+              </h3>
+              <p className="mt-1 text-[13.5px] leading-relaxed text-[var(--ink-muted-hero)]">
+                {isResend
+                  ? "Xác nhận gửi lại yêu cầu thêm tài liệu này để Quản trị viên xem xét lại."
+                  : "Sau khi gửi, Quản trị viên sẽ kiểm tra tài liệu trước khi đưa vào xử lý cho Chatbot."}
+              </p>
+            </div>
+            <button
+              ref={closeButtonRef}
+              type="button"
+              onClick={() => {
+                if (!isSubmitting) onClose();
+              }}
+              disabled={isSubmitting}
+              aria-label="Đóng hộp thoại xác nhận"
+              className={DOC_MODAL_CLOSE_BTN}
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
 
-        <div className="mt-4 space-y-3">
           {errorMessage && (
             <div
               role="alert"
-              className="rounded border border-red-200 bg-red-50 p-2.5 text-xs text-red-600"
+              className="rounded-[var(--radius-sm)] border border-[var(--status-error-fg)]/35 bg-[var(--status-error-bg)] p-3 text-[13px] font-medium text-[var(--status-error-fg)]"
             >
               {errorMessage}
             </div>
           )}
 
           {isResend && previousRejectedRequest && (
-            <div className="rounded-md border border-red-200 bg-red-50 p-3 text-xs text-red-800">
-              <p className="font-semibold text-red-700">
+            <div className="rounded-[var(--radius-sm)] border border-[var(--status-error-fg)]/35 bg-[var(--status-error-bg)] p-3.5 text-[13px] text-[var(--status-error-fg)]">
+              <p className="font-semibold">
                 Lý do từ chối lần trước
                 {previousRejectedRequest.reviewedAt
                   ? ` (${formatDateVi(previousRejectedRequest.reviewedAt)})`
                   : ""}
               </p>
-              <p className="mt-1 whitespace-pre-wrap leading-relaxed">
+              <p className="mt-1 whitespace-pre-wrap leading-relaxed text-[var(--ink-950)]">
                 {previousRejectedRequest.rejectionReason?.trim() ||
                   "Không có ghi chú lý do."}
               </p>
             </div>
           )}
 
-          <p className="text-xs text-slate-600">
-            {isResend
-              ? "Xác nhận gửi lại yêu cầu thêm tài liệu này để Quản trị viên xem xét lại."
-              : "Sau khi gửi, Quản trị viên sẽ kiểm tra tài liệu trước khi đưa vào xử lý cho Chatbot."}
-          </p>
+          <dl className="grid grid-cols-1 gap-x-4 gap-y-2.5 border-y border-[var(--border-row)] py-3.5 sm:grid-cols-[120px_1fr]">
+            <dt className="text-[13px] font-medium text-[var(--ink-subtle)]">
+              Tên tài liệu
+            </dt>
+            <dd className="text-[14px] font-semibold text-[var(--ink-950)] [overflow-wrap:anywhere]">
+              {doc.title}
+            </dd>
 
-          <div className="space-y-1.5 rounded-md border border-slate-100 bg-slate-50/80 p-3 text-xs">
-            <div>
-              <span className="font-medium text-slate-500">Tên tài liệu: </span>
-              <span className="font-medium text-slate-900 break-words">
-                {doc.title}
+            <dt className="text-[13px] font-medium text-[var(--ink-subtle)]">
+              Tên tệp
+            </dt>
+            <dd className="text-[14px] font-semibold text-[var(--ink-950)] [overflow-wrap:anywhere]">
+              {doc.originalFilename}{" "}
+              <span className="whitespace-nowrap font-normal text-[var(--ink-subtle)] tabular-nums">
+                ({formatFileSize(doc.sizeBytes)})
               </span>
-            </div>
-            <div>
-              <span className="font-medium text-slate-500">Tên tệp: </span>
-              <span className="font-mono text-slate-700 break-all">
-                {doc.originalFilename} ({formatFileSize(doc.sizeBytes)})
-              </span>
-            </div>
-            <div>
-              <span className="font-medium text-slate-500">Quyền tải về: </span>
-              <span className="text-slate-700">
-                {doc.allowDownload
-                  ? "Cho phép sinh viên tải"
-                  : "Không cho phép tải"}
-              </span>
-            </div>
+            </dd>
+
+            <dt className="text-[13px] font-medium text-[var(--ink-subtle)]">
+              Quyền tải về
+            </dt>
+            <dd className="text-[14px] font-semibold text-[var(--ink-950)]">
+              {doc.allowDownload
+                ? "Cho phép sinh viên tải"
+                : "Không cho phép tải"}
+            </dd>
+
             {doc.description && (
-              <div>
-                <span className="font-medium text-slate-500">Mô tả: </span>
-                <span className="text-slate-700 break-words">
+              <>
+                <dt className="text-[13px] font-medium text-[var(--ink-subtle)]">
+                  Mô tả
+                </dt>
+                <dd className="text-[14px] font-medium text-[var(--ink-950)] [overflow-wrap:anywhere]">
                   {doc.description}
-                </span>
-              </div>
+                </dd>
+              </>
             )}
-          </div>
+          </dl>
         </div>
 
-        <div className="mt-4 flex justify-end gap-2 border-t border-slate-100 pt-3">
+        <div className={`${DOC_MODAL_FOOTER} flex justify-end gap-2.5`}>
           <button
             type="button"
             onClick={onClose}
             disabled={isSubmitting}
-            className="rounded border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-50"
+            className={DOC_BTN_MODAL_SECONDARY}
           >
             Hủy
           </button>
@@ -256,9 +392,9 @@ function ConfirmAddRequestModal({
             type="button"
             onClick={onConfirm}
             disabled={isSubmitting}
-            className="inline-flex items-center gap-1.5 rounded bg-blue-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+            className={DOC_BTN_MODAL_PRIMARY}
           >
-            {isSubmitting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+            {isSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}
             <span>{isResend ? "Xác nhận gửi lại" : "Xác nhận gửi"}</span>
           </button>
         </div>
@@ -269,6 +405,7 @@ function ConfirmAddRequestModal({
 
 export function AdvisorDocumentsView() {
   const { user } = useAuth();
+  const shouldReduceMotion = useReducedMotion();
   const [activeTab, setActiveTab] = useState<AdvisorDocTab>("DOCUMENTS");
   const [documents, setDocuments] = useState<DocumentItem[]>([]);
   const [requests, setRequests] = useState<DocumentRagRequestResponse[]>([]);
@@ -279,9 +416,7 @@ export function AdvisorDocumentsView() {
   const [isRefreshing, setIsRefreshing] = useState(false);
 
   const [searchQuery, setSearchQuery] = useState("");
-  const [lifecycleFilter, setLifecycleFilter] = useState<
-    "ALL" | DocumentLifecycleStatus
-  >("ALL");
+  const [stageFilter, setStageFilter] = useState<DocumentStageFilter>("ALL");
 
   const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
   const [bannerMessage, setBannerMessage] = useState<{
@@ -481,11 +616,9 @@ export function AdvisorDocumentsView() {
         !q ||
         doc.title.toLowerCase().includes(q) ||
         doc.originalFilename.toLowerCase().includes(q);
-      const matchStatus =
-        lifecycleFilter === "ALL" || doc.lifecycleStatus === lifecycleFilter;
-      return matchSearch && matchStatus;
+      return matchSearch && matchesDocumentStageFilter(doc, stageFilter);
     });
-  }, [documents, searchQuery, lifecycleFilter]);
+  }, [documents, searchQuery, stageFilter]);
 
   const sortedRequests = useMemo(() => {
     return [...requests].sort((a, b) => {
@@ -743,12 +876,12 @@ export function AdvisorDocumentsView() {
 
   const renderRequestCell = (doc: DocumentItem) => {
     if (isRequestsLoading) {
-      return <span className="text-[11px] text-slate-500">Đang kiểm tra...</span>;
+      return <span className="text-[12px] text-[var(--ink-subtle)]">Đang kiểm tra...</span>;
     }
 
     if (requestsError) {
       return (
-        <span className="text-[11px] text-red-600">Không rõ trạng thái</span>
+        <span className="text-[12px] text-[var(--status-error-fg)]">Không rõ trạng thái</span>
       );
     }
 
@@ -757,7 +890,7 @@ export function AdvisorDocumentsView() {
 
     if (!displayReq) {
       return (
-        <span className="inline-flex items-center rounded border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs font-medium text-slate-600 whitespace-nowrap">
+        <span className="inline-flex items-center text-[12px] font-medium text-[var(--ink-subtle)] whitespace-nowrap">
           Chưa gửi
         </span>
       );
@@ -768,22 +901,22 @@ export function AdvisorDocumentsView() {
 
     return (
       <div className="space-y-1">
-        <div className="flex flex-wrap items-center gap-1">
-          <DocumentRequestTypeBadge type={displayReq.requestType} />
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-[12px] font-medium text-[var(--ink-muted-hero)]">{REQUEST_TYPE_LABELS[displayReq.requestType]}</span>
           <DocumentRequestStatusBadge status={displayReq.status} />
         </div>
         {displayReq.requestType === "ADD" &&
           displayReq.status === "APPROVED" &&
           !isReadyForChatbot && (
-            <p className="text-[11px] text-slate-500">
+            <p className="text-[12px] text-[var(--ink-subtle)]">
               {doc.ragStatus === "FAILED"
                 ? "Xử lý RAG thất bại"
                 : "Chưa sẵn sàng cho Chatbot"}
             </p>
           )}
         {displayReq.status === "REJECTED" && displayReq.rejectionReason && (
-          <p className="max-w-xs line-clamp-2 text-[11px] text-slate-600 break-words">
-            <span className="font-medium text-red-700">Lý do: </span>
+          <p className="max-w-xs text-[12px] text-[var(--ink-muted-hero)] [overflow-wrap:anywhere]">
+            <span className="font-medium">Lý do: </span>
             {displayReq.rejectionReason}
           </p>
         )}
@@ -791,158 +924,83 @@ export function AdvisorDocumentsView() {
     );
   };
 
-  const renderSubmitAddAction = (doc: DocumentItem, fullWidth = false) => {
+  const isOwnUnindexedDraft = (doc: DocumentItem) =>
+    isOwnedByCurrentAdvisor(doc) &&
+    doc.lifecycleStatus === "DRAFT" &&
+    doc.ragStatus === "NOT_INDEXED";
+
+  const canRequestDiscontinuation = (doc: DocumentItem) =>
+    isActiveReadyDocument(doc) &&
+    isOwnedByCurrentAdvisor(doc) &&
+    !isRequestsLoading &&
+    !requestsError &&
+    !summarizeDocumentRequests(requests, doc.documentId).hasPendingRequest;
+
+  const renderDocumentTitle = (doc: DocumentItem) =>
+    isActiveReadyDocument(doc) || isOwnUnindexedDraft(doc) ? (
+      <button
+        type="button"
+        onClick={() => setViewingDocumentId(doc.documentId)}
+        className="max-w-full cursor-pointer rounded-sm text-left text-[var(--cobalt-start)] underline decoration-current/40 underline-offset-2 hover:decoration-current focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]"
+      >
+        {doc.title}
+      </button>
+    ) : (
+      doc.title
+    );
+
+  const renderDraftActions = (doc: DocumentItem) => {
+    if (!isOwnUnindexedDraft(doc) || isRequestsLoading || requestsError) return null;
+
     const summary = summarizeDocumentRequests(requests, doc.documentId);
-    const isOwner = isOwnedByCurrentAdvisor(doc);
+    if (summary.hasPendingRequest || summary.hasApprovedAddRequest) return null;
 
-    if (
-      doc.lifecycleStatus === "DRAFT" &&
-      (doc.ragStatus === "PROCESSING" || doc.ragStatus === "FAILED")
-    ) {
-      return fullWidth ? (
-        <p className="rounded border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
-          {doc.ragStatus === "PROCESSING"
-            ? "Đang xử lý RAG · Chỉ theo dõi trạng thái"
-            : "Xử lý RAG thất bại · Chờ Quản trị viên xử lý lại"}
-        </p>
-      ) : (
-        <span className="text-xs text-slate-500">
-          {doc.ragStatus === "PROCESSING"
-            ? "Chỉ theo dõi trạng thái"
-            : "Chờ Quản trị viên xử lý lại"}
-        </span>
-      );
-    }
-
-    if (doc.lifecycleStatus === "ACTIVE" && doc.ragStatus === "READY") {
-      const canProposeActiveChanges =
-        isOwner &&
-        !isRequestsLoading &&
-        !requestsError &&
-        !summary.hasPendingRequest;
-
-      return (
-        <div
-          className={
-            fullWidth
-              ? canProposeActiveChanges
-                ? "grid grid-cols-2 gap-2 pt-1"
-                : "pt-1"
-              : "inline-flex items-center justify-end gap-1.5"
-          }
-        >
-          <button
-            type="button"
-            onClick={() => setViewingDocumentId(doc.documentId)}
-            className={`inline-flex items-center justify-center gap-1 rounded border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 ${
-              fullWidth ? "w-full" : ""
-            }`}
-          >
-            <Eye className="h-3.5 w-3.5 shrink-0" />
-            <span>Xem</span>
-          </button>
-          {canProposeActiveChanges && (
-            <button
-              type="button"
-              onClick={() => {
-                setDeleteModalError(null);
-                setConfirmingDeleteDoc(doc);
-              }}
-              className={`inline-flex items-center justify-center gap-1 rounded border border-red-200 bg-white px-2.5 py-1.5 text-xs font-medium text-red-600 transition-colors hover:bg-red-50 ${
-                fullWidth ? "w-full" : ""
-              }`}
-            >
-              <Archive className="h-3 w-3 shrink-0" />
-              <span>Ngừng sử dụng</span>
-            </button>
-          )}
-        </div>
-      );
-    }
-
-    const isOwnNotIndexedDraft =
-      isOwner &&
-      doc.lifecycleStatus === "DRAFT" &&
-      doc.ragStatus === "NOT_INDEXED";
-
-    if (!isOwnNotIndexedDraft) {
-      return fullWidth ? null : <span className="text-xs text-slate-400">—</span>;
-    }
-
-    const canSubmitAdd =
-      !isRequestsLoading &&
-      !requestsError &&
-      !summary.hasPendingRequest &&
-      !summary.hasApprovedAddRequest;
+    const previousRejectedRequest = summary.latestRejectedAddRequest;
+    const openEdit = () => {
+      setUpdateModalError(null);
+      setEditingUpdateDoc(doc);
+    };
+    const openSubmit = () => {
+      setAddModalError(null);
+      setConfirmingAdd({ doc, previousRejectedRequest });
+    };
 
     return (
-      <div
-        className={
-          fullWidth
-            ? "flex flex-col gap-2 pt-1"
-            : "inline-flex flex-wrap justify-end gap-1.5"
-        }
-      >
+      <div className="flex items-center justify-end gap-2">
         <button
           type="button"
-          onClick={() => setViewingDocumentId(doc.documentId)}
-          className={`inline-flex items-center justify-center gap-1 rounded border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 ${
-            fullWidth ? "w-full" : ""
-          }`}
+          onClick={previousRejectedRequest ? openEdit : openSubmit}
+          className={`${DOC_BTN_ROW_NEUTRAL} min-h-10 font-semibold text-[var(--cobalt-start)] @4xl:min-h-8`}
         >
-          <Eye className="h-3.5 w-3.5 shrink-0" />
-          <span>Xem</span>
+          {previousRejectedRequest ? "Sửa bản nháp" : "Gửi duyệt"}
         </button>
-        {canSubmitAdd && (
-          <>
-            <button
-              type="button"
-              onClick={() => {
-                setUpdateModalError(null);
-                setEditingUpdateDoc(doc);
-              }}
-              className={`inline-flex items-center justify-center gap-1 rounded border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:border-blue-300 hover:bg-blue-50/60 hover:text-blue-700 ${
-                fullWidth ? "w-full" : ""
-              }`}
-            >
-              <Edit3 className="h-3 w-3 shrink-0" />
-              <span>Sửa bản nháp</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setDeleteModalError(null);
-                setConfirmingDeleteDoc(doc);
-              }}
-              className={`rounded border border-red-200 px-2.5 py-1.5 text-xs font-medium text-red-600 hover:bg-red-50 ${
-                fullWidth ? "w-full" : ""
-              }`}
-            >
-              Xóa bản nháp
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setAddModalError(null);
-                setConfirmingAdd({
-                  doc,
-                  previousRejectedRequest: summary.latestRejectedAddRequest,
-                });
-              }}
-              className={`inline-flex items-center justify-center gap-1.5 rounded bg-blue-600 px-2.5 py-1.5 text-xs font-medium text-white transition-colors hover:bg-blue-700 ${
-                fullWidth ? "w-full" : ""
-              }`}
-            >
-              <Send className="h-3 w-3" />
-              <span>
-                {summary.latestRejectedAddRequest ? "Gửi lại duyệt" : "Gửi duyệt"}
-              </span>
-            </button>
-          </>
-        )}
+        <DraftActionsMenu
+          title={doc.title}
+          secondaryLabel={previousRejectedRequest ? "Gửi lại yêu cầu" : "Sửa bản nháp"}
+          onSecondaryAction={previousRejectedRequest ? openSubmit : openEdit}
+          onDelete={() => {
+            setDeleteModalError(null);
+            setConfirmingDeleteDoc(doc);
+          }}
+        />
       </div>
     );
   };
+
+  const renderProcessingStatus = (doc: DocumentItem) => (
+    <>
+      <DocumentProcessingBadge
+        lifecycleStatus={doc.lifecycleStatus}
+        ragStatus={doc.ragStatus}
+      />
+      {doc.lifecycleStatus === "DRAFT" && doc.ragStatus === "FAILED" && (
+        <p className="basis-full whitespace-normal text-[12px] text-[var(--ink-subtle)]">
+          Chờ Quản trị viên xử lý lại
+        </p>
+      )}
+    </>
+  );
+
 
   const toggleRequestDetail = (requestId: string) => {
     setExpandedRequestIds((prev) => {
@@ -978,23 +1036,23 @@ export function AdvisorDocumentsView() {
           : "Không";
 
     return (
-      <div className="space-y-3 text-xs text-slate-600">
+      <div className="space-y-3 text-[13px] text-[var(--ink-muted-hero)]">
         {req.requestType === "UPDATE" && (
-          <div className="space-y-1.5 rounded border border-slate-200 bg-white p-3">
-            <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+          <div className="space-y-1.5 rounded-[var(--radius-sm)] border border-[var(--border-card-flat)] bg-white p-3.5">
+            <p className="text-[12px] font-semibold text-[var(--ink-subtle)]">
               Nội dung yêu cầu
             </p>
             <dl className="grid grid-cols-1 gap-x-6 gap-y-1.5 sm:grid-cols-[140px_1fr]">
-              <dt className="text-slate-500">Tên tài liệu</dt>
-              <dd className="font-medium text-slate-900 break-words">
+              <dt className="text-[var(--ink-subtle)]">Tên tài liệu</dt>
+              <dd className="font-semibold text-[var(--ink-950)] [overflow-wrap:anywhere]">
                 {req.proposedTitle?.trim() || "—"}
               </dd>
-              <dt className="text-slate-500">Mô tả</dt>
-              <dd className="whitespace-pre-wrap text-slate-700 break-words">
+              <dt className="text-[var(--ink-subtle)]">Mô tả</dt>
+              <dd className="whitespace-pre-wrap text-[var(--ink-muted-hero)] [overflow-wrap:anywhere]">
                 {proposedDescText}
               </dd>
-              <dt className="text-slate-500">Cho phép tải xuống</dt>
-              <dd className="font-medium text-slate-900">{allowDownloadLabel}</dd>
+              <dt className="text-[var(--ink-subtle)]">Cho phép tải xuống</dt>
+              <dd className="font-semibold text-[var(--ink-950)]">{allowDownloadLabel}</dd>
             </dl>
           </div>
         )}
@@ -1002,30 +1060,30 @@ export function AdvisorDocumentsView() {
         <dl className="grid grid-cols-1 gap-x-6 gap-y-1.5 sm:grid-cols-[140px_1fr]">
           {doc?.originalFilename && (
             <>
-              <dt className="text-slate-500">Tên tệp</dt>
-              <dd className="font-mono text-[11px] text-slate-700 break-all">
+              <dt className="text-[var(--ink-subtle)]">Tên tệp</dt>
+              <dd className="text-[13px] font-medium text-[var(--ink-950)] [overflow-wrap:anywhere]">
                 {doc.originalFilename}
               </dd>
             </>
           )}
-          <dt className="text-slate-500">Thời điểm gửi</dt>
-          <dd className="text-slate-700">{formatDateTimeVi(req.createdAt)}</dd>
+          <dt className="text-[var(--ink-subtle)]">Thời điểm gửi</dt>
+          <dd className="text-[var(--ink-950)]">{formatDateTimeVi(req.createdAt)}</dd>
           {req.reviewedByName && (
             <>
-              <dt className="text-slate-500">Người xét duyệt</dt>
-              <dd className="font-medium text-slate-900">{req.reviewedByName}</dd>
+              <dt className="text-[var(--ink-subtle)]">Người xét duyệt</dt>
+              <dd className="font-semibold text-[var(--ink-950)]">{req.reviewedByName}</dd>
             </>
           )}
           {req.reviewedAt && (
             <>
-              <dt className="text-slate-500">Thời điểm xét duyệt</dt>
-              <dd className="text-slate-700">{formatDateTimeVi(req.reviewedAt)}</dd>
+              <dt className="text-[var(--ink-subtle)]">Thời điểm xét duyệt</dt>
+              <dd className="text-[var(--ink-950)]">{formatDateTimeVi(req.reviewedAt)}</dd>
             </>
           )}
           {req.status === "REJECTED" && req.rejectionReason && (
             <>
-              <dt className="text-slate-500">Lý do từ chối</dt>
-              <dd className="whitespace-pre-wrap text-slate-800 break-words">
+              <dt className="text-[var(--ink-subtle)]">Lý do từ chối</dt>
+              <dd className="whitespace-pre-wrap text-[var(--ink-950)] [overflow-wrap:anywhere]">
                 {req.rejectionReason}
               </dd>
             </>
@@ -1041,10 +1099,10 @@ export function AdvisorDocumentsView() {
         {/* Header */}
         <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
           <div>
-            <h2 className="text-lg font-semibold text-slate-900 sm:text-xl">
+            <h2 className="font-display text-[22px] font-bold tracking-[-0.015em] text-[var(--ink-950)] sm:text-2xl">
               Quản lý tài liệu
             </h2>
-            <p className="mt-0.5 text-xs text-slate-500">
+            <p className="mt-1 text-[13px] text-[var(--ink-muted-hero)]">
               Tải lên tài liệu nháp (.pdf, .docx) và gửi yêu cầu thêm vào nguồn tri thức Chatbot.
             </p>
           </div>
@@ -1053,7 +1111,7 @@ export function AdvisorDocumentsView() {
               type="button"
               disabled={isRefreshing || isDocumentsLoading || isRequestsLoading}
               onClick={() => void handleRefresh()}
-              className="inline-flex items-center justify-center gap-1.5 rounded border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 shadow-xs transition-colors hover:bg-slate-50 disabled:opacity-50"
+              className={DOC_BTN_HEADER_SECONDARY}
             >
               <RefreshCw
                 className={`h-3.5 w-3.5 ${isRefreshing ? "animate-spin" : ""}`}
@@ -1067,7 +1125,7 @@ export function AdvisorDocumentsView() {
                 setBannerMessage(null);
                 setIsUploadModalOpen(true);
               }}
-              className="inline-flex items-center justify-center gap-1.5 rounded bg-blue-600 px-3.5 py-2 text-xs font-medium text-white shadow-xs transition-colors hover:bg-blue-700"
+              className={DOC_BTN_HEADER_PRIMARY}
             >
               <Upload className="h-3.5 w-3.5" />
               <span>Tải lên tài liệu</span>
@@ -1079,32 +1137,30 @@ export function AdvisorDocumentsView() {
         {bannerMessage && (
           <div
             role={bannerMessage.type === "error" ? "alert" : "status"}
-            className={`flex items-center justify-between gap-2 rounded border px-3.5 py-2 text-xs ${
+            className={`flex items-center justify-between gap-2 rounded-[var(--radius-sm)] border px-4 py-2.5 text-[13px] ${
               bannerMessage.type === "success"
-                ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                ? "border-[var(--status-active-fg)]/30 bg-[var(--status-active-bg)] text-[var(--status-active-fg)]"
                 : bannerMessage.type === "info"
-                  ? "border-amber-200 bg-amber-50 text-amber-800"
-                  : "border-red-200 bg-red-50 text-red-700"
+                  ? "border-[var(--citation-amber-border)] bg-[var(--citation-amber-bg)] text-[var(--citation-amber-text)]"
+                  : "border-[var(--status-error-fg)]/35 bg-[var(--status-error-bg)] text-[var(--status-error-fg)]"
             }`}
           >
             <div className="flex items-center gap-2">
               {bannerMessage.loading ? (
-                <Loader2 className="h-4 w-4 shrink-0 animate-spin text-amber-700" />
+                <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
               ) : bannerMessage.type === "success" ? (
-                <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
-              ) : bannerMessage.type === "info" ? (
-                <AlertCircle className="h-4 w-4 shrink-0 text-amber-700" />
+                <CheckCircle2 className="h-4 w-4 shrink-0" />
               ) : (
-                <AlertCircle className="h-4 w-4 shrink-0 text-red-600" />
+                <AlertCircle className="h-4 w-4 shrink-0" />
               )}
-              <span>{bannerMessage.text}</span>
+              <span className="font-medium">{bannerMessage.text}</span>
             </div>
             <div className="flex shrink-0 items-center gap-2.5">
               {bannerMessage.retryConflict && (
                 <button
                   type="button"
                   onClick={() => void reloadAfterConflict()}
-                  className="font-medium text-red-700 underline hover:text-red-800"
+                  className="font-semibold underline hover:brightness-90 cursor-pointer"
                 >
                   Thử lại
                 </button>
@@ -1116,7 +1172,7 @@ export function AdvisorDocumentsView() {
                   setBannerMessage(null);
                 }}
                 aria-label="Đóng thông báo"
-                className="text-slate-400 hover:text-slate-600"
+                className="rounded-md p-1 text-current/70 hover:text-current cursor-pointer"
               >
                 <X className="h-3.5 w-3.5" />
               </button>
@@ -1128,7 +1184,7 @@ export function AdvisorDocumentsView() {
         {activeTab === "DOCUMENTS" && requestsError && !isRequestsLoading && (
           <div
             role="alert"
-            className="flex flex-wrap items-center justify-between gap-2 rounded border border-red-200 bg-red-50 px-3.5 py-2 text-xs text-red-700"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-sm)] border border-[var(--status-error-fg)]/35 bg-[var(--status-error-bg)] px-4 py-2.5 text-[13px] text-[var(--status-error-fg)]"
           >
             <span>
               Không thể tải danh sách yêu cầu ({requestsError}). Tạm khóa thao tác gửi duyệt để tránh trùng lặp.
@@ -1136,7 +1192,7 @@ export function AdvisorDocumentsView() {
             <button
               type="button"
               onClick={() => void fetchRequests()}
-              className="font-medium text-blue-600 hover:underline"
+              className="font-semibold text-[var(--cobalt-start)] hover:underline cursor-pointer"
             >
               Thử lại
             </button>
@@ -1144,83 +1200,99 @@ export function AdvisorDocumentsView() {
         )}
 
         {/* Tabs */}
-        <div className="flex border-b border-slate-200">
+        <div className="flex border-b border-[var(--border-card-flat)]">
           <button
             type="button"
             onClick={() => setActiveTab("DOCUMENTS")}
-            className={`border-b-2 px-4 py-2 text-xs font-medium transition-colors ${
+            className={`relative px-4 py-2.5 text-[13.5px] font-semibold transition-colors duration-[120ms] cursor-pointer ${
               activeTab === "DOCUMENTS"
-                ? "border-blue-600 text-blue-600"
-                : "border-transparent text-slate-500 hover:text-slate-700"
+                ? "text-[var(--cobalt-start)]"
+                : "text-[var(--ink-muted-hero)] hover:text-[var(--ink-950)]"
             }`}
           >
-            Danh sách tài liệu ({documents.length})
+            <span>
+              Danh sách tài liệu (<span className="tabular-nums">{documents.length}</span>)
+            </span>
+            {activeTab === "DOCUMENTS" && (
+              <motion.span
+                layoutId="advisor-docs-tab-indicator"
+                transition={{
+                  duration: shouldReduceMotion ? 0 : 0.16,
+                  ease: [0.22, 1, 0.36, 1],
+                }}
+                aria-hidden="true"
+                className="absolute inset-x-0 bottom-0 h-[2px] bg-[var(--cobalt-start)]"
+              />
+            )}
           </button>
           <button
             type="button"
             onClick={() => setActiveTab("REQUESTS")}
-            className={`border-b-2 px-4 py-2 text-xs font-medium transition-colors ${
+            className={`relative px-4 py-2.5 text-[13.5px] font-semibold transition-colors duration-[120ms] cursor-pointer ${
               activeTab === "REQUESTS"
-                ? "border-blue-600 text-blue-600"
-                : "border-transparent text-slate-500 hover:text-slate-700"
+                ? "text-[var(--cobalt-start)]"
+                : "text-[var(--ink-muted-hero)] hover:text-[var(--ink-950)]"
             }`}
           >
-            Yêu cầu đã gửi ({requests.length})
+            <span>
+              Yêu cầu đã gửi (<span className="tabular-nums">{requests.length}</span>)
+            </span>
+            {activeTab === "REQUESTS" && (
+              <motion.span
+                layoutId="advisor-docs-tab-indicator"
+                transition={{
+                  duration: shouldReduceMotion ? 0 : 0.16,
+                  ease: [0.22, 1, 0.36, 1],
+                }}
+                aria-hidden="true"
+                className="absolute inset-x-0 bottom-0 h-[2px] bg-[var(--cobalt-start)]"
+              />
+            )}
           </button>
         </div>
 
         {activeTab === "DOCUMENTS" ? (
           <>
-            {/* Bộ lọc & Tìm kiếm */}
-            <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
-              <div className="relative flex-1">
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+            {/* Thanh vòng đời 5 trạng thái & Tìm kiếm */}
+            <div className="space-y-3">
+              <DocumentPipelineBar
+                documents={documents}
+                activeFilter={stageFilter}
+                onSelectFilter={setStageFilter}
+                layoutIdPrefix="advisor-docs"
+              />
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--ink-subtle)]" />
                 <input
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Tìm theo tên tài liệu hoặc tên tệp..."
-                  className="w-full rounded border border-slate-200 bg-white py-1.5 pl-8 pr-3 text-xs text-slate-800 placeholder-slate-400 focus:border-blue-500 focus:outline-none"
+                  className={DOC_SEARCH_INPUT}
                 />
               </div>
-
-              <select
-                aria-label="Lọc theo vòng đời tài liệu"
-                value={lifecycleFilter}
-                onChange={(e) =>
-                  setLifecycleFilter(
-                    e.target.value as "ALL" | DocumentLifecycleStatus
-                  )
-                }
-                className="rounded border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700 focus:border-blue-500 focus:outline-none"
-              >
-                <option value="ALL">Tất cả vòng đời</option>
-                <option value="DRAFT">Bản nháp</option>
-                <option value="ACTIVE">Hoạt động</option>
-                <option value="ARCHIVED">Lưu trữ</option>
-              </select>
             </div>
 
             {isDocumentsLoading ? (
-              <div className="rounded border border-slate-200 bg-white px-4 py-8 text-center text-xs text-slate-500">
+              <div className={DOC_EMPTY_STATE_CARD}>
                 <div className="inline-flex items-center gap-2">
-                  <Loader2 className="h-4 w-4 animate-spin text-blue-600" />
+                  <Loader2 className="h-4 w-4 animate-spin text-[var(--cobalt-start)]" />
                   <span>Đang tải danh sách tài liệu...</span>
                 </div>
               </div>
             ) : documentsError ? (
-              <div className="rounded border border-red-200 bg-red-50 px-4 py-6 text-center text-xs text-red-600">
+              <div className={DOC_ERROR_STATE_CARD}>
                 <p>{documentsError}</p>
                 <button
                   type="button"
                   onClick={() => void fetchDocuments()}
-                  className="mt-2 text-xs font-medium text-blue-600 hover:underline"
+                  className="mt-2 font-semibold text-[var(--cobalt-start)] hover:underline cursor-pointer"
                 >
                   Thử lại
                 </button>
               </div>
             ) : filteredDocuments.length === 0 ? (
-              <div className="rounded border border-slate-200 bg-white px-4 py-8 text-center text-xs text-slate-500">
+              <div className={DOC_EMPTY_STATE_CARD}>
                 {documents.length === 0
                   ? 'Chưa có tài liệu nào. Nhấn "Tải lên tài liệu" để thêm tệp mới.'
                   : "Không tìm thấy tài liệu phù hợp."}
@@ -1228,45 +1300,45 @@ export function AdvisorDocumentsView() {
             ) : (
               <>
                 {/* Mobile Card List */}
-                <div className="space-y-3 md:hidden">
+                <div className="space-y-3 @4xl:hidden">
                   {filteredDocuments.map((doc) => {
-                    const actionNode = renderSubmitAddAction(doc, true);
+                    const actionNode = renderDraftActions(doc);
                     return (
                       <div
                         key={doc.documentId}
-                        className="space-y-3 rounded border border-slate-200 bg-white p-4"
+                        className={DOC_MOBILE_CARD}
                       >
                         <div>
-                          <p className="text-sm font-medium text-slate-900 break-words">
-                            {doc.title}
+                          <p className="text-[14px] font-semibold text-[var(--ink-950)] [overflow-wrap:anywhere]">
+                            {renderDocumentTitle(doc)}
                           </p>
                           {doc.description && (
-                            <p className="mt-0.5 line-clamp-2 text-xs text-slate-500">
+                            <p className="mt-0.5 line-clamp-2 text-[13px] text-[var(--ink-muted-hero)]">
                               {doc.description}
                             </p>
                           )}
-                          <p className="mt-1 font-mono text-[11px] text-slate-600 break-all">
-                            {doc.originalFilename} · {formatFileSize(doc.sizeBytes)}
+                          <p className="mt-1 text-[12.5px] font-medium text-[var(--ink-muted-hero)] [overflow-wrap:anywhere]">
+                            {doc.originalFilename}{" "}
+                            <span className="whitespace-nowrap text-[var(--ink-subtle)]">
+                              · {formatFileSize(doc.sizeBytes)}
+                            </span>
                           </p>
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-1.5">
+                        <div className="flex flex-wrap items-center gap-2">
                           <DocumentLifecycleBadge status={doc.lifecycleStatus} />
-                          <DocumentProcessingBadge
-                            lifecycleStatus={doc.lifecycleStatus}
-                            ragStatus={doc.ragStatus}
-                          />
-                          <span className="inline-flex rounded border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] text-slate-600">
+                          {renderProcessingStatus(doc)}
+                          <span className="inline-flex rounded-[var(--radius-xs)] border border-[var(--border-card-flat)] bg-[var(--surface-subtle)] px-2 py-0.5 text-[12px] font-medium text-[var(--ink-subtle)]">
                             {doc.allowDownload
                               ? "Cho phép tải"
                               : "Không tải"}
                           </span>
                         </div>
 
-                        <div className="space-y-1 border-t border-slate-100 pt-2.5 text-xs">
-                          <div className="flex items-center justify-between gap-2 text-slate-500">
+                        <div className="space-y-1.5 border-t border-[var(--border-row)] pt-2.5 text-[12px]">
+                          <div className="flex items-center justify-between gap-2 text-[var(--ink-subtle)]">
                             <span>Yêu cầu gần nhất:</span>
-                            <span className="text-[11px]">
+                            <span className="tabular-nums">
                               {formatDateVi(doc.createdAt)}
                             </span>
                           </div>
@@ -1280,46 +1352,46 @@ export function AdvisorDocumentsView() {
                 </div>
 
                 {/* Desktop Table */}
-                <div className="hidden overflow-hidden rounded border border-slate-200 bg-white md:block">
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left text-xs">
-                      <thead className="border-b border-slate-100 bg-slate-50 font-medium uppercase tracking-wider text-slate-500">
+                <div className={`hidden ${DOC_CARD_SURFACE} @4xl:block`}>
+                  <div className="doc-thin-scrollbar overflow-x-auto">
+                    <table className="w-full table-fixed text-left text-[13px]">
+                      <thead className={DOC_TABLE_HEAD}>
                         <tr>
-                          <th className="px-4 py-3">Tài liệu</th>
-                          <th className="px-4 py-3 whitespace-nowrap">
+                          <th className={DOC_TABLE_HEAD_CELL}>Tài liệu</th>
+                          <th className={`w-[158px] ${DOC_TABLE_HEAD_CELL} whitespace-nowrap`}>
                             Tên tệp
                           </th>
-                          <th className="px-4 py-3 whitespace-nowrap">
+                          <th className={`w-[150px] ${DOC_TABLE_HEAD_CELL} whitespace-nowrap`}>
                             Trạng thái xử lý
                           </th>
-                          <th className="px-4 py-3 whitespace-nowrap">
+                          <th className={`w-[166px] ${DOC_TABLE_HEAD_CELL} whitespace-nowrap`}>
                             Yêu cầu gần nhất
                           </th>
-                          <th className="px-4 py-3 whitespace-nowrap">
+                          <th className={`w-[92px] ${DOC_TABLE_HEAD_CELL} whitespace-nowrap`}>
                             Ngày tạo
                           </th>
-                          <th className="px-4 py-3 text-right whitespace-nowrap">
+                          <th className={`w-[172px] ${DOC_TABLE_HEAD_CELL} text-right whitespace-nowrap`}>
                             Thao tác
                           </th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-slate-100">
+                      <tbody className={DOC_TABLE_BODY}>
                         {filteredDocuments.map((doc) => (
                           <tr
                             key={doc.documentId}
-                            className="transition-colors hover:bg-slate-50/70"
+                            className={DOC_TABLE_ROW}
                           >
-                            <td className="px-4 py-3">
-                              <p className="font-medium text-slate-900">
-                                {doc.title}
+                            <td className={`${DOC_TABLE_CELL} min-w-0 align-top`}>
+                              <p className="text-[14px] font-semibold leading-snug text-[var(--ink-950)] [overflow-wrap:anywhere]">
+                                {renderDocumentTitle(doc)}
                               </p>
                               {doc.description && (
-                                <p className="mt-0.5 line-clamp-1 text-[11px] text-slate-500">
+                                <p className="mt-0.5 line-clamp-1 text-[13px] text-[var(--ink-muted-hero)]">
                                   {doc.description}
                                 </p>
                               )}
                               {doc.uploadedByName && (
-                                <p className="mt-0.5 text-[11px] text-slate-400">
+                                <p className="mt-1 truncate text-[12px] text-[var(--ink-subtle)]">
                                   Người tải: {doc.uploadedByName}
                                   {doc.uploadedByEmail
                                     ? ` (${doc.uploadedByEmail})`
@@ -1327,42 +1399,39 @@ export function AdvisorDocumentsView() {
                                 </p>
                               )}
                             </td>
-                            <td className="px-4 py-3 whitespace-nowrap">
+                            <td className={`${DOC_TABLE_CELL} align-top`}>
                               <p
-                                className="max-w-[200px] truncate font-mono text-[11px] text-slate-700"
+                                className="truncate text-[12.5px] font-medium text-[var(--ink-muted-hero)]"
                                 title={doc.originalFilename}
                               >
                                 {doc.originalFilename}
                               </p>
-                              <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-slate-400">
-                                <span>{formatFileSize(doc.sizeBytes)}</span>
+                              <div className="mt-1 flex flex-wrap items-center gap-x-1.5 text-[12px] text-[var(--ink-subtle)]">
+                                <span className="whitespace-nowrap">{formatFileSize(doc.sizeBytes)}</span>
                                 <span>·</span>
-                                <span>
+                                <span className="whitespace-nowrap">
                                   {doc.allowDownload
                                     ? "Cho phép tải"
                                     : "Không tải"}
                                 </span>
                               </div>
                             </td>
-                            <td className="px-4 py-3 whitespace-nowrap">
-                              <div className="flex flex-col items-start gap-1">
+                            <td className={`${DOC_TABLE_CELL} align-top whitespace-nowrap`}>
+                              <div className="flex flex-col items-start gap-1.5">
                                 <DocumentLifecycleBadge
                                   status={doc.lifecycleStatus}
                                 />
-                                <DocumentProcessingBadge
-                                  lifecycleStatus={doc.lifecycleStatus}
-                                  ragStatus={doc.ragStatus}
-                                />
+                                {renderProcessingStatus(doc)}
                               </div>
                             </td>
-                            <td className="px-4 py-3">
+                            <td className={`${DOC_TABLE_CELL} align-top`}>
                               {renderRequestCell(doc)}
                             </td>
-                            <td className="px-4 py-3 text-slate-500 whitespace-nowrap">
+                            <td className={`${DOC_TABLE_CELL} align-top text-[12.5px] text-[var(--ink-muted-hero)] tabular-nums whitespace-nowrap`}>
                               {formatDateVi(doc.createdAt)}
                             </td>
-                            <td className="px-4 py-3 text-right whitespace-nowrap">
-                              {renderSubmitAddAction(doc)}
+                            <td className={`${DOC_TABLE_CELL} align-top text-right`}>
+                              {renderDraftActions(doc)}
                             </td>
                           </tr>
                         ))}
@@ -1374,31 +1443,31 @@ export function AdvisorDocumentsView() {
             )}
           </>
         ) : isRequestsLoading ? (
-          <div className="rounded border border-slate-200 bg-white px-4 py-8 text-center text-xs text-slate-500">
+          <div className={DOC_EMPTY_STATE_CARD}>
             <div className="inline-flex items-center gap-2">
-              <Loader2 className="h-4 w-4 animate-spin text-blue-600" />
+              <Loader2 className="h-4 w-4 animate-spin text-[var(--cobalt-start)]" />
               <span>Đang tải danh sách yêu cầu...</span>
             </div>
           </div>
         ) : requestsError ? (
-          <div className="rounded border border-red-200 bg-red-50 px-4 py-6 text-center text-xs text-red-600">
+          <div className={DOC_ERROR_STATE_CARD}>
             <p>{requestsError}</p>
             <button
               type="button"
               onClick={() => void fetchRequests()}
-              className="mt-2 text-xs font-medium text-blue-600 hover:underline"
+              className="mt-2 font-semibold text-[var(--cobalt-start)] hover:underline cursor-pointer"
             >
               Thử lại
             </button>
           </div>
         ) : requests.length === 0 ? (
-          <div className="rounded border border-slate-200 bg-white px-4 py-8 text-center text-xs text-slate-500">
+          <div className={DOC_EMPTY_STATE_CARD}>
             Chưa có yêu cầu nào được gửi.
           </div>
         ) : (
           <>
             {/* Mobile Card List */}
-            <div className="space-y-3 md:hidden">
+            <div className="space-y-3 @4xl:hidden">
               {sortedRequests.map((req) => {
                 const doc = documentMap.get(req.documentId);
                 const isExpanded = expandedRequestIds.has(req.id);
@@ -1406,10 +1475,10 @@ export function AdvisorDocumentsView() {
                 return (
                   <div
                     key={req.id}
-                    className="space-y-2.5 rounded border border-slate-200 bg-white p-4"
+                    className={DOC_MOBILE_CARD}
                   >
                     <div className="flex items-start justify-between gap-2">
-                      <p className="min-w-0 line-clamp-2 text-sm font-medium text-slate-900 break-words">
+                      <p className="min-w-0 line-clamp-2 text-[14px] font-semibold text-[var(--ink-950)] [overflow-wrap:anywhere]">
                         {req.documentTitle}
                       </p>
                       <DocumentRequestTypeBadge type={req.requestType} />
@@ -1417,29 +1486,29 @@ export function AdvisorDocumentsView() {
 
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <DocumentRequestStatusBadge status={req.status} />
-                      <span className="text-[11px] text-slate-500">
+                      <span className="text-[12px] text-[var(--ink-subtle)] tabular-nums">
                         {formatSentTime(req)}
                       </span>
                     </div>
 
                     {req.status === "REJECTED" && req.rejectionReason && (
-                      <p className="line-clamp-2 text-xs text-slate-600 break-words">
-                        <span className="font-medium text-red-700">Lý do: </span>
+                      <p className="line-clamp-2 text-[13px] text-[var(--ink-muted-hero)] [overflow-wrap:anywhere]">
+                        <span className="font-semibold text-[var(--status-error-fg)]">Lý do: </span>
                         {req.rejectionReason}
                       </p>
                     )}
 
-                    <div className="flex justify-end border-t border-slate-100 pt-2">
+                    <div className="flex justify-end border-t border-[var(--border-row)] pt-2.5">
                       <button
                         type="button"
                         aria-expanded={isExpanded}
                         aria-controls={detailId}
                         onClick={() => toggleRequestDetail(req.id)}
-                        className="inline-flex items-center gap-1 rounded border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                        className={`${DOC_BTN_ROW_NEUTRAL} ${DOC_BTN_MOBILE_MODIFIER}`}
                       >
                         <span>{isExpanded ? "Thu gọn" : "Chi tiết"}</span>
                         <ChevronDown
-                          className={`h-3.5 w-3.5 transition-transform ${
+                          className={`h-3.5 w-3.5 transition-transform duration-[120ms] ${
                             isExpanded ? "rotate-180" : ""
                           }`}
                           aria-hidden="true"
@@ -1450,7 +1519,7 @@ export function AdvisorDocumentsView() {
                     {isExpanded && (
                       <div
                         id={detailId}
-                        className="border-t border-slate-100 pt-2.5"
+                        className="border-t border-[var(--border-row)] pt-2.5"
                       >
                         {renderRequestExpandedDetails(req, doc)}
                       </div>
@@ -1461,27 +1530,27 @@ export function AdvisorDocumentsView() {
             </div>
 
             {/* Desktop Table */}
-            <div className="hidden overflow-hidden rounded border border-slate-200 bg-white md:block">
-              <div className="overflow-x-auto">
-                <table className="w-full table-fixed text-left text-xs">
-                  <thead className="border-b border-slate-100 bg-slate-50 font-medium uppercase tracking-wider text-slate-500">
+            <div className={`hidden ${DOC_CARD_SURFACE} @4xl:block`}>
+              <div className="doc-thin-scrollbar overflow-x-auto">
+                <table className="w-full table-fixed text-left text-[13px]">
+                  <thead className={DOC_TABLE_HEAD}>
                     <tr>
-                      <th className="w-[116px] px-3 py-3 whitespace-nowrap">
+                      <th className={`w-[126px] ${DOC_TABLE_HEAD_CELL} whitespace-nowrap`}>
                         Loại yêu cầu
                       </th>
-                      <th className="px-3 py-3">Tài liệu</th>
-                      <th className="w-[126px] px-3 py-3 whitespace-nowrap">
+                      <th className={DOC_TABLE_HEAD_CELL}>Tài liệu</th>
+                      <th className={`w-[126px] ${DOC_TABLE_HEAD_CELL} whitespace-nowrap`}>
                         Ngày gửi
                       </th>
-                      <th className="w-[180px] lg:w-[215px] xl:w-[255px] px-3 py-3 whitespace-nowrap">
+                      <th className={`w-[190px] lg:w-[220px] xl:w-[260px] ${DOC_TABLE_HEAD_CELL} whitespace-nowrap`}>
                         Trạng thái
                       </th>
-                      <th className="w-[98px] px-3 py-3 text-right whitespace-nowrap">
+                      <th className={`w-[106px] ${DOC_TABLE_HEAD_CELL} text-right whitespace-nowrap`}>
                         Chi tiết
                       </th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+                  <tbody className={DOC_TABLE_BODY}>
                     {sortedRequests.map((req) => {
                       const doc = documentMap.get(req.documentId);
                       const isExpanded = expandedRequestIds.has(req.id);
@@ -1489,31 +1558,31 @@ export function AdvisorDocumentsView() {
 
                       return (
                         <Fragment key={req.id}>
-                          <tr className="transition-colors hover:bg-slate-50/70">
-                            <td className="px-3 py-3 align-top whitespace-nowrap">
+                          <tr className={DOC_TABLE_ROW}>
+                            <td className={`${DOC_TABLE_CELL} align-top whitespace-nowrap`}>
                               <DocumentRequestTypeBadge type={req.requestType} />
                             </td>
-                            <td className="px-3 py-3 align-top">
+                            <td className={`${DOC_TABLE_CELL} align-top`}>
                               <p
-                                className="line-clamp-2 font-medium text-slate-900 break-words [overflow-wrap:anywhere]"
+                                className="line-clamp-2 text-[14px] font-semibold text-[var(--ink-950)] [overflow-wrap:anywhere]"
                                 title={req.documentTitle}
                               >
                                 {req.documentTitle}
                               </p>
                             </td>
-                            <td className="px-3 py-3 align-top text-slate-600 whitespace-nowrap">
+                            <td className={`${DOC_TABLE_CELL} align-top text-[12.5px] text-[var(--ink-muted-hero)] tabular-nums whitespace-nowrap`}>
                               {formatSentTime(req)}
                             </td>
-                            <td className="px-3 py-3 align-top">
+                            <td className={`${DOC_TABLE_CELL} align-top`}>
                               <div className="space-y-1">
                                 <DocumentRequestStatusBadge status={req.status} />
                                 {req.status === "REJECTED" &&
                                   req.rejectionReason && (
                                     <p
-                                      className="line-clamp-2 text-xs leading-relaxed text-slate-600 break-words"
+                                      className="line-clamp-2 text-[12.5px] leading-relaxed text-[var(--ink-muted-hero)] [overflow-wrap:anywhere]"
                                       title={req.rejectionReason}
                                     >
-                                      <span className="font-medium text-red-700">
+                                      <span className="font-semibold text-[var(--status-error-fg)]">
                                         Lý do:{" "}
                                       </span>
                                       {req.rejectionReason}
@@ -1521,17 +1590,17 @@ export function AdvisorDocumentsView() {
                                   )}
                               </div>
                             </td>
-                            <td className="px-3 py-3 align-top text-right whitespace-nowrap">
+                            <td className={`${DOC_TABLE_CELL} align-top text-right whitespace-nowrap`}>
                               <button
                                 type="button"
                                 aria-expanded={isExpanded}
                                 aria-controls={detailId}
                                 onClick={() => toggleRequestDetail(req.id)}
-                                className="inline-flex items-center gap-1 rounded border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                                className={DOC_BTN_ROW_NEUTRAL}
                               >
                                 <span>{isExpanded ? "Thu gọn" : "Chi tiết"}</span>
                                 <ChevronDown
-                                  className={`h-3.5 w-3.5 transition-transform ${
+                                  className={`h-3.5 w-3.5 transition-transform duration-[120ms] ${
                                     isExpanded ? "rotate-180" : ""
                                   }`}
                                   aria-hidden="true"
@@ -1540,8 +1609,8 @@ export function AdvisorDocumentsView() {
                             </td>
                           </tr>
                           {isExpanded && (
-                            <tr id={detailId} className="bg-slate-50/70">
-                              <td colSpan={5} className="px-3 py-3">
+                            <tr id={detailId} className="bg-[var(--surface-subtle)]">
+                              <td colSpan={5} className="px-3.5 py-3.5">
                                 {renderRequestExpandedDetails(req, doc)}
                               </td>
                             </tr>
@@ -1622,6 +1691,15 @@ export function AdvisorDocumentsView() {
         onRetryLoadDocument={() => void fetchDocuments()}
         lockProcessingAndFailedContent={true}
         onAccessForbidden={handleViewerAccessForbidden}
+        onRequestDiscontinuation={
+          activeViewingDocument && canRequestDiscontinuation(activeViewingDocument)
+            ? () => {
+                setViewingDocumentId(null);
+                setDeleteModalError(null);
+                setConfirmingDeleteDoc(activeViewingDocument);
+              }
+            : undefined
+        }
         onClose={() => setViewingDocumentId(null)}
       />
     </>

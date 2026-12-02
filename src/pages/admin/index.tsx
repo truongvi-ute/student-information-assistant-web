@@ -5,7 +5,7 @@ export default function AdminDashboardPage() {
   return (
     <>
       <Head>
-        <title>Tổng quan hệ thống — HCMUTE Student Assistant</title>
+        <title>Tổng quan hệ thống | UTEChatBot HCMUTE</title>
         <meta
           name="description"
           content="Bảng tổng quan quản trị hệ thống, người dùng, danh mục đào tạo và nguồn tri thức RAG."

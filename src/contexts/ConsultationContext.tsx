@@ -62,6 +62,15 @@ interface ConsultationContextType {
   isTabVisible: boolean;
   incomingToast: IncomingChatToastData | null;
   dismissIncomingToast: () => void;
+  isDockOpen: boolean;
+  hasOpenedDockOnce: boolean;
+  dockView: "list" | "thread";
+  setDockView: Dispatch<SetStateAction<"list" | "thread">>;
+  openConsultationDock: () => void;
+  closeConsultationDock: () => void;
+  toggleConsultationDock: () => void;
+  draftByPartner: Record<string, string>;
+  setDraftForPartner: (partnerId: string, text: string) => void;
   refreshConversations: ReturnType<typeof useChatConversations>["refreshConversations"];
   updateOnNewMessage: ReturnType<typeof useChatConversations>["updateOnNewMessage"];
   applyReadReceipt: ReturnType<typeof useChatConversations>["applyReadReceipt"];
@@ -103,6 +112,10 @@ export function ConsultationProvider({
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedContact, setSelectedContact] = useState<ChatContact | null>(null);
   const [isAdvisorDialogOpen, setIsAdvisorDialogOpen] = useState(false);
+  const [isDockOpen, setIsDockOpen] = useState(false);
+  const [hasOpenedDockOnce, setHasOpenedDockOnce] = useState(false);
+  const [dockView, setDockView] = useState<"list" | "thread">("list");
+  const [draftByPartner, setDraftByPartner] = useState<Record<string, string>>({});
   const [rawConnectionStatus, setRawConnectionStatus] = useState<ChatConnectionStatus>(() =>
     typeof window !== "undefined" && authStorage.getToken() ? "connecting" : "disconnected",
   );
@@ -131,7 +144,8 @@ export function ConsultationProvider({
   const selectedContactRef = useRef<ChatContact | null>(selectedContact);
   const currentUserIdRef = useRef(currentUserId);
   const currentUserRoleRef = useRef(currentUserRole);
-  const isChatPageActiveRef = useRef(isChatPageActive);
+  const isConsultationVisible = Boolean(isChatPageActive || isDockOpen);
+  const isConsultationVisibleRef = useRef(isConsultationVisible);
   const isTabVisibleRef = useRef(isTabVisible);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -140,7 +154,7 @@ export function ConsultationProvider({
     selectedContactRef.current = selectedContact;
     currentUserIdRef.current = currentUserId;
     currentUserRoleRef.current = currentUserRole;
-    isChatPageActiveRef.current = isChatPageActive;
+    isConsultationVisibleRef.current = isConsultationVisible;
     isTabVisibleRef.current = isTabVisible;
   });
 
@@ -152,13 +166,44 @@ export function ConsultationProvider({
     setIncomingToast(null);
   }, []);
 
+  const openConsultationDock = useCallback(() => {
+    dismissIncomingToast();
+    setHasOpenedDockOnce(true);
+    setDockView(selectedContactRef.current ? "thread" : "list");
+    setIsDockOpen(true);
+  }, [dismissIncomingToast]);
+
+  const closeConsultationDock = useCallback(() => {
+    setIsDockOpen(false);
+  }, []);
+
+  const toggleConsultationDock = useCallback(() => {
+    setIsDockOpen((prev) => {
+      const next = !prev;
+      if (next) {
+        dismissIncomingToast();
+        setHasOpenedDockOnce(true);
+        setDockView(selectedContactRef.current ? "thread" : "list");
+      }
+      return next;
+    });
+  }, [dismissIncomingToast]);
+
+  const setDraftForPartner = useCallback((partnerId: string, text: string) => {
+    if (!partnerId) return;
+    setDraftByPartner((prev) => {
+      if ((prev[partnerId] ?? "") === text) return prev;
+      return { ...prev, [partnerId]: text };
+    });
+  }, []);
+
   const buildSocketHandlers = useCallback((): ChatSocketHandlers => {
     return {
       onMessage: (incoming) => {
         if (incoming.type && incoming.type !== "CHAT") return;
 
         const uid = currentUserIdRef.current;
-        const activeViewingContact = isChatPageActiveRef.current
+        const activeViewingContact = isConsultationVisibleRef.current
           ? selectedContactRef.current
           : null;
         const isNew = updateOnNewMessage(
@@ -172,7 +217,7 @@ export function ConsultationProvider({
           listener.onMessage?.(incoming);
         });
 
-        if (isNew && incoming.senderId !== uid && !isChatPageActiveRef.current) {
+        if (isNew && incoming.senderId !== uid && !isConsultationVisibleRef.current) {
           const existingConv = conversationsRef.current.find(
             (c) => c.partnerId === incoming.senderId,
           );
@@ -284,6 +329,7 @@ export function ConsultationProvider({
       departmentName: item.partnerDepartment,
     };
     setSelectedContact(contact);
+    setDockView("thread");
   }, []);
 
   const handleSelectAdvisorFromDialog = useCallback(
@@ -293,6 +339,7 @@ export function ConsultationProvider({
         handleSelectConversation(existing);
       } else {
         setSelectedContact(advisor);
+        setDockView("thread");
       }
     },
     [handleSelectConversation],
@@ -318,6 +365,7 @@ export function ConsultationProvider({
           fallbackRole ||
           (currentUserRoleRef.current === "ADVISOR" ? "STUDENT" : "ADVISOR"),
       });
+      setDockView("thread");
     },
     [handleSelectConversation],
   );
@@ -347,6 +395,15 @@ export function ConsultationProvider({
       isTabVisible,
       incomingToast,
       dismissIncomingToast,
+      isDockOpen,
+      hasOpenedDockOnce,
+      dockView,
+      setDockView,
+      openConsultationDock,
+      closeConsultationDock,
+      toggleConsultationDock,
+      draftByPartner,
+      setDraftForPartner,
       refreshConversations,
       updateOnNewMessage,
       applyReadReceipt,
@@ -360,25 +417,33 @@ export function ConsultationProvider({
     }),
     [
       applyReadReceipt,
+      closeConsultationDock,
       connectionStatus,
       conversations,
       conversationsError,
       dismissIncomingToast,
+      dockView,
+      draftByPartner,
       handleSelectAdvisorFromDialog,
       handleSelectConversation,
+      hasOpenedDockOnce,
       incomingToast,
       isAdvisorDialogOpen,
       isConversationsLoading,
+      isDockOpen,
       isTabVisible,
       markLocalConversationRead,
+      openConsultationDock,
       openConversationByPartner,
       reconnectSocket,
       refreshConversations,
       searchTerm,
       selectedContact,
       sendSocketMessage,
+      setDraftForPartner,
       socketError,
       subscribeSocketEvents,
+      toggleConsultationDock,
       totalUnreadCount,
       updateOnNewMessage,
     ],

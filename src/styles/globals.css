@@ -2,68 +2,168 @@
 
 @theme {
   --font-sans: var(--font-source-sans-3), -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  --font-signature: 'Dancing Script', 'Caveat', cursive, sans-serif;
-  --font-caveat: 'Caveat', cursive, sans-serif;
+  --font-display: var(--font-display), var(--font-source-sans-3), system-ui, sans-serif;
+  --font-serif-accent: var(--font-serif-accent), Georgia, serif;
 }
 
 :root {
   --font-sans: var(--font-source-sans-3), -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-display: var(--font-display), var(--font-source-sans-3), system-ui, sans-serif;
   --reg-canvas-w: 1448px;
   --reg-canvas-h: 1086px;
 
-  --navy-950: #071a3d;
-  --navy-900: #0b234f;
-  --navy-800: #12376f;
+  --navy-950: #08152b;
+  --navy-900: #0d2144;
+  --navy-800: #153467;
   --text-on-dark: #f8fbff;
-  --text-muted-dark: #b8c7e0;
+  --text-muted-dark: #c0cde2;
 
-  --ink-950: #0b1f4a;
-  --ink-800: #16366c;
-  --ink-600: #60769f;
+  --ink-950: #0b1a33;
+  --ink-800: #1e3459;
+  --ink-600: #4e617d;
   --surface: #ffffff;
-  --surface-soft: #f9fbff;
-  --border: #dce5f2;
-  --border-strong: #c8d7ea;
+  --surface-soft: #eef3fa;
+  --border: #dce4f0;
+  --border-strong: #c5d2e6;
 
-  --blue: #2f7df7;
-  --indigo: #4c5cff;
-  --violet: #8f4cff;
-  --cyan: #24d4e8;
-  --purple: #b069ff;
-  --yellow: #ffd24e;
-
-  --cta-gradient: linear-gradient(90deg, #2f8df7 0%, #4a5cff 52%, #9347f4 100%);
-  --ai-gradient: linear-gradient(135deg, #4e76ff 0%, #9157ff 100%);
-
-  --radius-card: 21px;
-  --radius-control: 8px;
-  --radius-button: 9px;
+  --radius-card: 18px;
+  --radius-control: 10px;
+  --radius-button: 10px;
   --radius-chip: 9999px;
-  --shadow-card: 0 26px 70px rgba(8, 31, 75, 0.22), 0 3px 16px rgba(14, 40, 92, 0.1);
+  --shadow-card: 0 22px 54px rgba(11, 26, 51, 0.09), 0 2px 10px rgba(11, 26, 51, 0.04);
+  --ease-studio: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
 
   --font-reg: var(--font-sans);
 
-  /* Tokens cho khu vực Chat Tư vấn đào tạo (Light Mode) */
-  --chat-bg: #F8FAFC;
-  --chat-surface: #FFFFFF;
-  --chat-text: #0F172A;
-  --chat-muted: #475569;
-  --chat-primary: #1D4ED8;
-  --chat-primary-hover: #1E40AF;
-  --chat-selected-bg: #DBEAFE;
-  --chat-selected-text: #1E40AF;
-  --chat-hover-bg: #F1F5F9;
-  --chat-border: #E2E8F0;
-  --chat-border-control: #64748B;
-  --chat-border-subtle: #CBD5E1;
-  --chat-success-text: #15803D;
-  --chat-success-bg: #F0FDF4;
-  --chat-warning-text: #92400E;
-  --chat-warning-bg: #FFFBEB;
-  --chat-error-text: #B91C1C;
-  --chat-error-bg: #FEF2F2;
-  --chat-info-text: #1D4ED8;
-  --chat-info-bg: #EFF6FF;
+  /* Unified Studio Palette (HCMUTE Daylight Porcelain + Cobalt) */
+  --studio-bg: #f6f8fc;
+  --studio-panel: #eef3fa;
+  --studio-surface: #ffffff;
+  --studio-border: #dce4f0;
+  --studio-border-strong: #c5d2e6;
+  --accent-700: #0e4da4;
+  --accent-800: #0a3c82;
+  --accent-soft: #e7effb;
+
+  /* Compatibility tokens across Chat, Chatbot, and Admin/Advisor portals */
+  --chat-bg: #f6f8fc;
+  --chat-surface: #ffffff;
+  --chat-text: #0b1a33;
+  --chat-muted: #4e617d;
+  --chat-primary: #0e4da4;
+  --chat-primary-hover: #0a3c82;
+  --chat-selected-bg: #e7effb;
+  --chat-selected-text: #0a3c82;
+  --chat-hover-bg: #eef3fa;
+  --chat-border: #dce4f0;
+  --chat-border-control: #5b6e8a;
+  --chat-border-subtle: #c5d2e6;
+  --chat-success-text: #0e7c5b;
+  --chat-success-bg: #ecfdf5;
+  --chat-warning-text: #92400e;
+  --chat-warning-bg: #fffbeb;
+  --chat-error-text: #b91c1c;
+  --chat-error-bg: #fef2f2;
+  --chat-info-text: #0e4da4;
+  --chat-info-bg: #e7effb;
+
+  /* Strict 3-size editorial body scale */
+  --text-heading: 2rem;
+  --text-body: 0.9375rem;
+  --text-sm: 0.8125rem;
+
+  /* Messaging & Workspace Token v2 (WCAG-verified HCMUTE Palette) */
+  --sidebar-bg: #f5f8fd;
+  --sidebar-navy-top: #08152b;
+  --sidebar-navy-bottom: #0e2347;
+  --sidebar-ink: #f8fbff;
+  --sidebar-ink-muted: #c8d7ec;
+  --sidebar-sky: #38bdf8;
+  --chat-canvas-top: #edf3fb;
+  --chat-canvas-bottom: #f3f7fd;
+  --inbox-surface: #f8fafd;
+  --inbox-active-bg: #d9e7fb;
+  --citation-amber-bg: #fef3c7;
+  --citation-amber-border: #d97706;
+  --citation-amber-text: #7c3a0a;
+  --advisor-teal-bg: #e6f7f4;
+  --advisor-teal-text: #0f766e;
+  --advisor-teal-ring: #0d9488;
+  --avatar-cobalt-bg: #e7effb;
+  --avatar-cobalt-fg: #0e4da4;
+  --avatar-teal-bg: #e6f7f4;
+  --avatar-teal-fg: #0f766e;
+  --avatar-sky-bg: #e0f2fe;
+  --avatar-sky-fg: #075985;
+  --avatar-indigo-bg: #eef2ff;
+  --avatar-indigo-fg: #3730a3;
+
+  /* Homepage Hero & Brand Token Additions */
+  --navy-deep-start: #08152b;
+  --navy-deep-end: #0e2347;
+  --cobalt-start: #0e4da4;
+  --cobalt-end: #1862c6;
+  --cobalt-hover: #0a3c82;
+  --ink-subtitle: #2c3e5c;
+  --ink-muted-hero: #51627f;
+  --surface-mist: #edf3fb;
+  --border-card: #d3dff0;
+  --highlight-marker: #fde047;
+  --focus-ring: #2d7ff9;
+
+  /* Document Management Surfaces, Controls & Status Tokens */
+  --surface-subtle: #f6f9fe;
+  --surface-file-box: #f3f7fd;
+  --surface-dropzone-hover: #eaf1fd;
+  --border-input: #6e84a6;
+  --border-row: #e6edf7;
+  --border-card-flat: #c2d1e6;
+  --ink-subtle: #5b6e8a;
+  --modal-overlay: rgba(8, 21, 43, 0.45);
+  --btn-disabled-bg: #e3eaf5;
+  --btn-disabled-fg: #5b6e8a;
+  --scrollbar-size: 8px;
+  --scrollbar-radius: 4px;
+  --scrollbar-track: transparent;
+  --scrollbar-thumb: rgba(110, 132, 166, 0.34);
+  --scrollbar-thumb-container-hover: rgba(110, 132, 166, 0.56);
+  --scrollbar-thumb-hover: rgba(14, 77, 164, 0.78);
+  --scrollbar-thumb-active: #0e4da4;
+  --cobalt-active: #08306a;
+
+  /* Academic Flat / Swiss Crisp Shape & Floating Shadow Tokens */
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-bubble: 10px;
+  --radius-bubble-tail: 2px;
+  --shadow-floating: 0 8px 24px rgba(8, 21, 43, 0.16);
+  --shadow-doc-card: 0 1px 2px rgba(8, 21, 43, 0.04), 0 8px 24px rgba(8, 21, 43, 0.06);
+  --shadow-doc-modal: var(--shadow-floating);
+  --shadow-cobalt-cta: 0 4px 14px rgba(14, 77, 164, 0.25);
+
+  --status-draft-bg: #eef2f7;
+  --status-draft-fg: #475569;
+  --status-pending-bg: #eef2ff;
+  --status-pending-fg: #3730a3;
+  --status-active-bg: #dcfce7;
+  --status-active-fg: #166534;
+  --status-error-bg: #fee2e2;
+  --status-error-fg: #b91c1c;
+  --status-error-hover: #991b1b;
+  --status-archived-bg: #eef2f7;
+  --status-archived-fg: #475569;
+  --status-processing-bg: #e7effb;
+  --status-processing-fg: #0e4da4;
+}
+
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: 72px;
+  background-color: var(--studio-bg);
+  color: var(--ink-950);
 }
 
 html,
@@ -74,45 +174,143 @@ body,
   -moz-osx-font-smoothing: grayscale;
 }
 
+h1,
+h2,
+h3,
+.font-display {
+  font-family: var(--font-display);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.perspective-stage {
+  perspective: 1400px;
+}
+
+@keyframes studio-highlight-fade {
+  from {
+    background-color: rgba(254, 240, 138, 0.12);
+  }
+  to {
+    background-color: rgba(254, 240, 138, 0.8);
+  }
+}
+
+.studio-highlight-sweep {
+  animation: studio-highlight-fade 360ms var(--ease-studio) both;
+}
+
+@keyframes folio-highlight-sweep {
+  from {
+    background-size: 0% 100%;
+  }
+  to {
+    background-size: 100% 100%;
+  }
+}
+
+.folio-highlight-sweep {
+  background-color: transparent;
+  background-image: linear-gradient(
+    to right,
+    rgba(254, 240, 138, 0.88),
+    rgba(254, 240, 138, 0.88)
+  );
+  background-repeat: no-repeat;
+  background-position: left center;
+  background-size: 100% 100%;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  animation: folio-highlight-sweep 520ms var(--ease-studio) both;
+}
+
+@keyframes rag-shimmer-slide {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(220%);
+  }
+}
+
+.rag-shimmer-bar {
+  animation: rag-shimmer-slide 1.5s var(--ease-studio) infinite;
+}
+
 .registration-scope * {
   box-sizing: border-box;
 }
 
-.ai-gradient-text {
-  background: var(--ai-gradient);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
+/* UTEChatBot Precision Scrollbar (Academic Flat floating blade: Cobalt on light, Sky on Navy) */
+.scrollbar-navy {
+  --scrollbar-size: 7px;
+  --scrollbar-thumb: rgba(169, 204, 255, 0.22);
+  --scrollbar-thumb-container-hover: rgba(169, 204, 255, 0.38);
+  --scrollbar-thumb-hover: rgba(56, 189, 248, 0.72);
+  --scrollbar-thumb-active: #38bdf8;
 }
 
-.font-signature {
-  font-family: 'Dancing Script', 'Caveat', cursive, sans-serif !important;
+.doc-thin-scrollbar {
+  --scrollbar-size: 7px;
 }
 
-.font-caveat {
-  font-family: 'Caveat', 'Dancing Script', cursive, sans-serif !important;
+@supports selector(::-webkit-scrollbar) {
+  *::-webkit-scrollbar {
+    width: var(--scrollbar-size);
+    height: var(--scrollbar-size);
+  }
+
+  *::-webkit-scrollbar-track {
+    background: var(--scrollbar-track);
+  }
+
+  *::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+
+  *::-webkit-scrollbar-button {
+    display: none;
+    width: 0;
+    height: 0;
+    background: transparent;
+  }
+
+  *::-webkit-scrollbar-thumb {
+    background-color: var(--scrollbar-thumb);
+    border: 2px solid transparent;
+    border-radius: var(--scrollbar-radius);
+    background-clip: content-box;
+    min-height: 36px;
+    min-width: 36px;
+  }
+
+  *:hover::-webkit-scrollbar-thumb {
+    background-color: var(--scrollbar-thumb-container-hover);
+  }
+
+  *::-webkit-scrollbar-thumb:hover {
+    background-color: var(--scrollbar-thumb-hover);
+    border-width: 1px;
+  }
+
+  *::-webkit-scrollbar-thumb:active {
+    background-color: var(--scrollbar-thumb-active);
+    border-width: 1px;
+  }
 }
 
-.cta-gradient-btn {
-  background: var(--cta-gradient);
-  transition: opacity 150ms ease, transform 150ms ease, box-shadow 150ms ease;
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar-thumb-container-hover) transparent;
+  }
 }
 
-.cta-gradient-btn:hover {
-  opacity: 0.96;
-  transform: translateY(-1px);
-  box-shadow: 0 4px 16px rgba(74, 92, 255, 0.35);
-}
-
-.cta-gradient-btn:active {
-  transform: translateY(1px);
-}
-
-/* Tối ưu thanh cuộn cho toàn bộ ứng dụng */
+/* Ẩn thanh cuộn cho auth scope và phần tử dùng .no-scrollbar */
 html:has(.registration-scope),
 body:has(.registration-scope),
-html.no-scrollbar,
-body.no-scrollbar,
 .registration-scope,
 .registration-scope *,
 .no-scrollbar,
@@ -123,8 +321,6 @@ body.no-scrollbar,
 
 html:has(.registration-scope)::-webkit-scrollbar,
 body:has(.registration-scope)::-webkit-scrollbar,
-html.no-scrollbar::-webkit-scrollbar,
-body.no-scrollbar::-webkit-scrollbar,
 .registration-scope::-webkit-scrollbar,
 .registration-scope *::-webkit-scrollbar,
 .no-scrollbar::-webkit-scrollbar,
@@ -143,19 +339,19 @@ nextjs-dev-overlay,
   display: none !important;
 }
 
-/* Floating labels used by the authentication forms. */
+/* Floating labels used by the authentication forms */
 .registration-scope .auth-floating-label {
   position: absolute;
   left: 39px;
   top: 50%;
   z-index: 1;
   max-width: calc(100% - 88px);
-  padding: 0 4px;
+  padding: 0 5px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  background: white;
-  color: #64748b;
+  background: #ffffff;
+  color: #5b6e8a;
   font-size: 14px;
   line-height: 18px;
   transform: translateY(-50%);
@@ -175,12 +371,37 @@ nextjs-dev-overlay,
 }
 
 .registration-scope .auth-floating-field:has(input:disabled) > .auth-floating-label {
-  background: #f8fafc;
+  background: #f6f8fc;
 }
 
 @media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
   .registration-scope .auth-floating-label {
     transition: none;
+  }
+  .folio-highlight-sweep {
+    animation: none !important;
+    background-size: 100% 100% !important;
+  }
+  .rag-shimmer-bar {
+    animation: none !important;
+    transform: translateX(0) !important;
+  }
+  .doc-modal-backdrop,
+  .doc-modal-panel {
+    animation: none !important;
+    transform: none !important;
+  }
+  .bot-avatar-orbit {
+    animation: none !important;
   }
 }
 
@@ -235,7 +456,7 @@ nextjs-dev-overlay,
 }
 
 .sia-pdf-text-layer ::selection {
-  background: rgba(37, 99, 235, 0.25);
+  background: rgba(14, 77, 164, 0.24);
   color: transparent;
 }
 
@@ -243,4 +464,102 @@ nextjs-dev-overlay,
   background-color: rgba(253, 224, 71, 0.55);
   color: transparent;
   padding-block: 1px;
+}
+
+.chat-stage-bg {
+  background-color: #ffffff;
+  background-image: none;
+}
+
+.chatbot-stage-bg {
+  background-color: #ffffff;
+  background-image: none;
+}
+
+.studio-elevated-card {
+  box-shadow: 0 1px 2px rgba(11, 26, 51, 0.05), 0 8px 24px rgba(11, 26, 51, 0.06);
+}
+
+.hero-font-sans {
+  font-family: var(--font-display), system-ui, sans-serif;
+}
+
+.hero-highlight-phrase {
+  font-family: var(--font-serif-accent), Georgia, serif;
+  font-style: italic;
+  font-weight: 600;
+  color: var(--cobalt-start);
+  white-space: nowrap;
+  padding-inline: 0.1em;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  background-image: linear-gradient(
+    transparent 62%,
+    var(--highlight-marker) 62%,
+    var(--highlight-marker) 90%,
+    transparent 90%
+  );
+  background-repeat: no-repeat;
+  background-position: left bottom;
+  background-size: 100% 100%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .hero-highlight-phrase {
+    animation: hero-marker-sweep 600ms var(--ease-studio) 120ms both;
+  }
+}
+
+@keyframes hero-marker-sweep {
+  from {
+    background-size: 0% 100%;
+  }
+  to {
+    background-size: 100% 100%;
+  }
+}
+
+/* Modal entrance motion (<= 160ms) */
+@keyframes doc-modal-backdrop-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes doc-modal-panel-in {
+  from {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .doc-modal-backdrop {
+    animation: doc-modal-backdrop-in 150ms var(--ease-studio) both;
+  }
+
+  .doc-modal-panel {
+    animation: doc-modal-panel-in 160ms var(--ease-studio) both;
+  }
+
+  .bot-avatar-orbit {
+    transform-origin: 32px 32px;
+    animation: bot-orbit-spin 2.4s linear infinite;
+  }
+}
+
+@keyframes bot-orbit-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
 }

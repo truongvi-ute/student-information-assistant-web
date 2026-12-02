@@ -1,6 +1,6 @@
 import Head from "next/head";
 import Link from "next/link";
-import { Users, MessageSquare, Calendar, ArrowRight, ShieldAlert, FileText, Upload } from "lucide-react";
+import { Users, MessageSquare, Calendar, ArrowRight, ShieldAlert, FileText, Upload } from "@/components/icons/hugeicons";
 import { useAuth } from "@/contexts/AuthContext";
 import { ROUTES } from "@/routes";
 
@@ -29,35 +29,35 @@ export default function AdvisorDashboardPage() {
   return (
     <>
       <Head>
-        <title>Cổng Cố vấn học tập — HCMUTE Student Assistant</title>
+        <title>Cổng Cố vấn học tập | UTEChatBot HCMUTE</title>
       </Head>
 
       <div className="space-y-6">
         <div>
-          <h2 className="text-xl font-bold tracking-tight text-[#0F172A] sm:text-2xl">
+          <h2 className="font-display text-xl font-bold tracking-[-0.02em] text-[#0B1A33] sm:text-2xl">
             Bàn làm việc Cố vấn
           </h2>
-          <p className="mt-1 text-sm text-[#64748B]">
+          <p className="mt-1 text-sm text-[#4E617D]">
             Chào mừng Thầy/Cô {user?.fullName || "Cố vấn"}. Theo dõi danh sách sinh viên và các yêu cầu tư vấn học tập.
           </p>
         </div>
 
         {/* Lưới thống kê */}
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 @2xl:grid-cols-3">
           {statCards.map((card) => {
             const Icon = card.icon;
             return (
               <div
                 key={card.title}
-                className="flex items-center gap-4 rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-xs"
+                className="flex items-center gap-4 rounded-2xl border border-[#DCE4F0] bg-white p-5 shadow-[0_1px_3px_rgba(11,26,51,0.03)]"
               >
-                <div className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-lg ${card.color}`}>
+                <div className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl ${card.color}`}>
                   <Icon className="h-6 w-6" />
                 </div>
                 <div className="min-w-0">
-                  <p className="text-xs font-medium text-[#64748B]">{card.title}</p>
-                  <p className="text-xl font-bold text-[#0F172A]">{card.value}</p>
-                  <p className="truncate text-xs text-[#94A3B8]">{card.desc}</p>
+                  <p className="text-xs font-medium text-[#4E617D]">{card.title}</p>
+                  <p className="font-display text-xl font-bold tabular-nums text-[#0B1A33]">{card.value}</p>
+                  <p className="truncate text-xs text-[#5B6E8A]">{card.desc}</p>
                 </div>
               </div>
             );
@@ -66,25 +66,25 @@ export default function AdvisorDashboardPage() {
 
         {/* Thao tác nhanh */}
         <div>
-          <h3 className="text-base font-semibold text-[#0F172A] mb-3">Thao tác nhanh</h3>
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <h3 className="font-display text-base font-semibold text-[#0B1A33] mb-3">Thao tác nhanh</h3>
+          <div className="grid grid-cols-1 gap-4 @2xl:grid-cols-2">
             {/* Thẻ 1: Tư vấn */}
-            <div className="flex flex-col justify-between rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-xs">
+            <div className="flex flex-col justify-between rounded-2xl border border-[#DCE4F0] bg-white p-5 shadow-[0_1px_3px_rgba(11,26,51,0.03)]">
               <div className="space-y-2">
                 <div className="flex items-center gap-3">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#EFF6FF] text-[#1D4ED8]">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#E7EFFB] text-[#0E4DA4]">
                     <MessageSquare className="h-5 w-5" />
                   </div>
-                  <h4 className="font-semibold text-[#0F172A]">Hộp thư tư vấn sinh viên</h4>
+                  <h4 className="font-display font-semibold text-[#0B1A33]">Hộp thư tư vấn sinh viên</h4>
                 </div>
-                <p className="text-xs text-[#64748B] leading-relaxed">
+                <p className="text-xs text-[#4E617D] leading-relaxed">
                   Trao đổi, giải đáp trực tiếp các câu hỏi và thắc mắc đào tạo từ sinh viên phụ trách.
                 </p>
               </div>
-              <div className="mt-4 pt-3 border-t border-[#F1F5F9]">
+              <div className="mt-4 pt-3 border-t border-[#DCE4F0]">
                 <Link
                   href={ROUTES.PORTAL.CHAT}
-                  className="inline-flex items-center gap-2 rounded-lg bg-[#1D4ED8] px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#1E40AF]"
+                  className="inline-flex items-center gap-2 rounded-xl bg-[#0E4DA4] px-4 py-2 text-xs font-semibold text-white transition-colors duration-150 hover:bg-[#0A3C82]"
                 >
                   <MessageSquare className="h-4 w-4" />
                   <span>Mở hộp thư tư vấn</span>
@@ -94,22 +94,22 @@ export default function AdvisorDashboardPage() {
             </div>
 
             {/* Thẻ 2: Quản lý & Tải lên tài liệu */}
-            <div className="flex flex-col justify-between rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-xs">
+            <div className="flex flex-col justify-between rounded-2xl border border-[#DCE4F0] bg-white p-5 shadow-[0_1px_3px_rgba(11,26,51,0.03)]">
               <div className="space-y-2">
                 <div className="flex items-center gap-3">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#F0FDF4] text-[#15803D]">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#ECFDF5] text-[#0E7C5B]">
                     <FileText className="h-5 w-5" />
                   </div>
-                  <h4 className="font-semibold text-[#0F172A]">Quản lý & Tải lên tài liệu</h4>
+                  <h4 className="font-display font-semibold text-[#0B1A33]">Quản lý & Tải lên tài liệu</h4>
                 </div>
-                <p className="text-xs text-[#64748B] leading-relaxed">
+                <p className="text-xs text-[#4E617D] leading-relaxed">
                   Tải lên tài liệu hướng dẫn đào tạo (.pdf, .docx) và gửi yêu cầu phê duyệt nguồn tri thức RAG.
                 </p>
               </div>
-              <div className="mt-4 pt-3 border-t border-[#F1F5F9]">
+              <div className="mt-4 pt-3 border-t border-[#DCE4F0]">
                 <Link
                   href={ROUTES.ADVISOR.DOCUMENTS}
-                  className="inline-flex items-center gap-2 rounded-lg bg-[#15803D] px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#166534]"
+                  className="inline-flex items-center gap-2 rounded-xl bg-[#0E7C5B] px-4 py-2 text-xs font-semibold text-white transition-colors duration-150 hover:bg-[#0A6248]"
                 >
                   <Upload className="h-4 w-4" />
                   <span>Đi đến Kho tài liệu & Tải lên</span>

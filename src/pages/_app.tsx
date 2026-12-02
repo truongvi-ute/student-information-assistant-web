@@ -1,7 +1,7 @@
 import type { AppProps } from "next/app";
 import Head from "next/head";
 import { useRouter } from "next/router";
-import { sourceSans3 } from "@/styles/fonts";
+import { beVietnamPro, fraunces, sourceSans3 } from "@/styles/fonts";
 import { ChatbotProvider } from "@/contexts/ChatbotContext";
 import { AuthProvider } from "@/contexts/AuthContext";
 import { AppWorkspace } from "@/layouts/AppWorkspace";
@@ -19,12 +19,12 @@ export default function NextApp({ Component, pageProps }: AppProps) {
     router.pathname === ROUTES.PUBLIC.CHATBOT;
   const isDashboardPage = routeConfig?.layout === "dashboard";
 
-  const title = routeConfig?.title ?? "Student Assistant";
+  const title = routeConfig?.title ?? "UTEChatBot";
   const description =
-    routeConfig?.description ?? "Trợ lý thông tin dành cho sinh viên";
+    routeConfig?.description ?? "Trợ lý thông tin sinh viên Trường ĐH Sư phạm Kỹ thuật TP.HCM";
 
   return (
-    <div className={`${sourceSans3.variable} font-sans min-h-screen`}>
+    <div className={`${sourceSans3.variable} ${beVietnamPro.variable} ${fraunces.variable} font-sans min-h-screen`}>
       <Head>
         <title>{title}</title>
         <meta name="description" content={description} key="description" />

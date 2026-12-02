@@ -19,9 +19,9 @@ export const SocialButton: React.FC<SocialButtonProps> = ({
       type="button"
       onClick={onClick}
       disabled={!onClick}
-      className={`flex-1 flex items-center justify-center gap-2.5 h-[46px] rounded-[7px] transition-all cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-blue-400 disabled:cursor-not-allowed disabled:opacity-50 ${isGlass
+      className={`flex-1 flex items-center justify-center gap-2.5 h-[46px] rounded-xl transition-[background-color,border-color,transform] duration-150 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[#0E4DA4] disabled:cursor-not-allowed disabled:opacity-50 ${isGlass
         ? "bg-white/[0.08] hover:bg-white/[0.15] border border-white/15 text-white active:scale-[0.99] shadow-sm backdrop-blur-md"
-        : "bg-white border border-[#dce5f2] hover:border-[#cbd5e1] hover:bg-slate-50/60 text-[#1e293b] active:scale-[0.99]"
+        : "bg-white border border-[#C5D2E6] hover:border-[#9FB4D1] hover:bg-[#EEF3FA] text-[#0B1A33] active:scale-[0.99]"
         }`}
       aria-label={`${actionText} với Google`}
     >

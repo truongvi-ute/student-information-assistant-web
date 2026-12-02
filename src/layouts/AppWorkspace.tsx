@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from "react";
+import { useEffect, type MouseEvent, type ReactNode } from "react";
 import { useRouter } from "next/router";
 import { useChatbot } from "@/contexts/ChatbotContext";
 import { useAuth } from "@/contexts/AuthContext";
@@ -8,6 +8,7 @@ import { AdvisorConversationList } from "@/components/chat/AdvisorConversationLi
 import { ChatIncomingToast } from "@/components/chat/ChatIncomingToast";
 import { AppSidebar } from "@/components/navigation/AppSidebar";
 import { AdvisorContactDialog } from "@/components/chat/AdvisorContactDialog";
+import { useViewportTier } from "@/hooks/useViewportTier";
 import { ROUTES } from "@/routes";
 import { authStorage } from "@/utils/auth-storage";
 import { AppLayout, useAppLayout } from "./AppLayout";
@@ -38,6 +39,7 @@ export function AppWorkspace({ children }: { children: ReactNode }) {
 function AppWorkspaceContent({ children }: { children: ReactNode }) {
   const router = useRouter();
   const { user, logout } = useAuth();
+  const { isDockCapable } = useViewportTier();
   const { clearConversations } = useChatbot();
   const {
     conversations,
@@ -46,11 +48,14 @@ function AppWorkspaceContent({ children }: { children: ReactNode }) {
     isConversationsLoading,
     conversationsError,
     incomingToast,
+    isDockOpen,
+    openConsultationDock,
+    closeConsultationDock,
+    toggleConsultationDock,
     dismissIncomingToast,
     refreshConversations,
     handleSelectConversation,
     openConversationByPartner,
-    setIsAdvisorDialogOpen,
   } = useConsultation();
 
   useEffect(() => {
@@ -73,6 +78,26 @@ function AppWorkspaceContent({ children }: { children: ReactNode }) {
     void router.push(ROUTES.PUBLIC.CHATBOT);
   };
 
+  const isStudent = user?.role === "STUDENT";
+  const isChatbotRoute = router.pathname === ROUTES.PUBLIC.CHATBOT;
+  const isChatRoute = router.pathname === ROUTES.PORTAL.CHAT;
+  const canUseConsultationDock = isStudent && isDockCapable && isChatbotRoute;
+  const showChatbotHistoryInSidebar = isStudent && (isChatbotRoute || isChatRoute);
+
+  const handleSidebarConsultationClick = (event: MouseEvent<HTMLAnchorElement>) => {
+    if (!canUseConsultationDock) return;
+    event.preventDefault();
+    toggleConsultationDock();
+  };
+
+  const handleSidebarChatbotClick = (event: MouseEvent<HTMLAnchorElement>) => {
+    if (!isDockOpen) return;
+    if (isChatbotRoute) {
+      event.preventDefault();
+    }
+    closeConsultationDock();
+  };
+
   const toastSenderName = incomingToast
     ? conversations.find((c) => c.partnerId === incomingToast.partnerId)?.partnerName ||
       incomingToast.senderName
@@ -84,24 +109,33 @@ function AppWorkspaceContent({ children }: { children: ReactNode }) {
         <AppSidebar
           currentUser={user}
           chatUnreadCount={totalUnreadCount}
+          isConsultationDockOpen={canUseConsultationDock && isDockOpen}
+          onConsultationClick={
+            canUseConsultationDock ? handleSidebarConsultationClick : undefined
+          }
+          onChatbotClick={isDockOpen ? handleSidebarChatbotClick : undefined}
           onLogout={handleLogout}
           isCollapsed={isCollapsed}
           onToggleCollapse={toggleSidebar}
           onNavigate={closeMobileSidebar}
         >
-          {router.pathname === ROUTES.PUBLIC.CHATBOT && user?.role === "STUDENT" && (
-            <ChatbotConversationList isCollapsed={isCollapsed} onSelect={closeMobileSidebar} />
+          {showChatbotHistoryInSidebar && (
+            <ChatbotConversationList
+              isCollapsed={isCollapsed}
+              isChatbotRoute={isChatbotRoute}
+              onSelect={closeMobileSidebar}
+            />
           )}
-          {router.pathname === ROUTES.PORTAL.CHAT && (
+          {isChatRoute && user?.role === "ADVISOR" && (
             <AdvisorConversationList
-              role={user?.role === "ADVISOR" ? "ADVISOR" : "STUDENT"}
+              role="ADVISOR"
+              tone="light"
               conversations={conversations}
               selectedPartnerId={selectedContact?.accountId ?? null}
               onSelectConversation={(item) => {
                 handleSelectConversation(item);
                 closeMobileSidebar();
               }}
-              onOpenAdvisorDialog={() => setIsAdvisorDialogOpen(true)}
               isLoading={isConversationsLoading}
               error={conversationsError}
               onRetry={refreshConversations}
@@ -112,15 +146,19 @@ function AppWorkspaceContent({ children }: { children: ReactNode }) {
       )}
     >
       {children}
-      {router.pathname === ROUTES.PORTAL.CHAT && user?.role === "STUDENT" && <ConsultationDialog />}
-      {router.pathname !== ROUTES.PORTAL.CHAT && incomingToast && (
+      {isStudent && (isChatRoute || isChatbotRoute) && <ConsultationDialog />}
+      {!isChatRoute && !(canUseConsultationDock && isDockOpen) && incomingToast && (
         <ChatIncomingToast
           toast={{ ...incomingToast, senderName: toastSenderName }}
           onDismiss={dismissIncomingToast}
           onOpen={(toast) => {
             openConversationByPartner(toast.partnerId, toastSenderName, toast.senderRole);
             dismissIncomingToast();
-            void router.push(ROUTES.PORTAL.CHAT);
+            if (canUseConsultationDock) {
+              openConsultationDock();
+            } else {
+              void router.push(ROUTES.PORTAL.CHAT);
+            }
           }}
         />
       )}

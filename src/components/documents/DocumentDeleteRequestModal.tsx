@@ -1,7 +1,16 @@
 import { useEffect, useRef } from "react";
-import { AlertTriangle, Loader2, X } from "lucide-react";
+import { AlertTriangle, Loader2, X } from "@/components/icons/hugeicons";
 import type { DocumentItem } from "@/types/document";
 import { formatFileSize } from "@/validations/document.validation";
+import {
+  DOC_BTN_MODAL_DANGER,
+  DOC_BTN_MODAL_SECONDARY,
+  DOC_MODAL_BODY,
+  DOC_MODAL_CLOSE_BTN,
+  DOC_MODAL_FOOTER,
+  DOC_MODAL_OVERLAY,
+  DOC_MODAL_PANEL,
+} from "./documentTableStyles";
 
 export interface DocumentDeleteRequestModalProps {
   open: boolean;
@@ -122,7 +131,7 @@ function DocumentDeleteRequestModalContent({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-xs"
+      className={DOC_MODAL_OVERLAY}
       onClick={() => {
         if (!isSubmitting) onClose();
       }}
@@ -133,51 +142,55 @@ function DocumentDeleteRequestModalContent({
       <div
         ref={modalRef}
         onClick={(e) => e.stopPropagation()}
-        className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-lg border border-slate-200 bg-white p-5 shadow-xl"
+        className={`${DOC_MODAL_PANEL} max-w-lg`}
       >
-        <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-          <h3
-            id="delete-document-request-title"
-            className="text-base font-semibold text-slate-900"
-          >
-            {isDraft ? "Xóa bản nháp" : "Yêu cầu ngừng sử dụng tài liệu"}
-          </h3>
-          <button
-            ref={closeButtonRef}
-            type="button"
-            onClick={() => {
-              if (!isSubmitting) onClose();
-            }}
-            disabled={isSubmitting}
-            aria-label="Đóng hộp thoại"
-            className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600 disabled:opacity-50"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
+        <div className={`${DOC_MODAL_BODY} space-y-4`}>
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h3
+                id="delete-document-request-title"
+                className="font-display text-[20px] font-bold leading-snug tracking-[-0.015em] text-[var(--ink-950)]"
+              >
+                {isDraft ? "Xóa bản nháp" : "Yêu cầu ngừng sử dụng tài liệu"}
+              </h3>
+            </div>
+            <button
+              ref={closeButtonRef}
+              type="button"
+              onClick={() => {
+                if (!isSubmitting) onClose();
+              }}
+              disabled={isSubmitting}
+              aria-label="Đóng hộp thoại"
+              className={DOC_MODAL_CLOSE_BTN}
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
 
-        <div className="mt-4 space-y-3">
           {errorMessage && (
             <div
               role="alert"
-              className="rounded border border-red-200 bg-red-50 p-2.5 text-xs text-red-600"
+              className="rounded-[var(--radius-sm)] border border-[var(--status-error-fg)]/35 bg-[var(--status-error-bg)] p-3 text-[13px] font-medium text-[var(--status-error-fg)]"
             >
               {errorMessage}
             </div>
           )}
 
-          <div className="flex items-start gap-2.5 rounded-md border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
-            <AlertTriangle
-              className="mt-0.5 h-4 w-4 shrink-0 text-amber-700"
+          <div className="flex items-start gap-3 rounded-[var(--radius-sm)] border border-[var(--citation-amber-border)] bg-[var(--citation-amber-bg)]/80 p-3.5">
+            <span
               aria-hidden="true"
-            />
-            <div className="space-y-1 leading-relaxed">
-              <p className="font-semibold">
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--radius-sm)] bg-[var(--citation-amber-bg)] text-[var(--citation-amber-text)]"
+            >
+              <AlertTriangle className="h-4 w-4" />
+            </span>
+            <div className="space-y-1 leading-relaxed text-[var(--citation-amber-text)]">
+              <p className="text-[14px] font-semibold">
                 {isDraft
                   ? "Bản nháp và tệp gốc sẽ bị xóa vĩnh viễn."
                   : "Tài liệu vẫn hoạt động cho đến khi Quản trị viên duyệt."}
               </p>
-              <p className="text-amber-800">
+              <p className="text-[13.5px]">
                 {isDraft
                   ? "Lịch sử yêu cầu bị từ chối vẫn được giữ."
                   : "Sau khi duyệt, tài liệu sẽ được lưu trữ và không thể mở hoặc tải từ kho. Lịch sử xét duyệt vẫn được giữ."}
@@ -185,42 +198,50 @@ function DocumentDeleteRequestModalContent({
             </div>
           </div>
 
-          <div className="space-y-1.5 rounded-md border border-slate-100 bg-slate-50/80 p-3 text-xs">
-            <div>
-              <span className="font-medium text-slate-500">Tên tài liệu: </span>
-              <span className="font-medium text-slate-900 break-words">
-                {doc.title}
+          <dl className="grid grid-cols-1 gap-x-4 gap-y-2.5 border-y border-[var(--border-row)] py-3.5 sm:grid-cols-[120px_1fr]">
+            <dt className="text-[13px] font-medium text-[var(--ink-subtle)]">
+              Tên tài liệu
+            </dt>
+            <dd className="text-[14px] font-semibold text-[var(--ink-950)] [overflow-wrap:anywhere]">
+              {doc.title}
+            </dd>
+
+            <dt className="text-[13px] font-medium text-[var(--ink-subtle)]">
+              Tên tệp
+            </dt>
+            <dd className="text-[14px] font-semibold text-[var(--ink-950)] [overflow-wrap:anywhere]">
+              {doc.originalFilename}{" "}
+              <span className="whitespace-nowrap font-normal text-[var(--ink-subtle)] tabular-nums">
+                ({formatFileSize(doc.sizeBytes)})
               </span>
-            </div>
-            <div>
-              <span className="font-medium text-slate-500">Tên tệp: </span>
-              <span className="font-mono text-slate-700 break-all">
-                {doc.originalFilename} ({formatFileSize(doc.sizeBytes)})
-              </span>
-            </div>
-            <div>
-              <span className="font-medium text-slate-500">Quyền tải hiện hành: </span>
-              <span className="text-slate-700">
-                {doc.allowDownload ? "Cho phép tải" : "Không cho phép tải"}
-              </span>
-            </div>
+            </dd>
+
+            <dt className="text-[13px] font-medium text-[var(--ink-subtle)]">
+              Quyền tải
+            </dt>
+            <dd className="text-[14px] font-semibold text-[var(--ink-950)]">
+              {doc.allowDownload ? "Cho phép tải" : "Không cho phép tải"}
+            </dd>
+
             {doc.description && (
-              <div>
-                <span className="font-medium text-slate-500">Mô tả: </span>
-                <span className="text-slate-700 break-words">
+              <>
+                <dt className="text-[13px] font-medium text-[var(--ink-subtle)]">
+                  Mô tả
+                </dt>
+                <dd className="text-[14px] font-medium text-[var(--ink-950)] [overflow-wrap:anywhere]">
                   {doc.description}
-                </span>
-              </div>
+                </dd>
+              </>
             )}
-          </div>
+          </dl>
         </div>
 
-        <div className="mt-4 flex flex-wrap justify-end gap-2 border-t border-slate-100 pt-3">
+        <div className={`${DOC_MODAL_FOOTER} flex flex-wrap justify-end gap-2.5`}>
           <button
             type="button"
             onClick={onClose}
             disabled={isSubmitting}
-            className="rounded border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-50"
+            className={DOC_BTN_MODAL_SECONDARY}
           >
             Hủy
           </button>
@@ -228,9 +249,9 @@ function DocumentDeleteRequestModalContent({
             type="button"
             onClick={() => void onConfirm()}
             disabled={isSubmitting}
-            className="inline-flex items-center gap-1.5 rounded bg-red-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-red-700 disabled:opacity-50"
+            className={DOC_BTN_MODAL_DANGER}
           >
-            {isSubmitting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+            {isSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}
             <span>{isDraft ? "Xóa bản nháp" : "Gửi yêu cầu"}</span>
           </button>
         </div>

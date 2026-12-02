@@ -1,5 +1,12 @@
-import { useState, useRef, type FormEvent, type ChangeEvent } from "react";
-import { Upload, FileText, X, Loader2 } from "lucide-react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type FormEvent,
+} from "react";
+import { Upload, FileText, X, Loader2 } from "@/components/icons/hugeicons";
 import { ApiClientError } from "@/lib/api/api-error";
 import { documentService } from "@/services/document.service";
 import type { DocumentUploadResponse } from "@/types/document";
@@ -7,6 +14,18 @@ import {
   formatFileSize,
   validateDocumentUploadForm,
 } from "@/validations/document.validation";
+import {
+  DOC_BTN_MODAL_PRIMARY,
+  DOC_BTN_MODAL_SECONDARY,
+  DOC_MODAL_BODY,
+  DOC_MODAL_CHECKBOX_ROW,
+  DOC_MODAL_CLOSE_BTN,
+  DOC_MODAL_FOOTER,
+  DOC_MODAL_INPUT,
+  DOC_MODAL_OVERLAY,
+  DOC_MODAL_PANEL,
+  DOC_MODAL_TEXTAREA,
+} from "./documentTableStyles";
 
 interface DocumentUploadModalProps {
   open: boolean;
@@ -14,11 +33,43 @@ interface DocumentUploadModalProps {
   onUploadSuccess: (uploaded: DocumentUploadResponse) => void;
 }
 
+function getFocusableElements(container: HTMLElement): HTMLElement[] {
+  const selectors = [
+    "a[href]",
+    "button:not([disabled])",
+    "textarea:not([disabled])",
+    "input:not([disabled])",
+    "select:not([disabled])",
+    '[tabindex]:not([tabindex="-1"])',
+  ].join(",");
+
+  return Array.from(container.querySelectorAll<HTMLElement>(selectors)).filter(
+    (el) => !el.hasAttribute("disabled") && el.getClientRects().length > 0
+  );
+}
+
 export function DocumentUploadModal({
   open,
   onClose,
   onUploadSuccess,
 }: DocumentUploadModalProps) {
+  if (!open) return null;
+
+  return (
+    <DocumentUploadModalContent
+      onClose={onClose}
+      onUploadSuccess={onUploadSuccess}
+    />
+  );
+}
+
+function DocumentUploadModalContent({
+  onClose,
+  onUploadSuccess,
+}: Omit<DocumentUploadModalProps, "open">) {
+  const modalRef = useRef<HTMLDivElement | null>(null);
+  const closeButtonRef = useRef<HTMLButtonElement | null>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [title, setTitle] = useState("");
@@ -27,9 +78,7 @@ export function DocumentUploadModal({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
 
-  if (!open) return null;
-
-  const resetForm = () => {
+  const resetForm = useCallback(() => {
     setSelectedFile(null);
     setTitle("");
     setDescription("");
@@ -38,13 +87,67 @@ export function DocumentUploadModal({
     if (fileInputRef.current) {
       fileInputRef.current.value = "";
     }
-  };
+  }, []);
 
-  const handleClose = () => {
+  const handleClose = useCallback(() => {
     if (isSubmitting) return;
     resetForm();
     onClose();
-  };
+  }, [isSubmitting, onClose, resetForm]);
+
+  useEffect(() => {
+    const winDoc = window.document;
+    previousFocusRef.current = winDoc.activeElement as HTMLElement | null;
+    const prevOverflow = winDoc.body.style.overflow;
+    winDoc.body.style.overflow = "hidden";
+
+    const focusFrame = window.requestAnimationFrame(() => {
+      closeButtonRef.current?.focus();
+    });
+
+    return () => {
+      window.cancelAnimationFrame(focusFrame);
+      winDoc.body.style.overflow = prevOverflow;
+      const prevEl = previousFocusRef.current;
+      if (prevEl && typeof prevEl.focus === "function") {
+        prevEl.focus();
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        handleClose();
+        return;
+      }
+
+      if (event.key === "Tab" && modalRef.current) {
+        const focusables = getFocusableElements(modalRef.current);
+        if (focusables.length === 0) {
+          event.preventDefault();
+          return;
+        }
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        const activeEl = window.document.activeElement;
+
+        if (event.shiftKey) {
+          if (activeEl === first || !modalRef.current.contains(activeEl)) {
+            event.preventDefault();
+            last.focus();
+          }
+        } else if (activeEl === last || !modalRef.current.contains(activeEl)) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [handleClose]);
 
   const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
     setErrorMessage("");
@@ -98,145 +201,171 @@ export function DocumentUploadModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-xs">
-      <div className="w-full max-w-lg rounded-lg border border-slate-200 bg-white p-5 shadow-xl">
-        <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-          <h3 className="text-base font-semibold text-slate-900">
-            Tải lên tài liệu
-          </h3>
-          <button
-            type="button"
-            onClick={handleClose}
-            disabled={isSubmitting}
-            className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition-colors"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-
-        <form onSubmit={handleSubmit} className="mt-4 space-y-4">
-          {errorMessage && (
-            <div className="rounded border border-red-200 bg-red-50 p-2.5 text-xs text-red-600">
-              {errorMessage}
-            </div>
-          )}
-
-          {/* Chọn tệp */}
-          <div>
-            <label className="block text-xs font-medium text-slate-700 mb-1">
-              Tệp tài liệu <span className="text-red-500">*</span>
-            </label>
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-              onChange={handleFileChange}
-              className="hidden"
-            />
-
-            {!selectedFile ? (
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                className="flex w-full flex-col items-center justify-center gap-1.5 rounded-md border border-dashed border-slate-300 bg-slate-50/60 p-4 text-center transition-colors hover:border-blue-500 hover:bg-blue-50/30"
-              >
-                <Upload className="h-5 w-5 text-slate-400" />
-                <span className="text-xs font-medium text-slate-700">
-                  Chọn tệp từ máy tính
-                </span>
-                <span className="text-[11px] text-slate-400">
-                  Hỗ trợ PDF, DOCX (tối đa 20MB)
-                </span>
-              </button>
-            ) : (
-              <div className="flex items-center justify-between rounded-md border border-slate-200 bg-slate-50 p-2.5">
-                <div className="flex min-w-0 items-center gap-2">
-                  <FileText className="h-4 w-4 shrink-0 text-blue-600" />
-                  <div className="min-w-0">
-                    <p className="truncate text-xs font-medium text-slate-800">
-                      {selectedFile.name}
-                    </p>
-                    <p className="text-[11px] text-slate-500">
-                      {formatFileSize(selectedFile.size)}
-                    </p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSelectedFile(null);
-                    if (fileInputRef.current) fileInputRef.current.value = "";
-                  }}
-                  className="shrink-0 text-xs text-red-600 hover:text-red-700 px-2 py-1"
+    <div
+      className={DOC_MODAL_OVERLAY}
+      onClick={handleClose}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="upload-document-modal-title"
+    >
+      <div
+        ref={modalRef}
+        onClick={(e) => e.stopPropagation()}
+        className={`${DOC_MODAL_PANEL} max-w-lg`}
+      >
+        <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
+          <div className={`${DOC_MODAL_BODY} space-y-4`}>
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3
+                  id="upload-document-modal-title"
+                  className="font-display text-[20px] font-bold leading-snug tracking-[-0.015em] text-[var(--ink-950)]"
                 >
-                  Đổi tệp
-                </button>
+                  Tải lên tài liệu
+                </h3>
+                <p className="mt-1 text-[13.5px] text-[var(--ink-muted-hero)]">
+                  Tải tệp PDF hoặc DOCX để tạo bản nháp trước khi gửi duyệt.
+                </p>
+              </div>
+              <button
+                ref={closeButtonRef}
+                type="button"
+                onClick={handleClose}
+                disabled={isSubmitting}
+                aria-label="Đóng hộp thoại tải lên tài liệu"
+                className={DOC_MODAL_CLOSE_BTN}
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {errorMessage && (
+              <div className="rounded-[var(--radius-sm)] border border-[var(--status-error-fg)]/35 bg-[var(--status-error-bg)] p-3 text-[13px] font-medium text-[var(--status-error-fg)]">
+                {errorMessage}
               </div>
             )}
+
+            {/* Chọn tệp */}
+            <div>
+              <label className="mb-1.5 block text-[13px] font-semibold text-[var(--ink-950)]">
+                Tệp tài liệu <span className="text-[var(--status-error-fg)]">*</span>
+              </label>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                onChange={handleFileChange}
+                className="hidden"
+              />
+
+              {!selectedFile ? (
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="flex min-h-[160px] w-full cursor-pointer flex-col items-center justify-center gap-2 rounded-[var(--radius-md)] border border-dashed border-[var(--border-input)] bg-[var(--surface-subtle)] p-6 text-center transition-colors duration-[120ms] hover:border-[var(--cobalt-start)] hover:bg-[var(--surface-dropzone-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+                >
+                  <span className="inline-flex h-10 w-10 items-center justify-center rounded-[var(--radius-sm)] bg-[var(--inbox-active-bg)] text-[var(--cobalt-start)]">
+                    <Upload className="h-5 w-5" />
+                  </span>
+                  <span className="text-[14.5px] font-semibold text-[var(--cobalt-start)]">
+                    Chọn tệp từ máy tính
+                  </span>
+                  <span className="text-[13px] text-[var(--ink-subtle)]">
+                    Hỗ trợ PDF, DOCX (tối đa 20MB)
+                  </span>
+                </button>
+              ) : (
+                <div className="flex items-center justify-between gap-3 border-y border-[var(--border-row)] bg-[var(--surface-file-box)] px-3.5 py-3">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--radius-xs)] bg-[var(--inbox-active-bg)] text-[var(--cobalt-start)]">
+                      <FileText className="h-4 w-4" />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="truncate text-[13.5px] font-semibold text-[var(--ink-950)]">
+                        {selectedFile.name}
+                      </p>
+                      <p className="text-[12.5px] text-[var(--ink-subtle)] tabular-nums">
+                        {formatFileSize(selectedFile.size)}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedFile(null);
+                      if (fileInputRef.current) fileInputRef.current.value = "";
+                    }}
+                    className="shrink-0 rounded-[var(--radius-sm)] px-2.5 py-1.5 text-[12.5px] font-semibold text-[var(--status-error-fg)] transition-colors duration-[120ms] hover:bg-[var(--status-error-bg)] cursor-pointer"
+                  >
+                    Đổi tệp
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* Tiêu đề */}
+            <div>
+              <label className="mb-1.5 block text-[13px] font-semibold text-[var(--ink-950)]">
+                Tiêu đề tài liệu <span className="text-[var(--status-error-fg)]">*</span>
+              </label>
+              <input
+                type="text"
+                required
+                maxLength={255}
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="Nhập tiêu đề tài liệu"
+                className={DOC_MODAL_INPUT}
+              />
+            </div>
+
+            {/* Mô tả */}
+            <div>
+              <label className="mb-1.5 block text-[13px] font-semibold text-[var(--ink-950)]">
+                Mô tả tóm tắt
+              </label>
+              <textarea
+                rows={2}
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder="Nội dung chính hoặc ghi chú..."
+                className={DOC_MODAL_TEXTAREA}
+              />
+            </div>
+
+            {/* Tùy chọn quyền tải */}
+            <div className={DOC_MODAL_CHECKBOX_ROW}>
+              <input
+                type="checkbox"
+                id="allowDownloadCheck"
+                checked={allowDownload}
+                onChange={(e) => setAllowDownload(e.target.checked)}
+                className="h-[18px] w-[18px] shrink-0 rounded border-[var(--border-input)] accent-[var(--cobalt-start)] cursor-pointer"
+              />
+              <label
+                htmlFor="allowDownloadCheck"
+                className="cursor-pointer select-none text-[13.5px] font-medium text-[var(--ink-950)]"
+              >
+                Cho phép sinh viên tải tệp gốc về máy
+              </label>
+            </div>
           </div>
 
-          {/* Tiêu đề */}
-          <div>
-            <label className="block text-xs font-medium text-slate-700 mb-1">
-              Tiêu đề tài liệu <span className="text-red-500">*</span>
-            </label>
-            <input
-              type="text"
-              required
-              maxLength={255}
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="Nhập tiêu đề tài liệu"
-              className="w-full rounded border border-slate-200 px-3 py-1.5 text-xs text-slate-800 placeholder-slate-400 focus:border-blue-500 focus:outline-none"
-            />
-          </div>
-
-          {/* Mô tả */}
-          <div>
-            <label className="block text-xs font-medium text-slate-700 mb-1">
-              Mô tả tóm tắt
-            </label>
-            <textarea
-              rows={2}
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="Nội dung chính hoặc ghi chú..."
-              className="w-full rounded border border-slate-200 px-3 py-1.5 text-xs text-slate-800 placeholder-slate-400 focus:border-blue-500 focus:outline-none"
-            />
-          </div>
-
-          {/* Tùy chọn quyền tải */}
-          <div className="flex items-center gap-2 pt-1">
-            <input
-              type="checkbox"
-              id="allowDownloadCheck"
-              checked={allowDownload}
-              onChange={(e) => setAllowDownload(e.target.checked)}
-              className="h-3.5 w-3.5 rounded border-slate-300 text-blue-600 focus:ring-0"
-            />
-            <label
-              htmlFor="allowDownloadCheck"
-              className="text-xs text-slate-700 cursor-pointer select-none"
-            >
-              Cho phép sinh viên tải tệp gốc về máy
-            </label>
-          </div>
-
-          <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">
+          <div className={`${DOC_MODAL_FOOTER} flex justify-end gap-2.5`}>
             <button
               type="button"
               onClick={handleClose}
               disabled={isSubmitting}
-              className="rounded border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-50"
+              className={DOC_BTN_MODAL_SECONDARY}
             >
               Hủy
             </button>
             <button
               type="submit"
               disabled={isSubmitting}
-              className="inline-flex items-center gap-1.5 rounded bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-60"
+              className={DOC_BTN_MODAL_PRIMARY}
             >
-              {isSubmitting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+              {isSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}
               <span>{isSubmitting ? "Đang xử lý..." : "Tải lên"}</span>
             </button>
           </div>

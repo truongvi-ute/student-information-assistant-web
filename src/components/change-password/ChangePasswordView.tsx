@@ -93,8 +93,8 @@ export function ChangePasswordView() {
 
   return (
     <AuthLayout
-      title="Đổi mật khẩu — HCMUTE Student Assistant"
-      description="Cập nhật mật khẩu tài khoản HCMUTE Student Assistant."
+      title="Đổi mật khẩu | UTEChatBot HCMUTE"
+      description="Cập nhật mật khẩu tài khoản UTEChatBot HCMUTE."
       hideBackToChatbot={isMandatory}
     >
       <div className="w-full max-w-[440px] mx-auto flex flex-col z-20 text-slate-900">

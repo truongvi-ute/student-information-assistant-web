@@ -26,8 +26,8 @@ export function validatePasswordPolicy(password: string): string | null {
 }
 
 // Kiểm tra tính hợp lệ dữ liệu đăng nhập
-export function validateLoginForm(identifier: string, password: string): string | null {
-  const trimmed = identifier.trim();
+export function validateLoginForm(email: string, password: string): string | null {
+  const trimmed = email.trim();
 
   if (!trimmed) {
     return "Vui lòng nhập địa chỉ Email tài khoản.";
@@ -89,13 +89,13 @@ export function validateOtp(otp: string): string | null {
   return null;
 }
 
-// Kiểm tra dữ liệu đặt lại mật khẩu mới
+// Kiểm tra dữ liệu đặt lại mật khẩu mới (khớp Backend PasswordPolicy)
 export function validateResetPassword(
   newPassword: string,
   confirmPassword: string
 ): string | null {
-  if (!newPassword || !confirmPassword) {
-    return "Vui lòng nhập đầy đủ mật khẩu mới và xác nhận mật khẩu.";
+  if (!newPassword || newPassword.length < 6 || newPassword.length > 72) {
+    return "Mật khẩu mới phải có độ dài từ 6 đến 72 ký tự.";
   }
 
   const passwordError = validatePasswordPolicy(newPassword);
@@ -104,7 +104,7 @@ export function validateResetPassword(
   }
 
   if (newPassword !== confirmPassword) {
-    return "Mật khẩu xác nhận không khớp nhau.";
+    return "Mật khẩu xác nhận không trùng khớp.";
   }
 
   return null;

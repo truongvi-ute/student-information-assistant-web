@@ -1,12 +1,13 @@
-
 import { AuthLayout } from "@/layouts/AuthLayout";
 import { ForgotPasswordCard } from "./ForgotPasswordCard";
 
 export function ForgotPasswordView() {
   return (
     <AuthLayout
-      title="Khôi phục mật khẩu — HCMUTE Student Assistant"
-      description="Đặt lại mật khẩu tài khoản HCMUTE Student Assistant qua mã xác thực OTP."
+      title="Khôi phục mật khẩu | UTEChatBot HCMUTE"
+      description="Đặt lại mật khẩu tài khoản UTEChatBot HCMUTE qua mã xác thực OTP."
+      headline="Khôi phục quyền truy cập tài khoản."
+      subheadline="Xác nhận email sinh viên và mã OTP để thiết lập mật khẩu mới an toàn."
     >
       <div className="w-full flex justify-center overflow-visible">
         <ForgotPasswordCard />

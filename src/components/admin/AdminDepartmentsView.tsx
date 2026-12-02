@@ -8,7 +8,7 @@ import {
   X,
   CheckCircle2,
   PauseCircle,
-} from "lucide-react";
+} from "@/components/icons/hugeicons";
 import { useAuth } from "@/contexts/AuthContext";
 import type {
   CategoryItem,
@@ -226,15 +226,15 @@ export function AdminDepartmentsView() {
         </div>
 
         {/* Mô tả tab & Bộ lọc */}
-        <div className="flex flex-col justify-between gap-3 rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-xs sm:flex-row sm:items-center">
+        <div className="flex flex-col justify-between gap-3 rounded-2xl border border-[#DCE4F0] bg-white p-4 shadow-[0_1px_3px_rgba(11,26,51,0.03)] sm:flex-row sm:items-center">
           <div className="relative flex-1">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#94A3B8]" />
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5B6E8A]" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder={`Tìm kiếm ${currentTabConfig.singularLabel}...`}
-              className="w-full rounded-lg border border-[#CBD5E1] py-2 pl-9 pr-3 text-sm text-[#0F172A] placeholder-[#94A3B8] focus:border-[#1D4ED8] focus:outline-none"
+              className="w-full rounded-xl border border-[#C5D2E6] py-2 pl-9 pr-3 text-sm text-[#0B1A33] placeholder-[#5B6E8A] focus:border-[#0E4DA4] focus:outline-none"
             />
           </div>
 
@@ -244,7 +244,7 @@ export function AdminDepartmentsView() {
               setStatusFilter(e.target.value as "ALL" | CategoryStatus)
             }
             aria-label="Lọc trạng thái danh mục"
-            className="rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm text-[#0F172A] focus:border-[#1D4ED8] focus:outline-none"
+            className="rounded-xl border border-[#C5D2E6] bg-white px-3 py-2 text-sm text-[#0B1A33] focus:border-[#0E4DA4] focus:outline-none"
           >
             <option value="ALL">Tất cả trạng thái</option>
             <option value="ACTIVE">Đang hoạt động (ACTIVE)</option>
@@ -253,14 +253,14 @@ export function AdminDepartmentsView() {
         </div>
 
         {/* Bảng danh sách giá trị danh mục */}
-        <div className="overflow-hidden rounded-xl border border-[#E2E8F0] bg-white shadow-xs">
-          <div className="border-b border-[#F1F5F9] bg-[#F8FAFC] px-4 py-2.5 text-xs text-[#64748B]">
+        <div className="overflow-hidden rounded-2xl border border-[#DCE4F0] bg-white shadow-[0_1px_3px_rgba(11,26,51,0.03)]">
+          <div className="border-b border-[#DCE4F0] bg-[#F6F8FC] px-4 py-2.5 text-xs text-[#4E617D]">
             {currentTabConfig.description}
           </div>
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-left text-sm">
               <thead>
-                <tr className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-xs font-semibold uppercase tracking-wider text-[#475569]">
+                <tr className="border-b border-[#DCE4F0] bg-[#F6F8FC] text-[13px] font-semibold text-[#4E617D]">
                   <th className="px-4 py-3.5">Mã</th>
                   <th className="px-4 py-3.5">
                     Tên {currentTabConfig.singularLabel}
@@ -270,12 +270,12 @@ export function AdminDepartmentsView() {
                   <th className="px-4 py-3.5 text-right">Thao tác</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#E2E8F0]">
+              <tbody className="divide-y divide-[#DCE4F0]">
                 {filteredItems.length === 0 ? (
                   <tr>
                     <td
                       colSpan={5}
-                      className="px-4 py-8 text-center text-sm text-[#64748B]"
+                      className="px-4 py-8 text-center text-sm text-[#4E617D]"
                     >
                       Chưa có dữ liệu phù hợp trong danh mục này.
                     </td>
@@ -284,12 +284,12 @@ export function AdminDepartmentsView() {
                   filteredItems.map((item) => (
                     <tr
                       key={item.id}
-                      className="transition-colors hover:bg-[#F8FAFC]"
+                      className="transition-colors duration-150 hover:bg-[#F6F8FC]"
                     >
-                      <td className="px-4 py-3.5 font-mono text-xs text-[#64748B]">
+                      <td className="px-4 py-3.5 font-mono text-xs tabular-nums text-[#4E617D]">
                         {item.id}
                       </td>
-                      <td className="px-4 py-3.5 font-semibold text-[#0F172A]">
+                      <td className="px-4 py-3.5 font-semibold text-[#0B1A33]">
                         {item.name}
                       </td>
                       <td className="px-4 py-3.5">

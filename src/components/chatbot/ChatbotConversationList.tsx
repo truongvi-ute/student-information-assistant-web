@@ -1,21 +1,30 @@
 import { useState } from "react";
-import { Loader2, MessageSquare, Plus, Search, Trash2 } from "lucide-react";
+import { useRouter } from "next/router";
+import { Loader2, MessageSquare, Plus, Search, Trash2 } from "@/components/icons/hugeicons";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useChatbot } from "@/contexts/ChatbotContext";
+import { ROUTES } from "@/routes";
 
 interface ChatbotConversationListProps {
   isCollapsed?: boolean;
+  isChatbotRoute?: boolean;
   onSelect?: () => void;
 }
 
-export function ChatbotConversationList({ isCollapsed = false, onSelect }: ChatbotConversationListProps) {
+export function ChatbotConversationList({
+  isCollapsed = false,
+  isChatbotRoute = true,
+  onSelect,
+}: ChatbotConversationListProps) {
+  const router = useRouter();
   const {
     conversations,
     activeConversation,
     searchTerm,
     setSearchTerm,
     canUseChatbot,
+    isSending,
     isLoadingConversations,
     conversationsError,
     refreshConversations,
@@ -46,51 +55,61 @@ export function ChatbotConversationList({ isCollapsed = false, onSelect }: Chatb
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className={`space-y-2.5 border-b border-[#E2E8F0] ${isCollapsed ? "p-2" : "p-3.5"}`}>
+      <div className={`space-y-2 border-b border-[var(--border-card)] ${isCollapsed ? "p-2" : "p-3.5"}`}>
         <Button
           type="button"
-          disabled={!canUseChatbot}
+          disabled={!canUseChatbot || isSending}
           onClick={() => {
             createConversation();
+            if (!isChatbotRoute) {
+              void router.push(ROUTES.PUBLIC.CHATBOT);
+            }
             closeOnMobile();
           }}
           title="Hội thoại mới"
           aria-label="Hội thoại mới"
-          className="h-9 w-full gap-2 bg-[#1D4ED8] text-xs text-white hover:bg-[#1E40AF] disabled:opacity-50"
+          className={
+            isCollapsed
+              ? "h-10 w-full justify-center rounded-[var(--radius-sm)] border border-[var(--border-card-flat)] bg-white px-0 text-[var(--cobalt-start)] shadow-none hover:border-[var(--cobalt-start)]/60 hover:bg-[#E7EFFB] active:bg-[#D9E7FB] disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+              : "h-11 md:h-10 w-full justify-start gap-2.5 rounded-[var(--radius-sm)] border border-[var(--border-card-flat)] bg-white px-3 text-[14px] font-medium text-[var(--ink-950)] shadow-none hover:border-[var(--cobalt-start)]/60 hover:bg-[#E7EFFB] hover:text-[var(--cobalt-start)] active:bg-[#D9E7FB] disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+          }
         >
-          <Plus className="h-4 w-4 shrink-0" />
-          {!isCollapsed && "Hội thoại mới"}
+          <Plus className="h-4 w-4 shrink-0 text-[var(--cobalt-start)]" aria-hidden="true" />
+          {!isCollapsed && <span>Hội thoại mới</span>}
         </Button>
         {!isCollapsed && (
           <div className="relative">
-            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#475569]" />
+            <Search
+              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--ink-subtle)]"
+              aria-hidden="true"
+            />
             <Input
               value={searchTerm}
               onChange={(event) => setSearchTerm(event.target.value)}
               placeholder="Tìm hội thoại AI..."
               aria-label="Tìm hội thoại AI"
-              className="h-8 rounded-lg border-[#94A3B8] bg-[#EFF4FF] pl-8 text-xs text-[#0F172A] shadow-none"
+              className="h-9 rounded-[var(--radius-sm)] border-[var(--border-card-flat)] bg-white pl-[38px] pr-3 text-[13px] text-[var(--ink-950)] placeholder:text-[var(--ink-subtle)] shadow-none focus-visible:border-[var(--cobalt-start)] focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]/40"
             />
           </div>
         )}
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto p-2">
-        {!isCollapsed && <h2 className="px-2 py-2 text-[11px] font-medium text-[#64748B]">HỘI THOẠI GẦN ĐÂY</h2>}
+        {!isCollapsed && <h2 className="px-2 py-2 text-[12px] font-semibold text-[var(--ink-subtle)]">Hội thoại gần đây</h2>}
 
         {!isCollapsed && isLoadingConversations && conversations.length === 0 ? (
-          <div className="flex items-center gap-2 px-2 py-4 text-xs text-[#64748B]">
-            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          <div className="flex items-center gap-2 px-2 py-4 text-xs text-[var(--ink-subtle)]">
+            <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--cobalt-start)]" />
             <span>Đang tải hội thoại...</span>
           </div>
         ) : !isCollapsed && conversationsError ? (
-          <div className="space-y-2 px-2 py-3 text-xs text-[#B91C1C]">
+          <div className="space-y-2 rounded-[var(--radius-md)] border border-[var(--status-error-fg)]/30 bg-[var(--status-error-bg)] p-2.5 text-xs text-[var(--status-error-fg)]">
             <p>{conversationsError}</p>
             <Button
               type="button"
               variant="outline"
               size="sm"
               onClick={() => void refreshConversations()}
-              className="h-7 text-xs"
+              className="h-7 rounded-[var(--radius-sm)] border-[var(--status-error-fg)]/30 bg-white text-xs text-[var(--status-error-fg)] shadow-none hover:bg-white/80"
             >
               Thử lại
             </Button>
@@ -102,22 +121,27 @@ export function ChatbotConversationList({ isCollapsed = false, onSelect }: Chatb
               return (
                 <div
                   key={item.id}
-                  className={`group mb-1 flex items-center gap-1 rounded-lg ${
+                  className={`group mb-1 flex items-center gap-1 rounded-[var(--radius-md)] transition-colors duration-150 ${
                     isActive
-                      ? "bg-[#DBEAFE] text-[#1D4ED8]"
-                      : "text-[#475569] hover:bg-[#F1F5F9]"
+                      ? isChatbotRoute
+                        ? "relative bg-[#D9E7FB] text-[var(--cobalt-hover)] font-medium ring-1 ring-[#BFD6F6]"
+                        : "bg-[#E7EFFB]/70 text-[#3B4D66] font-medium"
+                      : "text-[#3B4D66] hover:bg-[#E7EFFB]/65 hover:text-[var(--ink-950)]"
                   }`}
                 >
                   <button
                     type="button"
                     title={item.title}
                     aria-label={item.title}
-                    aria-current={isActive ? "true" : undefined}
+                    aria-current={isActive && isChatbotRoute ? "true" : undefined}
                     onClick={() => {
                       void selectConversation(item.id);
+                      if (!isChatbotRoute) {
+                        void router.push(ROUTES.PUBLIC.CHATBOT);
+                      }
                       closeOnMobile();
                     }}
-                    className={`flex min-w-0 flex-1 items-center gap-2 p-2 text-left text-xs ${
+                    className={`flex min-w-0 flex-1 items-center gap-2 rounded-[var(--radius-md)] p-2 text-left text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] ${
                       isCollapsed ? "justify-center" : ""
                     }`}
                   >
@@ -134,7 +158,7 @@ export function ChatbotConversationList({ isCollapsed = false, onSelect }: Chatb
                         event.stopPropagation();
                         void handleDelete(item.id);
                       }}
-                      className={`mr-1 rounded p-1 text-[#64748B] transition-opacity hover:bg-white/70 hover:text-[#DC2626] ${
+                      className={`mr-1 rounded-[var(--radius-xs)] p-1 text-[var(--ink-subtle)] transition-opacity hover:bg-[var(--status-error-bg)] hover:text-[var(--status-error-fg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] ${
                         isActive ? "opacity-100" : "opacity-0 group-hover:opacity-100 focus:opacity-100"
                       }`}
                     >
@@ -150,7 +174,7 @@ export function ChatbotConversationList({ isCollapsed = false, onSelect }: Chatb
             })}
 
             {!isCollapsed && filteredConversations.length === 0 && (
-              <p className="px-2 py-4 text-xs text-[#64748B]">
+              <p className="px-2 py-4 text-xs text-[var(--ink-subtle)]">
                 {searchTerm ? "Không tìm thấy hội thoại phù hợp." : "Chưa có hội thoại AI."}
               </p>
             )}

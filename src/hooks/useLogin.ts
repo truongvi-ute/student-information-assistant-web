@@ -1,41 +1,40 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { FormEvent } from "react";
 import { useRouter } from "next/router";
+
 import { useAuth } from "@/contexts/AuthContext";
-import { authService } from "@/services/auth.service";
-import { authStorage } from "@/utils/auth-storage";
 import { ApiClientError } from "@/lib/api/api-error";
 import { ROUTES, getDefaultHomeByRole } from "@/routes";
+import { authService } from "@/services/auth.service";
+import { authStorage } from "@/utils/auth-storage";
 import { validateLoginForm } from "@/validations/auth.validation";
 
-interface UseLoginOptions {
+const emptySubscribe = () => () => {};
+const getRememberedEmailSnapshot = () => authStorage.getRememberedEmail();
+const getServerRememberedEmailSnapshot = () => "";
+
+export interface UseLoginOptions {
   onLoginSuccess?: () => void;
 }
-
-const subscribeNoop = () => () => {};
-const getRememberedEmailSnapshot = () => authStorage.getRememberedEmail();
-const getEmptySnapshot = () => "";
 
 export function useLogin(options?: UseLoginOptions) {
   const router = useRouter();
   const { login: completeLogin } = useAuth();
   const queryEmail = typeof router.query.email === "string" ? router.query.email : "";
-  const [customIdentifier, setCustomIdentifier] = useState<string | null>(null);
+  const [customEmail, setCustomEmail] = useState<string | null>(null);
   const rememberedEmail = useSyncExternalStore(
-    subscribeNoop,
+    emptySubscribe,
     getRememberedEmailSnapshot,
-    getEmptySnapshot
+    getServerRememberedEmailSnapshot
   );
 
-  const identifier =
-    customIdentifier !== null ? customIdentifier : queryEmail || rememberedEmail;
+  const email = customEmail !== null ? customEmail : queryEmail || rememberedEmail;
 
-  const setIdentifier = (val: string) => {
-    setCustomIdentifier(val);
+  const setEmail = (val: string) => {
+    setCustomEmail(val);
   };
 
   const [password, setPassword] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
@@ -51,19 +50,20 @@ export function useLogin(options?: UseLoginOptions) {
     };
   }, []);
 
-  const toggleShowPassword = () => {
-    setShowPassword((prev) => !prev);
+  const clearError = () => {
+    if (errorMessage) setErrorMessage("");
+    if (needsVerification) setNeedsVerification(false);
   };
 
   const handleLogin = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (isLoading) return;
-    
+
     setErrorMessage("");
     setSuccessMessage("");
     setNeedsVerification(false);
 
-    const validationError = validateLoginForm(identifier, password);
+    const validationError = validateLoginForm(email, password);
     if (validationError) {
       setErrorMessage(validationError);
       return;
@@ -75,7 +75,7 @@ export function useLogin(options?: UseLoginOptions) {
       setIsLoading(true);
 
       const response = await authService.login({
-        email: identifier.trim(),
+        email: email.trim(),
         password,
         rememberMe,
       });
@@ -155,18 +155,15 @@ export function useLogin(options?: UseLoginOptions) {
   };
 
   return {
-    identifier,
-    setIdentifier,
+    email,
+    setEmail,
     password,
     setPassword,
-    showPassword,
-    setShowPassword,
-    toggleShowPassword,
     rememberMe,
     setRememberMe,
     isLoading,
     errorMessage,
-    setErrorMessage,
+    clearError,
     successMessage,
     needsVerification,
     handleLogin,
