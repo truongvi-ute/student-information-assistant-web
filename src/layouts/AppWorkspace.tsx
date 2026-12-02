@@ -3,8 +3,10 @@ import { useRouter } from "next/router";
 import { useChatbot } from "@/contexts/ChatbotContext";
 import { useAuth } from "@/contexts/AuthContext";
 import { ConsultationProvider, useConsultation } from "@/contexts/ConsultationContext";
+import { DocumentWorkspaceProvider } from "@/contexts/DocumentWorkspaceContext";
 import { ChatbotConversationList } from "@/components/chatbot/ChatbotConversationList";
 import { AdvisorConversationList } from "@/components/chat/AdvisorConversationList";
+import { DocumentExplorerSidebar } from "@/components/documents/DocumentExplorerSidebar";
 import { ChatIncomingToast } from "@/components/chat/ChatIncomingToast";
 import { AppSidebar } from "@/components/navigation/AppSidebar";
 import { AdvisorContactDialog } from "@/components/chat/AdvisorContactDialog";
@@ -79,8 +81,13 @@ function AppWorkspaceContent({ children }: { children: ReactNode }) {
   };
 
   const isStudent = user?.role === "STUDENT";
+  const workspaceDocRole =
+    user?.role === "ADMIN" ? "ADMIN" : user?.role === "ADVISOR" ? "ADVISOR" : null;
   const isChatbotRoute = router.pathname === ROUTES.PUBLIC.CHATBOT;
   const isChatRoute = router.pathname === ROUTES.PORTAL.CHAT;
+  const isDocumentsRoute =
+    (workspaceDocRole === "ADMIN" && router.pathname === ROUTES.ADMIN.DOCUMENTS) ||
+    (workspaceDocRole === "ADVISOR" && router.pathname === ROUTES.ADVISOR.DOCUMENTS);
   const canUseConsultationDock = isStudent && isDockCapable && isChatbotRoute;
   const showChatbotHistoryInSidebar = isStudent && (isChatbotRoute || isChatRoute);
 
@@ -104,65 +111,79 @@ function AppWorkspaceContent({ children }: { children: ReactNode }) {
     : "";
 
   return (
-    <AppLayout
-      sidebar={({ isCollapsed, closeMobileSidebar, toggleSidebar }) => (
-        <AppSidebar
-          currentUser={user}
-          chatUnreadCount={totalUnreadCount}
-          isConsultationDockOpen={canUseConsultationDock && isDockOpen}
-          onConsultationClick={
-            canUseConsultationDock ? handleSidebarConsultationClick : undefined
-          }
-          onChatbotClick={isDockOpen ? handleSidebarChatbotClick : undefined}
-          onLogout={handleLogout}
-          isCollapsed={isCollapsed}
-          onToggleCollapse={toggleSidebar}
-          onNavigate={closeMobileSidebar}
-        >
-          {showChatbotHistoryInSidebar && (
-            <ChatbotConversationList
-              isCollapsed={isCollapsed}
-              isChatbotRoute={isChatbotRoute}
-              onSelect={closeMobileSidebar}
-            />
-          )}
-          {isChatRoute && user?.role === "ADVISOR" && (
-            <AdvisorConversationList
-              role="ADVISOR"
-              tone="light"
-              conversations={conversations}
-              selectedPartnerId={selectedContact?.accountId ?? null}
-              onSelectConversation={(item) => {
-                handleSelectConversation(item);
-                closeMobileSidebar();
-              }}
-              isLoading={isConversationsLoading}
-              error={conversationsError}
-              onRetry={refreshConversations}
-              isCollapsed={isCollapsed}
-            />
-          )}
-        </AppSidebar>
-      )}
+    <DocumentWorkspaceProvider
+      key={user?.id ?? "anon"}
+      enabled={isDocumentsRoute}
+      accountId={user?.id}
+      role={workspaceDocRole}
     >
-      {children}
-      {isStudent && (isChatRoute || isChatbotRoute) && <ConsultationDialog />}
-      {!isChatRoute && !(canUseConsultationDock && isDockOpen) && incomingToast && (
-        <ChatIncomingToast
-          toast={{ ...incomingToast, senderName: toastSenderName }}
-          onDismiss={dismissIncomingToast}
-          onOpen={(toast) => {
-            openConversationByPartner(toast.partnerId, toastSenderName, toast.senderRole);
-            dismissIncomingToast();
-            if (canUseConsultationDock) {
-              openConsultationDock();
-            } else {
-              void router.push(ROUTES.PORTAL.CHAT);
+      <AppLayout
+        sidebar={({ isCollapsed, closeMobileSidebar, toggleSidebar }) => (
+          <AppSidebar
+            currentUser={user}
+            chatUnreadCount={totalUnreadCount}
+            isConsultationDockOpen={canUseConsultationDock && isDockOpen}
+            onConsultationClick={
+              canUseConsultationDock ? handleSidebarConsultationClick : undefined
             }
-          }}
-        />
-      )}
-    </AppLayout>
+            onChatbotClick={isDockOpen ? handleSidebarChatbotClick : undefined}
+            onLogout={handleLogout}
+            isCollapsed={isCollapsed}
+            onToggleCollapse={toggleSidebar}
+            onNavigate={closeMobileSidebar}
+          >
+            {showChatbotHistoryInSidebar && (
+              <ChatbotConversationList
+                isCollapsed={isCollapsed}
+                isChatbotRoute={isChatbotRoute}
+                onSelect={closeMobileSidebar}
+              />
+            )}
+            {isChatRoute && user?.role === "ADVISOR" && (
+              <AdvisorConversationList
+                role="ADVISOR"
+                tone="light"
+                conversations={conversations}
+                selectedPartnerId={selectedContact?.accountId ?? null}
+                onSelectConversation={(item) => {
+                  handleSelectConversation(item);
+                  closeMobileSidebar();
+                }}
+                isLoading={isConversationsLoading}
+                error={conversationsError}
+                onRetry={refreshConversations}
+                isCollapsed={isCollapsed}
+              />
+            )}
+            {isDocumentsRoute && (
+              <DocumentExplorerSidebar
+                isCollapsed={isCollapsed}
+                onSelectScope={closeMobileSidebar}
+                onExpandSidebar={toggleSidebar}
+              />
+            )}
+          </AppSidebar>
+        )}
+      >
+        {children}
+        {isStudent && (isChatRoute || isChatbotRoute) && <ConsultationDialog />}
+        {!isChatRoute && !(canUseConsultationDock && isDockOpen) && incomingToast && (
+          <ChatIncomingToast
+            toast={{ ...incomingToast, senderName: toastSenderName }}
+            onDismiss={dismissIncomingToast}
+            onOpen={(toast) => {
+              openConversationByPartner(toast.partnerId, toastSenderName, toast.senderRole);
+              dismissIncomingToast();
+              if (canUseConsultationDock) {
+                openConsultationDock();
+              } else {
+                void router.push(ROUTES.PORTAL.CHAT);
+              }
+            }}
+          />
+        )}
+      </AppLayout>
+    </DocumentWorkspaceProvider>
   );
 }
 

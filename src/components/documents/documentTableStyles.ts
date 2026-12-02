@@ -23,7 +23,7 @@ export const DOC_TABLE_BODY = "divide-y divide-[var(--border-row)]";
 export const DOC_TABLE_ROW =
   "transition-colors duration-[120ms] hover:bg-[var(--surface-subtle)]";
 
-export const DOC_TABLE_CELL = "px-3.5 py-3.5";
+export const DOC_TABLE_CELL = "px-3.5 py-2.5";
 
 export const DOC_MOBILE_CARD =
   "space-y-3 rounded-[var(--radius-md)] border border-[var(--border-card-flat)] bg-white p-4";

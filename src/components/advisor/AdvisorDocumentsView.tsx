@@ -1,8 +1,16 @@
+import { DocumentOrganizationControls } from "@/components/documents/DocumentOrganizationControls";
+import {
+  DocumentFolderAssignButton,
+  DocumentFolderBadges,
+  DocumentSelectAllCheckbox,
+  DocumentSelection,
+} from "@/components/documents/DocumentFolderActions";
+import { DocumentBulkActionBar } from "@/components/documents/DocumentBulkActionBar";
+import { useDocumentWorkspace } from "@/contexts/DocumentWorkspaceContext";
 import { Fragment, useState, useMemo, useEffect, useCallback, useRef, useId } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import {
   Upload,
-  Search,
   ShieldAlert,
   CheckCircle2,
   X,
@@ -10,6 +18,7 @@ import {
   AlertCircle,
   RefreshCw,
   ChevronDown,
+  Lock,
   MoreHorizontal,
 } from "@/components/icons/hugeicons";
 import { useAuth } from "@/contexts/AuthContext";
@@ -23,12 +32,13 @@ import {
   type DocumentStageFilter,
 } from "@/components/documents/DocumentPipelineBar";
 import {
-  DocumentLifecycleBadge,
-  DocumentProcessingBadge,
+  DocumentFormatBadge,
   DocumentRequestStatusBadge,
   DocumentRequestTypeBadge,
+  DocumentUnifiedStatusBadge,
   formatDateTimeVi,
   formatDateVi,
+  isTitleDuplicateOfFilename,
   summarizeDocumentRequests,
 } from "@/components/documents/DocumentStatusBadges";
 import { documentService } from "@/services/document.service";
@@ -59,13 +69,18 @@ import {
   DOC_MODAL_FOOTER,
   DOC_MODAL_OVERLAY,
   DOC_MODAL_PANEL,
-  DOC_SEARCH_INPUT,
   DOC_TABLE_BODY,
   DOC_TABLE_CELL,
   DOC_TABLE_HEAD,
   DOC_TABLE_HEAD_CELL,
   DOC_TABLE_ROW,
 } from "@/components/documents/documentTableStyles";
+
+const REQUEST_TYPE_SHORT_LABELS: Record<DocumentRagRequestResponse["requestType"], string> = {
+  ADD: "Thêm mới",
+  UPDATE: "Cập nhật",
+  DELETE: "Ngừng dùng",
+};
 
 const REQUEST_TYPE_LABELS = {
   ADD: "Thêm mới",
@@ -415,7 +430,6 @@ export function AdvisorDocumentsView() {
   const [requestsError, setRequestsError] = useState<string | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
 
-  const [searchQuery, setSearchQuery] = useState("");
   const [stageFilter, setStageFilter] = useState<DocumentStageFilter>("ALL");
 
   const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
@@ -453,6 +467,8 @@ export function AdvisorDocumentsView() {
   );
   const isMountedRef = useRef(true);
   const reloadSeqRef = useRef(0);
+  const workspace = useDocumentWorkspace();
+  const { reloadFolders, syncViewSnapshot } = workspace;
 
   const fetchDocuments = useCallback(async (): Promise<boolean> => {
     try {
@@ -521,12 +537,13 @@ export function AdvisorDocumentsView() {
   const handleRefresh = useCallback(async () => {
     if (isRefreshing) return;
     setIsRefreshing(true);
+    reloadFolders();
     try {
       await Promise.all([fetchDocuments(), fetchRequests()]);
     } finally {
       setIsRefreshing(false);
     }
-  }, [fetchDocuments, fetchRequests, isRefreshing]);
+  }, [fetchDocuments, fetchRequests, isRefreshing, reloadFolders]);
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -609,16 +626,32 @@ export function AdvisorDocumentsView() {
     }
   }, [fetchDocuments, fetchRequests]);
 
-  const filteredDocuments = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    return documents.filter((doc) => {
-      const matchSearch =
-        !q ||
-        doc.title.toLowerCase().includes(q) ||
-        doc.originalFilename.toLowerCase().includes(q);
-      return matchSearch && matchesDocumentStageFilter(doc, stageFilter);
+  const ensureDocumentsTab = useCallback(() => {
+    setActiveTab("DOCUMENTS");
+  }, []);
+
+  useEffect(() => {
+    syncViewSnapshot({
+      documents,
+      advisorRequests: requests,
+      currentUserId: user?.id,
+      currentUserEmail: user?.email,
+      onEnsureDocumentsTab: ensureDocumentsTab,
     });
-  }, [documents, searchQuery, stageFilter]);
+  }, [syncViewSnapshot, documents, requests, user?.id, user?.email, ensureDocumentsTab]);
+
+  const filteredDocuments = useMemo(
+    () => workspace.scopedDocuments.filter((doc) => matchesDocumentStageFilter(doc, stageFilter)),
+    [workspace.scopedDocuments, stageFilter]
+  );
+  const visibleDocumentIds = useMemo(
+    () => filteredDocuments.map((doc) => doc.documentId),
+    [filteredDocuments]
+  );
+  const selectedDocumentIds = useMemo(
+    () => visibleDocumentIds.filter((id) => workspace.selected.has(id)),
+    [visibleDocumentIds, workspace.selected]
+  );
 
   const sortedRequests = useMemo(() => {
     return [...requests].sort((a, b) => {
@@ -874,7 +907,7 @@ export function AdvisorDocumentsView() {
     }
   };
 
-  const renderRequestCell = (doc: DocumentItem) => {
+  const renderRequestCell = (doc: DocumentItem, compact = false) => {
     if (isRequestsLoading) {
       return <span className="text-[12px] text-[var(--ink-subtle)]">Đang kiểm tra...</span>;
     }
@@ -898,24 +931,36 @@ export function AdvisorDocumentsView() {
 
     const isReadyForChatbot =
       doc.lifecycleStatus === "ACTIVE" && doc.ragStatus === "READY";
+    const typeLabel = compact
+      ? REQUEST_TYPE_SHORT_LABELS[displayReq.requestType]
+      : REQUEST_TYPE_LABELS[displayReq.requestType];
 
     return (
-      <div className="space-y-1">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-[12px] font-medium text-[var(--ink-muted-hero)]">{REQUEST_TYPE_LABELS[displayReq.requestType]}</span>
+      <div className="min-w-0 space-y-0.5">
+        <div className="flex flex-wrap items-center gap-1.5 whitespace-nowrap">
+          <span className="text-[12px] font-medium text-[var(--ink-muted-hero)]">
+            {typeLabel}
+          </span>
           <DocumentRequestStatusBadge status={displayReq.status} />
         </div>
         {displayReq.requestType === "ADD" &&
           displayReq.status === "APPROVED" &&
           !isReadyForChatbot && (
-            <p className="text-[12px] text-[var(--ink-subtle)]">
+            <p className="truncate text-[11.5px] text-[var(--ink-subtle)]">
               {doc.ragStatus === "FAILED"
                 ? "Xử lý RAG thất bại"
                 : "Chưa sẵn sàng cho Chatbot"}
             </p>
           )}
         {displayReq.status === "REJECTED" && displayReq.rejectionReason && (
-          <p className="max-w-xs text-[12px] text-[var(--ink-muted-hero)] [overflow-wrap:anywhere]">
+          <p
+            title={`Lý do từ chối: ${displayReq.rejectionReason}`}
+            className={
+              compact
+                ? "truncate text-[11.5px] text-[var(--ink-muted-hero)]"
+                : "max-w-xs text-[12px] text-[var(--ink-muted-hero)] [overflow-wrap:anywhere]"
+            }
+          >
             <span className="font-medium">Lý do: </span>
             {displayReq.rejectionReason}
           </p>
@@ -936,17 +981,25 @@ export function AdvisorDocumentsView() {
     !requestsError &&
     !summarizeDocumentRequests(requests, doc.documentId).hasPendingRequest;
 
-  const renderDocumentTitle = (doc: DocumentItem) =>
+  const renderDocumentTitle = (doc: DocumentItem, singleLine = false) =>
     isActiveReadyDocument(doc) || isOwnUnindexedDraft(doc) ? (
       <button
         type="button"
+        title={doc.title}
         onClick={() => setViewingDocumentId(doc.documentId)}
-        className="max-w-full cursor-pointer rounded-sm text-left text-[var(--cobalt-start)] underline decoration-current/40 underline-offset-2 hover:decoration-current focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]"
+        className={`max-w-full cursor-pointer rounded-sm text-left text-[var(--cobalt-start)] underline decoration-current/40 underline-offset-2 hover:decoration-current focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)] ${
+          singleLine ? "block w-full truncate" : "[overflow-wrap:anywhere]"
+        }`}
       >
         {doc.title}
       </button>
     ) : (
-      doc.title
+      <span
+        title={doc.title}
+        className={singleLine ? "block w-full truncate" : "[overflow-wrap:anywhere]"}
+      >
+        {doc.title}
+      </span>
     );
 
   const renderDraftActions = (doc: DocumentItem) => {
@@ -966,7 +1019,7 @@ export function AdvisorDocumentsView() {
     };
 
     return (
-      <div className="flex items-center justify-end gap-2">
+      <div className="inline-flex items-center justify-end gap-1.5">
         <button
           type="button"
           onClick={previousRejectedRequest ? openEdit : openSubmit}
@@ -986,20 +1039,6 @@ export function AdvisorDocumentsView() {
       </div>
     );
   };
-
-  const renderProcessingStatus = (doc: DocumentItem) => (
-    <>
-      <DocumentProcessingBadge
-        lifecycleStatus={doc.lifecycleStatus}
-        ragStatus={doc.ragStatus}
-      />
-      {doc.lifecycleStatus === "DRAFT" && doc.ragStatus === "FAILED" && (
-        <p className="basis-full whitespace-normal text-[12px] text-[var(--ink-subtle)]">
-          Chờ Quản trị viên xử lý lại
-        </p>
-      )}
-    </>
-  );
 
 
   const toggleRequestDetail = (requestId: string) => {
@@ -1256,21 +1295,15 @@ export function AdvisorDocumentsView() {
             {/* Thanh vòng đời 5 trạng thái & Tìm kiếm */}
             <div className="space-y-3">
               <DocumentPipelineBar
-                documents={documents}
+                documents={workspace.scopedDocuments}
                 activeFilter={stageFilter}
                 onSelectFilter={setStageFilter}
                 layoutIdPrefix="advisor-docs"
               />
-              <div className="relative">
-                <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--ink-subtle)]" />
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Tìm theo tên tài liệu hoặc tên tệp..."
-                  className={DOC_SEARCH_INPUT}
-                />
-              </div>
+              <DocumentOrganizationControls
+                stageFilter={stageFilter}
+                onResetStageFilter={() => setStageFilter("ALL")}
+              />
             </div>
 
             {isDocumentsLoading ? (
@@ -1293,9 +1326,30 @@ export function AdvisorDocumentsView() {
               </div>
             ) : filteredDocuments.length === 0 ? (
               <div className={DOC_EMPTY_STATE_CARD}>
-                {documents.length === 0
+                {workspace.activeFolder ? (
+                  <>
+                    <p>Không tìm thấy tài liệu phù hợp trong “{workspace.activeFolder.name}”.</p>
+                    <button type="button" className="mt-2 font-medium text-[var(--cobalt-start)] underline cursor-pointer" onClick={() => workspace.resetAllFilters()}>
+                      Xem tất cả tài liệu
+                    </button>
+                  </>
+                ) : documents.length === 0
                   ? 'Chưa có tài liệu nào. Nhấn "Tải lên tài liệu" để thêm tệp mới.'
-                  : "Không tìm thấy tài liệu phù hợp."}
+                  : (
+                    <>
+                      <p>Không tìm thấy tài liệu phù hợp với bộ lọc hiện tại.</p>
+                      <button
+                        type="button"
+                        className="mt-2 font-medium text-[var(--cobalt-start)] underline cursor-pointer"
+                        onClick={() => {
+                          workspace.resetAllFilters();
+                          setStageFilter("ALL");
+                        }}
+                      >
+                        Xóa bộ lọc
+                      </button>
+                    </>
+                  )}
               </div>
             ) : (
               <>
@@ -1303,36 +1357,67 @@ export function AdvisorDocumentsView() {
                 <div className="space-y-3 @4xl:hidden">
                   {filteredDocuments.map((doc) => {
                     const actionNode = renderDraftActions(doc);
+                    const showFilename = !isTitleDuplicateOfFilename(
+                      doc.title,
+                      doc.originalFilename
+                    );
                     return (
                       <div
                         key={doc.documentId}
                         className={DOC_MOBILE_CARD}
                       >
                         <div>
-                          <p className="text-[14px] font-semibold text-[var(--ink-950)] [overflow-wrap:anywhere]">
-                            {renderDocumentTitle(doc)}
-                          </p>
+                          <div className="flex items-start gap-2">
+                            <DocumentSelection doc={doc} />
+                            <div className="mt-0.5 shrink-0">
+                              <DocumentFormatBadge
+                                filename={doc.originalFilename}
+                                mimeType={doc.mimeType}
+                              />
+                            </div>
+                            <p className="min-w-0 flex-1 text-[14px] font-semibold text-[var(--ink-950)]">
+                              {renderDocumentTitle(doc)}
+                            </p>
+                          </div>
+                          {showFilename && (
+                            <p className="mt-1 truncate pl-6 text-[12px] font-medium text-[var(--ink-muted-hero)]" title={doc.originalFilename}>
+                              {doc.originalFilename}
+                            </p>
+                          )}
                           {doc.description && (
-                            <p className="mt-0.5 line-clamp-2 text-[13px] text-[var(--ink-muted-hero)]">
+                            <p className="mt-0.5 line-clamp-1 pl-6 text-[12.5px] text-[var(--ink-muted-hero)]">
                               {doc.description}
                             </p>
                           )}
-                          <p className="mt-1 text-[12.5px] font-medium text-[var(--ink-muted-hero)] [overflow-wrap:anywhere]">
-                            {doc.originalFilename}{" "}
-                            <span className="whitespace-nowrap text-[var(--ink-subtle)]">
-                              · {formatFileSize(doc.sizeBytes)}
-                            </span>
-                          </p>
+                          <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 pl-6 text-[12px] text-[var(--ink-subtle)]">
+                            <span className="tabular-nums">{formatFileSize(doc.sizeBytes)}</span>
+                            <span>·</span>
+                            <span>{isOwnedByCurrentAdvisor(doc) ? "Tôi tải lên" : doc.uploadedByName || "—"}</span>
+                            {!doc.allowDownload && (
+                              <>
+                                <span>·</span>
+                                <span className="inline-flex items-center gap-0.5 font-medium text-[#475569]">
+                                  <Lock className="h-3 w-3" aria-hidden="true" />
+                                  Không cho tải
+                                </span>
+                              </>
+                            )}
+                          </div>
+                          <div className="pl-6">
+                            <DocumentFolderBadges docId={doc.documentId} maxVisible={2} />
+                          </div>
                         </div>
 
                         <div className="flex flex-wrap items-center gap-2">
-                          <DocumentLifecycleBadge status={doc.lifecycleStatus} />
-                          {renderProcessingStatus(doc)}
-                          <span className="inline-flex rounded-[var(--radius-xs)] border border-[var(--border-card-flat)] bg-[var(--surface-subtle)] px-2 py-0.5 text-[12px] font-medium text-[var(--ink-subtle)]">
-                            {doc.allowDownload
-                              ? "Cho phép tải"
-                              : "Không tải"}
-                          </span>
+                          <DocumentUnifiedStatusBadge
+                            lifecycleStatus={doc.lifecycleStatus}
+                            ragStatus={doc.ragStatus}
+                            tooltip={
+                              doc.lifecycleStatus === "DRAFT" && doc.ragStatus === "FAILED"
+                                ? "Chờ Quản trị viên xử lý lại"
+                                : undefined
+                            }
+                          />
                         </div>
 
                         <div className="space-y-1.5 border-t border-[var(--border-row)] pt-2.5 text-[12px]">
@@ -1345,7 +1430,10 @@ export function AdvisorDocumentsView() {
                           <div>{renderRequestCell(doc)}</div>
                         </div>
 
-                        {actionNode}
+                        <div className="space-y-2 border-t border-[var(--border-row)] pt-2.5">
+                          <DocumentFolderAssignButton doc={doc} fullWidth />
+                          {actionNode}
+                        </div>
                       </div>
                     );
                   })}
@@ -1357,88 +1445,126 @@ export function AdvisorDocumentsView() {
                     <table className="w-full table-fixed text-left text-[13px]">
                       <thead className={DOC_TABLE_HEAD}>
                         <tr>
-                          <th className={DOC_TABLE_HEAD_CELL}>Tài liệu</th>
-                          <th className={`w-[158px] ${DOC_TABLE_HEAD_CELL} whitespace-nowrap`}>
-                            Tên tệp
+                          <th className={DOC_TABLE_HEAD_CELL}>
+                            <div className="flex items-center gap-2.5">
+                              <DocumentSelectAllCheckbox visibleIds={visibleDocumentIds} />
+                              <span>Tài liệu</span>
+                            </div>
                           </th>
-                          <th className={`w-[150px] ${DOC_TABLE_HEAD_CELL} whitespace-nowrap`}>
-                            Trạng thái xử lý
+                          <th className={`w-[144px] ${DOC_TABLE_HEAD_CELL} whitespace-nowrap`}>
+                            Trạng thái
                           </th>
-                          <th className={`w-[166px] ${DOC_TABLE_HEAD_CELL} whitespace-nowrap`}>
+                          <th className={`w-[206px] ${DOC_TABLE_HEAD_CELL} whitespace-nowrap`}>
                             Yêu cầu gần nhất
                           </th>
                           <th className={`w-[92px] ${DOC_TABLE_HEAD_CELL} whitespace-nowrap`}>
                             Ngày tạo
                           </th>
-                          <th className={`w-[172px] ${DOC_TABLE_HEAD_CELL} text-right whitespace-nowrap`}>
+                          <th className={`w-[224px] ${DOC_TABLE_HEAD_CELL} text-right whitespace-nowrap`}>
                             Thao tác
                           </th>
                         </tr>
                       </thead>
                       <tbody className={DOC_TABLE_BODY}>
-                        {filteredDocuments.map((doc) => (
-                          <tr
-                            key={doc.documentId}
-                            className={DOC_TABLE_ROW}
-                          >
-                            <td className={`${DOC_TABLE_CELL} min-w-0 align-top`}>
-                              <p className="text-[14px] font-semibold leading-snug text-[var(--ink-950)] [overflow-wrap:anywhere]">
-                                {renderDocumentTitle(doc)}
-                              </p>
-                              {doc.description && (
-                                <p className="mt-0.5 line-clamp-1 text-[13px] text-[var(--ink-muted-hero)]">
-                                  {doc.description}
-                                </p>
-                              )}
-                              {doc.uploadedByName && (
-                                <p className="mt-1 truncate text-[12px] text-[var(--ink-subtle)]">
-                                  Người tải: {doc.uploadedByName}
-                                  {doc.uploadedByEmail
-                                    ? ` (${doc.uploadedByEmail})`
-                                    : ""}
-                                </p>
-                              )}
-                            </td>
-                            <td className={`${DOC_TABLE_CELL} align-top`}>
-                              <p
-                                className="truncate text-[12.5px] font-medium text-[var(--ink-muted-hero)]"
-                                title={doc.originalFilename}
-                              >
-                                {doc.originalFilename}
-                              </p>
-                              <div className="mt-1 flex flex-wrap items-center gap-x-1.5 text-[12px] text-[var(--ink-subtle)]">
-                                <span className="whitespace-nowrap">{formatFileSize(doc.sizeBytes)}</span>
-                                <span>·</span>
-                                <span className="whitespace-nowrap">
-                                  {doc.allowDownload
-                                    ? "Cho phép tải"
-                                    : "Không tải"}
-                                </span>
-                              </div>
-                            </td>
-                            <td className={`${DOC_TABLE_CELL} align-top whitespace-nowrap`}>
-                              <div className="flex flex-col items-start gap-1.5">
-                                <DocumentLifecycleBadge
-                                  status={doc.lifecycleStatus}
+                        {filteredDocuments.map((doc) => {
+                          const showFilename = !isTitleDuplicateOfFilename(
+                            doc.title,
+                            doc.originalFilename
+                          );
+                          const hasFolders = workspace.foldersByDocId.has(doc.documentId);
+                          return (
+                            <tr
+                              key={doc.documentId}
+                              className={DOC_TABLE_ROW}
+                            >
+                              <td className={`${DOC_TABLE_CELL} min-w-0 align-middle`}>
+                                <div className="flex items-center gap-2 min-w-0">
+                                  <DocumentSelection doc={doc} />
+                                  <DocumentFormatBadge
+                                    filename={doc.originalFilename}
+                                    mimeType={doc.mimeType}
+                                  />
+                                  <div className="min-w-0 flex-1 text-[13.5px] font-semibold leading-snug text-[var(--ink-950)]">
+                                    {renderDocumentTitle(doc, true)}
+                                  </div>
+                                </div>
+                                <div className="mt-1 flex min-w-0 items-center gap-1.5 pl-6 text-[12px] text-[var(--ink-subtle)]">
+                                  <span className="shrink-0 whitespace-nowrap tabular-nums">
+                                    {formatFileSize(doc.sizeBytes)}
+                                  </span>
+                                  <span aria-hidden="true">·</span>
+                                  <span
+                                    title={doc.uploadedByEmail ?? undefined}
+                                    className="shrink-0 whitespace-nowrap"
+                                  >
+                                    {isOwnedByCurrentAdvisor(doc)
+                                      ? "Tôi tải lên"
+                                      : doc.uploadedByName || "—"}
+                                  </span>
+                                  {!doc.allowDownload && (
+                                    <>
+                                      <span aria-hidden="true">·</span>
+                                      <span className="inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap text-[11.5px] font-medium text-[#475569]">
+                                        <Lock className="h-3 w-3" aria-hidden="true" />
+                                        <span>Không cho tải</span>
+                                      </span>
+                                    </>
+                                  )}
+                                  {showFilename && (
+                                    <>
+                                      <span aria-hidden="true">·</span>
+                                      <span
+                                        title={doc.originalFilename}
+                                        className="min-w-0 truncate"
+                                      >
+                                        {doc.originalFilename}
+                                      </span>
+                                    </>
+                                  )}
+                                  {hasFolders && (
+                                    <>
+                                      <span aria-hidden="true">·</span>
+                                      <DocumentFolderBadges
+                                        docId={doc.documentId}
+                                        maxVisible={1}
+                                        inline
+                                      />
+                                    </>
+                                  )}
+                                </div>
+                              </td>
+                              <td className={`${DOC_TABLE_CELL} align-middle whitespace-nowrap`}>
+                                <DocumentUnifiedStatusBadge
+                                  lifecycleStatus={doc.lifecycleStatus}
+                                  ragStatus={doc.ragStatus}
+                                  tooltip={
+                                    doc.lifecycleStatus === "DRAFT" && doc.ragStatus === "FAILED"
+                                      ? "Chờ Quản trị viên xử lý lại"
+                                      : undefined
+                                  }
                                 />
-                                {renderProcessingStatus(doc)}
-                              </div>
-                            </td>
-                            <td className={`${DOC_TABLE_CELL} align-top`}>
-                              {renderRequestCell(doc)}
-                            </td>
-                            <td className={`${DOC_TABLE_CELL} align-top text-[12.5px] text-[var(--ink-muted-hero)] tabular-nums whitespace-nowrap`}>
-                              {formatDateVi(doc.createdAt)}
-                            </td>
-                            <td className={`${DOC_TABLE_CELL} align-top text-right`}>
-                              {renderDraftActions(doc)}
-                            </td>
-                          </tr>
-                        ))}
+                              </td>
+                              <td className={`${DOC_TABLE_CELL} min-w-0 align-middle`}>
+                                {renderRequestCell(doc, true)}
+                              </td>
+                              <td className={`${DOC_TABLE_CELL} align-middle text-[12.5px] text-[var(--ink-muted-hero)] tabular-nums whitespace-nowrap`}>
+                                {formatDateVi(doc.createdAt)}
+                              </td>
+                              <td className={`${DOC_TABLE_CELL} align-middle text-right whitespace-nowrap`}>
+                                <div className="inline-flex items-center justify-end gap-1.5">
+                                  {renderDraftActions(doc)}
+                                  <DocumentFolderAssignButton doc={doc} compactIcon />
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
                       </tbody>
                     </table>
                   </div>
                 </div>
+
+                <DocumentBulkActionBar selectedIds={selectedDocumentIds} />
               </>
             )}
           </>
