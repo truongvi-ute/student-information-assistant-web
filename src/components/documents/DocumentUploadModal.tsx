@@ -155,7 +155,11 @@ function DocumentUploadModalContent({
     setSelectedFile(file);
 
     if (file && !title.trim()) {
-      const suggested = file.name.replace(/\.(pdf|docx)$/i, "");
+      const suggested = file.name
+        .replace(/\.(pdf|docx)$/i, "")
+        .replace(/_+/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
       setTitle(suggested);
     }
   };
