@@ -1,4 +1,3 @@
-import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import Head from "next/head";
 import { useAuth } from "@/contexts/AuthContext";
@@ -10,7 +9,7 @@ const ChatView = dynamic(
     ssr: false,
     loading: () => (
       <div
-        className="min-h-screen bg-[#F8FAFC]"
+        className="min-h-screen bg-[#F6F8FC]"
       />
     ),
   }
@@ -18,25 +17,12 @@ const ChatView = dynamic(
 
 export default function ChatPage() {
   const { user } = useAuth();
-  const [accountId, setAccountId] = useState(() => {
-    if (typeof window !== "undefined") {
-      return authStorage.getAccountId() || "";
-    }
-    return "";
-  });
-
-  useEffect(() => {
-    const handleStorage = () => {
-      setAccountId(authStorage.getAccountId() || "");
-    };
-    window.addEventListener("storage", handleStorage);
-    return () => window.removeEventListener("storage", handleStorage);
-  }, []);
+  const accountId = String(user?.id || authStorage.getAccountId() || "");
 
   return (
     <>
       <Head>
-        <title>Tin nhắn — HCMUTE Student Assistant</title>
+        <title>Tin nhắn | UTEChatBot HCMUTE</title>
         <meta
           name="description"
           content="Trao đổi trực tiếp giữa Cố vấn học tập và sinh viên."

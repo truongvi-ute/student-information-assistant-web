@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, Crosshair, Loader2, RefreshCw, ZoomIn, ZoomOut } from "lucide-react";
+import { ChevronLeft, ChevronRight, Crosshair, Loader2, RefreshCw, ZoomIn, ZoomOut } from "@/components/icons/hugeicons";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { Button } from "@/components/ui/button";
 import type { AiCitationResponse } from "@/types/chatbot";
@@ -458,17 +458,17 @@ export function PdfHighlightViewer({
   const activeMatch = matches[activeIdx];
 
   return (
-    <div className="flex h-full flex-col bg-[#F1F5F9]">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2E8F0] bg-white px-5 py-2 text-xs text-[#475569]">
+    <div className="flex h-full flex-col bg-[#EEF3FA]">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DCE4F0] bg-white px-5 py-2.5 text-xs text-[#3B4D66]">
         <div className="flex flex-wrap items-center gap-2">
-          <span>{numPages > 0 ? `${numPages} trang` : "Đang đọc PDF..."}</span>
+          <span className="tabular-nums font-medium text-[#0B1A33]">{numPages > 0 ? `${numPages} trang` : "Đang đọc PDF..."}</span>
           {matchedPages.length > 0 && (
-            <span className="rounded-md bg-[#FEF3C7] px-2 py-0.5 text-[11px] font-medium text-[#92400E]">
+            <span className="rounded-md bg-[#FEF3C7] px-2 py-0.5 text-[11px] font-medium text-[#92400E] tabular-nums">
               Đánh dấu tại trang {matchedPages.join(", ")}
             </span>
           )}
           {!isLoadingDoc && hitChunks.length > 0 && matches.length < hitChunks.length && (
-            <span className="text-[11px] text-[#94A3B8]">
+            <span className="text-[11px] text-[#5B6E8A] tabular-nums">
               (định vị được {matches.length}/{hitChunks.length} đoạn)
             </span>
           )}

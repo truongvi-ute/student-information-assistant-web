@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { UserAvatar } from "@/components/shared/UserAvatar";
 import type { ChatContact, ChatUiMessage } from "@/types/chat";
 import { MessageItem, type MessageDisplayStatus } from "./MessageItem";
 import { ChatEmptyState } from "./ChatEmptyState";
@@ -6,12 +7,74 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 
 const useIsomorphicLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect;
+const GROUP_TIME_WINDOW_MS = 5 * 60 * 1000;
+
+function getDateKey(isoString?: string) {
+  if (!isoString) return "";
+  const date = new Date(isoString);
+  if (Number.isNaN(date.getTime())) return "";
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+function formatDateDivider(isoString?: string) {
+  if (!isoString) return "";
+  const date = new Date(isoString);
+  if (Number.isNaN(date.getTime())) return "";
+
+  const now = new Date();
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const startOfTarget = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  const diffDays = Math.round(
+    (startOfToday.getTime() - startOfTarget.getTime()) / (1000 * 60 * 60 * 24)
+  );
+
+  if (diffDays === 0) return "Hôm nay";
+  if (diffDays === 1) return "Hôm qua";
+
+  const day = String(date.getDate()).padStart(2, "0");
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const year = date.getFullYear();
+  return `${day}/${month}/${year}`;
+}
+
+interface AdvisorIntroCardProps {
+  contact: ChatContact;
+}
+
+function AdvisorIntroCard({ contact }: AdvisorIntroCardProps) {
+  const department = contact.departmentName || contact.department;
+  return (
+    <div className="mx-auto mb-5 mt-2 flex w-full max-w-[360px] flex-col items-center rounded-[var(--radius-md)] border border-[var(--border-card-flat)] bg-white px-5 py-5 text-center">
+      <UserAvatar
+        name={contact.fullName}
+        seed={contact.accountId}
+        role="ADVISOR"
+        avatarUrl={contact.avatarUrl}
+        size="xl"
+      />
+      <p className="mt-3 font-display text-[15px] font-bold text-[var(--ink-950)]">
+        {contact.fullName}
+      </p>
+      <span className="mt-1.5 inline-flex rounded-[var(--radius-xs)] bg-[var(--advisor-teal-bg)] px-2 py-0.5 text-[11.5px] font-semibold text-[var(--advisor-teal-text)]">
+        Cố vấn học tập
+      </span>
+      {department ? (
+        <p className="mt-1.5 text-[13px] text-[var(--ink-subtle)]">{department}</p>
+      ) : null}
+    </div>
+  );
+}
 
 interface MessageListProps {
   messages: ChatUiMessage[];
   currentUserId: string;
+  userRole?: "STUDENT" | "ADVISOR";
   selectedContact: ChatContact | null;
   partnerLastReadAt?: string | null;
+  compact?: boolean;
   hasOlder?: boolean;
   isHistoryLoading?: boolean;
   historyError?: string | null;
@@ -24,8 +87,10 @@ interface MessageListProps {
 export function MessageList({
   messages,
   currentUserId,
+  userRole = "STUDENT",
   selectedContact,
   partnerLastReadAt = null,
+  compact = false,
   hasOlder = false,
   isHistoryLoading = false,
   historyError = null,
@@ -133,8 +198,15 @@ export function MessageList({
     onLoadOlder?.();
   };
 
+  const showAdvisorIntro =
+    !compact &&
+    !hasOlder &&
+    Boolean(selectedContact) &&
+    selectedContact?.role === "ADVISOR" &&
+    Boolean(selectedContact?.fullName?.trim());
+
   if (!selectedContact) {
-    return <ChatEmptyState hasSelectedContact={false} />;
+    return <ChatEmptyState hasSelectedContact={false} userRole={userRole} />;
   }
 
   if (conversationMessages.length === 0) {
@@ -142,20 +214,20 @@ export function MessageList({
       return (
         <div
           aria-label="Đang tải lịch sử tin nhắn"
-          className="flex-1 overflow-y-auto px-4 sm:px-6 py-6 bg-[#F8FAFC]"
+          className="flex-1 overflow-y-auto px-4 sm:px-6 py-6"
         >
           <div className="max-w-4xl mx-auto w-full space-y-4">
             <div className="flex flex-col items-start gap-1.5">
-              <Skeleton className="h-3 w-20 bg-[#E2E8F0]" />
-              <Skeleton className="h-11 w-56 rounded-2xl rounded-tl-xs bg-[#E2E8F0]" />
+              <Skeleton className="h-3 w-20 bg-[#D3DFF0]" />
+              <Skeleton className="h-11 w-56 rounded-[var(--radius-bubble)] rounded-tl-[var(--radius-bubble-tail)] bg-white/90 border border-[var(--border-card-flat)]" />
             </div>
             <div className="flex flex-col items-end gap-1.5">
-              <Skeleton className="h-3 w-16 bg-[#E2E8F0]" />
-              <Skeleton className="h-14 w-64 rounded-2xl rounded-tr-xs bg-[#DBEAFE]" />
+              <Skeleton className="h-3 w-16 bg-[#D3DFF0]" />
+              <Skeleton className="h-14 w-64 rounded-[var(--radius-bubble)] rounded-tr-[var(--radius-bubble-tail)] bg-[#D9E7FB]" />
             </div>
             <div className="flex flex-col items-start gap-1.5">
-              <Skeleton className="h-3 w-24 bg-[#E2E8F0]" />
-              <Skeleton className="h-10 w-44 rounded-2xl rounded-tl-xs bg-[#E2E8F0]" />
+              <Skeleton className="h-3 w-24 bg-[#D3DFF0]" />
+              <Skeleton className="h-10 w-44 rounded-[var(--radius-bubble)] rounded-tl-[var(--radius-bubble-tail)] bg-white/90 border border-[var(--border-card-flat)]" />
             </div>
           </div>
         </div>
@@ -164,19 +236,32 @@ export function MessageList({
 
     if (historyError) {
       return (
-        <div className="flex-1 flex flex-col items-center justify-center px-4 text-center bg-[#F8FAFC] gap-3">
-          <p className="text-sm text-[#B91C1C]">{historyError}</p>
-          {onRetryHistory && (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={onRetryHistory}
-              className="border-[#CBD5E1] text-[#0F172A] hover:bg-[#F1F5F9]"
-            >
-              Thử lại
-            </Button>
-          )}
+        <div className="flex-1 flex flex-col items-center justify-center px-4 text-center gap-3">
+          <div className="rounded-[var(--radius-md)] border border-[var(--border-card-flat)] bg-white px-6 py-5 space-y-3">
+            <p className="text-sm text-[var(--status-error-fg)]">{historyError}</p>
+            {onRetryHistory && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={onRetryHistory}
+                className="rounded-[var(--radius-sm)] border-[var(--border-card-flat)] text-[var(--cobalt-start)] hover:bg-[#E7EFFB]"
+              >
+                Thử lại
+              </Button>
+            )}
+          </div>
+        </div>
+      );
+    }
+
+    if (showAdvisorIntro) {
+      return (
+        <div className="flex flex-1 flex-col items-center justify-center p-6 text-center">
+          <AdvisorIntroCard contact={selectedContact} />
+          <p className="text-xs text-[var(--ink-subtle)]">
+            Gửi tin nhắn bên dưới để bắt đầu trao đổi.
+          </p>
         </div>
       );
     }
@@ -192,7 +277,10 @@ export function MessageList({
   return (
     <div
       ref={containerRef}
-      className="flex-1 overflow-y-auto px-4 sm:px-6 py-4 space-y-1 bg-[#F8FAFC]"
+      role="log"
+      aria-live="polite"
+      aria-label="Danh sách tin nhắn"
+      className="flex-1 overflow-y-auto px-4 py-5 sm:px-6"
     >
       <div className="max-w-4xl mx-auto w-full">
         {hasOlder && (
@@ -202,14 +290,16 @@ export function MessageList({
               size="sm"
               onClick={handleLoadOlderClick}
               disabled={isHistoryLoading}
-              className="text-xs h-7 border-[#CBD5E1] bg-white text-[#1D4ED8] hover:bg-[#F1F5F9]"
+              className="text-xs h-8 rounded-[var(--radius-sm)] border-[var(--border-card-flat)] bg-white text-[var(--cobalt-start)] hover:bg-[#E7EFFB]"
             >
               {isHistoryLoading ? "Đang tải tin nhắn cũ..." : "Tải thêm tin nhắn cũ"}
             </Button>
           </div>
         )}
 
-        {conversationMessages.map((msg) => {
+        {showAdvisorIntro && <AdvisorIntroCard contact={selectedContact} />}
+
+        {conversationMessages.map((msg, index) => {
           const isMe = msg.senderId === currentUserId;
           let deliveryState: MessageDisplayStatus = null;
 
@@ -226,16 +316,59 @@ export function MessageList({
             }
           }
 
+          const prevMsg = index > 0 ? conversationMessages[index - 1] : null;
+          const nextMsg =
+            index < conversationMessages.length - 1 ? conversationMessages[index + 1] : null;
+
+          const dateKey = getDateKey(msg.createdAt);
+          const prevDateKey = prevMsg ? getDateKey(prevMsg.createdAt) : "";
+          const nextDateKey = nextMsg ? getDateKey(nextMsg.createdAt) : "";
+          const showDateDivider = Boolean(dateKey) && dateKey !== prevDateKey;
+          const dateLabel = showDateDivider ? formatDateDivider(msg.createdAt) : "";
+
+          const msgTs = msg.createdAt ? Date.parse(msg.createdAt) : Number.NaN;
+          const prevTs = prevMsg?.createdAt ? Date.parse(prevMsg.createdAt) : Number.NaN;
+          const nextTs = nextMsg?.createdAt ? Date.parse(nextMsg.createdAt) : Number.NaN;
+
+          const prevWithinWindow =
+            !Number.isNaN(msgTs) && !Number.isNaN(prevTs) && msgTs - prevTs <= GROUP_TIME_WINDOW_MS;
+          const nextWithinWindow =
+            !Number.isNaN(msgTs) && !Number.isNaN(nextTs) && nextTs - msgTs <= GROUP_TIME_WINDOW_MS;
+
+          const isGroupStart =
+            !prevMsg || showDateDivider || prevMsg.senderId !== msg.senderId || !prevWithinWindow;
+          const isGroupEnd =
+            !nextMsg ||
+            (Boolean(nextDateKey) && nextDateKey !== dateKey) ||
+            nextMsg.senderId !== msg.senderId ||
+            !nextWithinWindow;
+
           return (
-            <MessageItem
-              key={msg.clientMessageId || msg.messageId}
-              message={msg}
-              isMe={isMe}
-              partnerName={selectedContact.fullName}
-              deliveryState={deliveryState}
-              onRetry={onRetryMessage}
-              onDelete={onDeleteFailedMessage}
-            />
+            <Fragment key={msg.clientMessageId || msg.messageId}>
+              {showDateDivider && dateLabel && (
+                <div className="my-5 flex items-center gap-3">
+                  <div aria-hidden="true" className="h-px flex-1 bg-[#C9D6EA]" />
+                  <span className="shrink-0 text-[12px] font-semibold text-[var(--ink-subtle)] tabular-nums">
+                    {dateLabel}
+                  </span>
+                  <div aria-hidden="true" className="h-px flex-1 bg-[#C9D6EA]" />
+                </div>
+              )}
+              <MessageItem
+                message={msg}
+                isMe={isMe}
+                partnerName={selectedContact.fullName}
+                partnerRole={selectedContact.role}
+                partnerSeed={selectedContact.accountId}
+                partnerAvatarUrl={selectedContact.avatarUrl}
+                compact={compact}
+                deliveryState={deliveryState}
+                isGroupStart={isGroupStart}
+                isGroupEnd={isGroupEnd}
+                onRetry={onRetryMessage}
+                onDelete={onDeleteFailedMessage}
+              />
+            </Fragment>
           );
         })}
 

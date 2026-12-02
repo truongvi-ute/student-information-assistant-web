@@ -1,5 +1,5 @@
-import { MessageSquare, X } from "lucide-react";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { MessageSquare, X } from "@/components/icons/hugeicons";
+import { UserAvatar } from "@/components/shared/UserAvatar";
 
 export interface IncomingChatToastData {
   messageId: string;
@@ -24,7 +24,7 @@ export function ChatIncomingToast({
     <div
       role="status"
       aria-live="polite"
-      className="fixed top-4 right-4 z-50 w-[calc(100vw-2rem)] max-w-sm rounded-xl border border-[#BFDBFE] bg-white p-3.5 shadow-lg"
+      className="fixed top-4 right-4 z-50 w-[calc(100vw-2rem)] max-w-sm rounded-[var(--radius-md)] border border-[var(--border-card-flat)] bg-white p-3.5 [box-shadow:var(--shadow-floating)]"
     >
       <div className="flex items-start gap-3">
         <button
@@ -32,14 +32,16 @@ export function ChatIncomingToast({
           onClick={() => onOpen(toast)}
           className="group flex flex-1 min-w-0 items-start gap-3 text-left cursor-pointer"
         >
-          <Avatar className="mt-0.5 h-9 w-9 shrink-0">
-            <AvatarFallback className="border border-[#BFDBFE] bg-[#EFF6FF] text-xs font-semibold text-[#1D4ED8]">
-              {toast.senderName.charAt(0).toUpperCase()}
-            </AvatarFallback>
-          </Avatar>
+          <UserAvatar
+            name={toast.senderName}
+            seed={toast.partnerId}
+            role={toast.senderRole}
+            size="md"
+            className="mt-0.5"
+          />
 
           <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-1 text-[11px] font-medium text-[#1D4ED8]">
+            <div className="flex items-center gap-1 text-[11px] font-medium text-[#0E4DA4]">
               <MessageSquare className="h-3 w-3 shrink-0" />
               <span>
                 {toast.senderRole === "ADVISOR"
@@ -47,7 +49,7 @@ export function ChatIncomingToast({
                   : "Tin nhắn mới • Sinh viên"}
               </span>
             </div>
-            <p className="mt-0.5 truncate text-sm font-semibold text-[#0F172A] transition-colors group-hover:text-[#1D4ED8]">
+            <p className="mt-0.5 truncate text-sm font-semibold text-[#0B1A33] transition-colors group-hover:text-[#0E4DA4]">
               {toast.senderName}
             </p>
             <p className="mt-0.5 line-clamp-2 break-words text-xs text-[#475569]">

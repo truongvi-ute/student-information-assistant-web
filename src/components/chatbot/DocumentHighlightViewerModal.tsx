@@ -10,7 +10,8 @@ import {
 } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { Download, FileText, Loader2, Sparkles, X } from "lucide-react";
+import { motion, useReducedMotion } from "framer-motion";
+import { Download, FileText, Loader2, Sparkles, X } from "@/components/icons/hugeicons";
 import { Button } from "@/components/ui/button";
 import { PdfHighlightViewer } from "@/components/chatbot/PdfHighlightViewer";
 import { documentService } from "@/services/document.service";
@@ -330,7 +331,7 @@ function createMarkdownComponents(highlightTerms: string[], isHitBlock: boolean)
       </blockquote>
     ),
     pre: ({ children }) => (
-      <pre className="my-2 overflow-x-auto rounded-lg bg-[#0F172A] p-3 text-xs text-[#F8FAFC]">
+      <pre className="scrollbar-navy my-2 overflow-x-auto rounded-lg bg-[#0F172A] p-3 text-xs text-[#F8FAFC]">
         {children}
       </pre>
     ),
@@ -366,6 +367,7 @@ export function DocumentHighlightViewerModal({
   focusedChunk,
   onClose,
 }: DocumentHighlightViewerModalProps) {
+  const shouldReduceMotion = useReducedMotion();
   const filenameForDetection = originalFilename || sourceTitle;
   const isPdf = filenameForDetection.trim().toLowerCase().endsWith(".pdf");
 
@@ -508,29 +510,32 @@ export function DocumentHighlightViewerModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/50 p-4 backdrop-blur-[1px]"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--modal-overlay)] p-3 sm:p-5 backdrop-blur-[3px]"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-label={`Xem tài liệu ${sourceTitle}`}
     >
-      <div
-        className="flex h-[90vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-[#E2E8F0] bg-white shadow-xl"
+      <motion.div
+        initial={shouldReduceMotion ? false : { opacity: 0, scale: 0.98 }}
+        animate={{ opacity: 1, scale: 1 }}
+        transition={{ duration: shouldReduceMotion ? 0 : 0.16, ease: [0.22, 1, 0.36, 1] }}
+        className="flex h-[90vh] w-full max-w-5xl flex-col overflow-hidden rounded-[var(--radius-md)] border border-[var(--border-card-flat)] border-t-2 border-t-[var(--navy-950)] bg-white [box-shadow:var(--shadow-floating)]"
         onClick={(e) => e.stopPropagation()}
       >
-        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E2E8F0] bg-[#F8FAFC] px-5 py-3.5">
+        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-card-flat)] bg-[var(--surface-subtle)] px-5 py-3.5">
           <div className="flex min-w-0 flex-1 items-start gap-2.5">
-            <FileText className="mt-0.5 h-5 w-5 shrink-0 text-[#2563EB]" />
+            <FileText className="mt-0.5 h-5 w-5 shrink-0 text-[var(--cobalt-start)]" />
             <div className="min-w-0">
-              <h3 className="truncate text-sm font-semibold text-[#0F172A]">
+              <h3 className="font-display truncate text-sm font-semibold text-[var(--ink-950)]">
                 {docContent?.title || sourceTitle}
               </h3>
-              <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-[#64748B]">
-                <span>
+              <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-[var(--ink-muted-hero)]">
+                <span className="[overflow-wrap:anywhere]">
                   {docContent?.originalFilename || pdfData?.filename || originalFilename || sourceTitle}
                 </span>
-                {!isLoading && !error && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-[#FEF3C7] px-2 py-0.5 text-[11px] font-medium text-[#92400E]">
+                {!isLoading && !error && hitChunks.length > 0 && (
+                  <span className="inline-flex items-center gap-1 rounded-[var(--radius-xs)] border border-[var(--citation-amber-border)] bg-[var(--citation-amber-bg)] px-2 py-0.5 text-[11px] font-medium text-[var(--citation-amber-text)] tabular-nums">
                     <Sparkles className="h-3 w-3" />
                     {isPdf
                       ? matchedPdfPages.length > 0
@@ -645,7 +650,7 @@ export function DocumentHighlightViewerModal({
             </div>
           )}
         </div>
-      </div>
+      </motion.div>
     </div>
   );
 }
