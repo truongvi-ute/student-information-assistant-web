@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { UserAvatar } from "@/components/shared/UserAvatar";
 import type { ChatContact, ChatUiMessage } from "@/types/chat";
 import { MessageItem, type MessageDisplayStatus } from "./MessageItem";
@@ -82,6 +82,7 @@ interface MessageListProps {
   onLoadOlder?: () => void;
   onRetryMessage?: (clientMessageId: string) => void;
   onDeleteFailedMessage?: (clientMessageId: string) => void;
+  onHideMessage?: (messageId: string) => Promise<void>;
 }
 
 export function MessageList({
@@ -98,7 +99,33 @@ export function MessageList({
   onLoadOlder,
   onRetryMessage,
   onDeleteFailedMessage,
+  onHideMessage,
 }: MessageListProps) {
+  const [pendingHideMessage, setPendingHideMessage] = useState<ChatUiMessage | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [isSubmittingAction, setIsSubmittingAction] = useState(false);
+
+  const handleCloseActionModal = () => {
+    if (isSubmittingAction) return;
+    setPendingHideMessage(null);
+    setActionError(null);
+  };
+
+  const handleConfirmHide = async () => {
+    if (!pendingHideMessage?.messageId || !onHideMessage || isSubmittingAction) return;
+    setIsSubmittingAction(true);
+    setActionError(null);
+    try {
+      await onHideMessage(pendingHideMessage.messageId);
+      setPendingHideMessage(null);
+    } catch (err: unknown) {
+      setActionError(
+        err instanceof Error ? err.message : "Không thể xóa tin nhắn ở phía bạn. Vui lòng thử lại.",
+      );
+    } finally {
+      setIsSubmittingAction(false);
+    }
+  };
   const containerRef = useRef<HTMLDivElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const prevContactIdRef = useRef<string | null>(null);
@@ -367,6 +394,14 @@ export function MessageList({
                 isGroupEnd={isGroupEnd}
                 onRetry={onRetryMessage}
                 onDelete={onDeleteFailedMessage}
+                onRequestHideForMe={
+                  onHideMessage
+                    ? (target) => {
+                        setActionError(null);
+                        setPendingHideMessage(target);
+                      }
+                    : undefined
+                }
               />
             </Fragment>
           );
@@ -374,6 +409,53 @@ export function MessageList({
 
         <div ref={endRef} />
       </div>
+
+      {pendingHideMessage && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Xóa tin nhắn ở phía tôi"
+          onClick={handleCloseActionModal}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--modal-overlay)] p-4 backdrop-blur-[3px]"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm rounded-[var(--radius-md)] border border-[var(--border-card-flat)] border-t-2 border-t-[var(--navy-950)] bg-white p-5 [box-shadow:var(--shadow-floating)]"
+          >
+            <h3 className="font-display text-[15px] font-bold text-[#0B1A33]">
+              Xóa tin nhắn ở phía tôi?
+            </h3>
+            <p className="mt-2 text-[13.5px] leading-[1.5] text-[#4E617D]">
+              Tin nhắn này chỉ biến mất ở phía bạn. Người nhận vẫn có thể xem bình thường.
+            </p>
+            {actionError && (
+              <p className="mt-3 rounded-[var(--radius-sm)] border border-[#FCA5A5] bg-[#FEF2F2] px-3 py-2 text-[12.5px] text-[#B91C1C]">
+                {actionError}
+              </p>
+            )}
+            <div className="mt-4 flex items-center justify-end gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={handleCloseActionModal}
+                disabled={isSubmittingAction}
+              >
+                Hủy
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => void handleConfirmHide()}
+                disabled={isSubmittingAction}
+                className="bg-[#DC2626] text-white hover:bg-[#B91C1C]"
+              >
+                {isSubmittingAction ? "Đang xóa..." : "Xóa ở phía tôi"}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

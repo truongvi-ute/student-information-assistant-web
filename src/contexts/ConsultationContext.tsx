@@ -19,6 +19,7 @@ import type {
   ChatContact,
   ChatConversationItem,
   ChatErrorEvent,
+  ChatMessageChangeEvent,
   ChatMessageEvent,
   ChatReadReceiptEvent,
   ChatSocketHandlers,
@@ -31,6 +32,7 @@ const INCOMING_TOAST_DURATION_MS = 4500;
 export type ChatViewSocketListener = {
   onMessage?: (message: ChatMessageEvent) => void;
   onReadReceipt?: (receipt: ChatReadReceiptEvent) => void;
+  onMessageChange?: (event: ChatMessageChangeEvent) => void;
   onServerError?: (errorEvent: ChatErrorEvent) => void;
   onConnectionChange?: (
     connected: boolean,
@@ -253,6 +255,12 @@ export function ConsultationProvider({
         subscribersRef.current.forEach((listener) => {
           listener.onReadReceipt?.(receipt);
         });
+      },
+      onMessageChange: (changeEvent) => {
+        subscribersRef.current.forEach((listener) => {
+          listener.onMessageChange?.(changeEvent);
+        });
+        refreshConversations({ silent: true });
       },
       onServerError: (errEvent) => {
         if (!errEvent.clientMessageId) {

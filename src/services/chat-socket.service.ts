@@ -2,6 +2,7 @@ import SockJS from "sockjs-client";
 import { Client, type StompSubscription } from "@stomp/stompjs";
 import type {
   ChatErrorEvent,
+  ChatMessageChangeEvent,
   ChatMessageEvent,
   ChatReadReceiptEvent,
   ChatSocketHandlers,
@@ -110,6 +111,14 @@ export class ChatSocketService {
             try {
               const receipt = JSON.parse(frame.body) as ChatReadReceiptEvent;
               handlers.onReadReceipt?.(receipt);
+            } catch (error) {
+              handlers.onError?.(error);
+            }
+          }),
+          client.subscribe("/user/queue/message-changes", (frame) => {
+            try {
+              const changeEvent = JSON.parse(frame.body) as ChatMessageChangeEvent;
+              handlers.onMessageChange?.(changeEvent);
             } catch (error) {
               handlers.onError?.(error);
             }

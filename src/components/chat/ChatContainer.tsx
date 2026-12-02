@@ -70,6 +70,7 @@ export function ChatContainer({
     sendMessage,
     retryMessage,
     deleteFailedMessage,
+    hideMessageForMe,
     connectionStatus,
     reconnect,
     error: chatError,
@@ -92,6 +93,9 @@ export function ChatContainer({
     subscribeSocketEvents,
     onMarkedRead: (partnerId) => {
       markLocalConversationRead(partnerId);
+    },
+    onConversationsChanged: () => {
+      refreshConversations({ silent: true });
     },
   });
 
@@ -344,6 +348,7 @@ export function ChatContainer({
           onLoadOlder={() => void loadOlder()}
           onRetryMessage={retryMessage}
           onDeleteFailedMessage={deleteFailedMessage}
+          onHideMessage={hideMessageForMe}
         />
 
         <ChatInput

@@ -1,5 +1,6 @@
+import { useEffect, useRef, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
-import { AlertCircle, Check, CheckCheck, Loader2, RotateCcw, Trash2 } from "@/components/icons/hugeicons";
+import { AlertCircle, Check, CheckCheck, Loader2, MoreHorizontal, RotateCcw, Trash2 } from "@/components/icons/hugeicons";
 import { UserAvatar } from "@/components/shared/UserAvatar";
 import type { ChatUiMessage } from "@/types/chat";
 
@@ -18,6 +19,7 @@ interface MessageItemProps {
   isGroupEnd?: boolean;
   onRetry?: (clientMessageId: string) => void;
   onDelete?: (clientMessageId: string) => void;
+  onRequestHideForMe?: (message: ChatUiMessage) => void;
 }
 
 export function MessageItem({
@@ -32,8 +34,31 @@ export function MessageItem({
   isGroupStart = true,
   onRetry,
   onDelete,
+  onRequestHideForMe,
 }: MessageItemProps) {
   const shouldReduceMotion = useReducedMotion();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuContainerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const handlePointerDown = (event: MouseEvent) => {
+      if (menuContainerRef.current && !menuContainerRef.current.contains(event.target as Node)) {
+        setMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setMenuOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handlePointerDown);
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown);
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [menuOpen]);
   const parsedDate = message.createdAt ? new Date(message.createdAt) : null;
   const formattedTime =
     parsedDate && !Number.isNaN(parsedDate.getTime())
@@ -46,6 +71,13 @@ export function MessageItem({
   const isFailed = isMe && deliveryState === "failed";
   const isSending = isMe && deliveryState === "sending";
   const canActOnFailed = Boolean(message.clientMessageId);
+  const canOpenMessageMenu =
+    isMe &&
+    !isFailed &&
+    !isSending &&
+    Boolean(message.messageId) &&
+    !message.messageId.startsWith("temp:") &&
+    Boolean(onRequestHideForMe);
 
   const spacingClass = isGroupStart ? "mt-5 first:mt-0" : "mt-[3px]";
 
@@ -134,11 +166,51 @@ export function MessageItem({
         </div>
       )}
 
-      <div className="flex w-full items-center justify-end gap-2">
+      <div className="flex w-full items-center justify-end gap-1.5">
         {!isGroupStart && formattedTime && (
           <span className="shrink-0 select-none text-[11.5px] text-[var(--ink-subtle)] tabular-nums opacity-0 transition-opacity duration-[120ms] group-hover/msg:opacity-100 group-focus-within/msg:opacity-100">
             {formattedTime}
           </span>
+        )}
+        {canOpenMessageMenu && (
+          <div ref={menuContainerRef} className="relative shrink-0">
+            <button
+              type="button"
+              onClick={() => setMenuOpen((prev) => !prev)}
+              aria-label="Tùy chọn tin nhắn"
+              aria-expanded={menuOpen}
+              aria-haspopup="menu"
+              className={`flex h-7 w-7 items-center justify-center rounded-[var(--radius-sm)] text-[var(--ink-subtle)] transition-opacity duration-[120ms] hover:bg-[#E7EFFB] hover:text-[var(--ink-950)] focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] cursor-pointer ${
+                menuOpen
+                  ? "opacity-100 bg-[#E7EFFB] text-[var(--ink-950)]"
+                  : "opacity-80 sm:opacity-0 sm:group-hover/msg:opacity-100 sm:group-focus-within/msg:opacity-100"
+              }`}
+            >
+              <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
+            </button>
+
+            {menuOpen && (
+              <div
+                role="menu"
+                className="absolute right-0 top-full z-20 mt-1 min-w-[168px] rounded-[var(--radius-sm)] border border-[var(--border-card-flat)] bg-white py-1 [box-shadow:var(--shadow-floating)]"
+              >
+                {onRequestHideForMe && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      onRequestHideForMe(message);
+                    }}
+                    className="flex w-full items-center gap-2 px-3 py-2 text-left text-[13px] font-medium text-[var(--ink-950)] hover:bg-[#F4F7FB] cursor-pointer"
+                  >
+                    <Trash2 className="h-3.5 w-3.5 shrink-0 text-[var(--ink-subtle)]" aria-hidden="true" />
+                    <span>Xóa ở phía tôi</span>
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
         )}
         <div
           title={formattedTime || undefined}

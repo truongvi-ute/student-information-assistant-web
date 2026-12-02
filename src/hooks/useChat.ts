@@ -28,6 +28,7 @@ export type UseChatOptions = {
   reconnectSocket: () => void;
   subscribeSocketEvents: (listener: ChatViewSocketListener) => () => void;
   onMarkedRead?: (partnerId: string, lastReadAt: string | null) => void;
+  onConversationsChanged?: () => void;
 };
 
 function isConversationBetween(msg: ChatUiMessage, userA: string, userB: string): boolean {
@@ -86,6 +87,7 @@ export function useChat({
   reconnectSocket,
   subscribeSocketEvents,
   onMarkedRead,
+  onConversationsChanged,
 }: UseChatOptions) {
   const [messages, setMessages] = useState<ChatUiMessage[]>([]);
   const [localError, setLocalError] = useState<string | null>(null);
@@ -111,11 +113,13 @@ export function useChat({
   const inFlightReadAtByContactRef = useRef<Map<string, string | null>>(new Map());
 
   const onMarkedReadRef = useRef(onMarkedRead);
+  const onConversationsChangedRef = useRef(onConversationsChanged);
 
   useEffect(() => {
     currentUserIdRef.current = currentUserId;
     activeContactIdRef.current = contactId;
     onMarkedReadRef.current = onMarkedRead;
+    onConversationsChangedRef.current = onConversationsChanged;
   });
 
   const clearAckTimer = useCallback((clientMessageId?: string | null) => {
@@ -155,9 +159,19 @@ export function useChat({
         ...m,
         conversationId: m.conversationId ?? data.conversationId ?? null,
         type: "CHAT",
+        messageType: m.messageType ?? "TEXT",
+        forwardedContext: m.forwardedContext ?? null,
         deliveryStatus: "sent",
         errorMessage: null,
       }));
+
+      let oldestFormattedTs = Number.POSITIVE_INFINITY;
+      for (const item of formatted) {
+        const ts = item.createdAt ? Date.parse(item.createdAt) : Number.NaN;
+        if (!Number.isNaN(ts) && ts < oldestFormattedTs) {
+          oldestFormattedTs = ts;
+        }
+      }
 
       const me = currentUserIdRef.current;
       setMessages((prev) => {
@@ -169,8 +183,10 @@ export function useChat({
         );
         const existingForContact = prev.filter((m) => {
           if (!isConversationBetween(m, me, targetContactId)) return false;
-          if (silent) return true;
-          return Boolean(m.deliveryStatus && m.deliveryStatus !== "sent");
+          if (m.deliveryStatus && m.deliveryStatus !== "sent") return true;
+          if (!silent || formatted.length === 0) return false;
+          const ts = m.createdAt ? Date.parse(m.createdAt) : Number.NaN;
+          return !Number.isNaN(ts) && ts < oldestFormattedTs;
         });
         const mergedContact = mergeMessages(existingForContact, formatted);
         return mergeMessages(otherMessages, mergedContact);
@@ -277,10 +293,15 @@ export function useChat({
         clearAckTimer(incoming.clientMessageId);
         const confirmed: ChatUiMessage = {
           ...incoming,
+          messageType: incoming.messageType ?? "TEXT",
+          forwardedContext: incoming.forwardedContext ?? null,
           deliveryStatus: "sent",
           errorMessage: null,
         };
         setMessages((prev) => mergeMessages(prev, [confirmed]));
+      },
+      onMessageChange: (changeEvent) => {
+        setMessages((prev) => prev.filter((m) => m.messageId !== changeEvent.messageId));
       },
       onReadReceipt: (receipt) => {
         const me = currentUserIdRef.current;
@@ -597,6 +618,13 @@ export function useChat({
     [clearAckTimer],
   );
 
+  const hideMessageForMe = useCallback(async (messageId: string): Promise<void> => {
+    if (!messageId) return;
+    await chatService.hideMessageForMe(messageId);
+    setMessages((prev) => prev.filter((m) => m.messageId !== messageId));
+    onConversationsChangedRef.current?.();
+  }, []);
+
   const reconnect = useCallback(() => {
     setLocalError(null);
     reconnectSocket();
@@ -615,6 +643,7 @@ export function useChat({
     sendMessage,
     retryMessage,
     deleteFailedMessage,
+    hideMessageForMe,
     reconnect,
     loadOlder,
     isHistoryLoading: effectiveHistoryLoading,

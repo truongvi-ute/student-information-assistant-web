@@ -29,4 +29,8 @@ export const chatService = {
   getDepartments(): Promise<ChatDepartment[]> {
     return apiClient.get<ChatDepartment[]>("/chat/departments");
   },
+
+  hideMessageForMe(messageId: string): Promise<void> {
+    return apiClient.delete<void>(`/chat/messages/${encodeURIComponent(messageId)}/for-me`);
+  },
 };
