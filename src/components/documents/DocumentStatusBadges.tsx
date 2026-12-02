@@ -207,6 +207,47 @@ export function isPdfDocument(
   return false;
 }
 
+function normalizeTitleComparison(value: string): string {
+  return value
+    .replace(/\.(pdf|docx)$/i, "")
+    .replace(/[_-]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
+}
+
+/**
+ * Tránh lặp lại tên tệp trong bảng khi tiêu đề hiển thị trùng với tên tệp gốc.
+ */
+export function isTitleDuplicateOfFilename(
+  title?: string | null,
+  originalFilename?: string | null
+): boolean {
+  if (!title || !originalFilename) return false;
+  return normalizeTitleComparison(title) === normalizeTitleComparison(originalFilename);
+}
+
+export function DocumentFormatBadge({
+  filename,
+  mimeType,
+}: {
+  filename?: string | null;
+  mimeType?: string | null;
+}) {
+  const pdf = isPdfDocument(filename, mimeType);
+  return (
+    <span
+      className={`inline-flex shrink-0 items-center rounded-[var(--radius-xs)] border px-1.5 py-0.5 text-[10.5px] font-semibold leading-none tracking-[0.02em] ${
+        pdf
+          ? "border-[#FECACA] bg-[#FEF2F2] text-[#B91C1C]"
+          : "border-[#BFDBFE] bg-[#EFF6FF] text-[#1D4ED8]"
+      }`}
+    >
+      {pdf ? "PDF" : "DOCX"}
+    </span>
+  );
+}
+
 /**
  * Badge 5 trạng thái vận hành hợp nhất khớp 1:1 với DocumentPipelineBar.
  */
