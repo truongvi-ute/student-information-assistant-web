@@ -33,4 +33,8 @@ export const chatService = {
   hideMessageForMe(messageId: string): Promise<void> {
     return apiClient.delete<void>(`/chat/messages/${encodeURIComponent(messageId)}/for-me`);
   },
+
+  recallMessage(messageId: string): Promise<void> {
+    return apiClient.post<void>(`/chat/messages/${encodeURIComponent(messageId)}/recall`);
+  },
 };

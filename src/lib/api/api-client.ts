@@ -98,13 +98,19 @@ function normalizeApiError(
     message = `${message} (Vui lòng thử lại sau ${errorResponse.lockRemainingSeconds} giây)`;
   }
 
+  const topLevelCode =
+    typeof errorResponse?.code === "string" && errorResponse.code.trim()
+      ? errorResponse.code.trim()
+      : undefined;
   const rawError = errorResponse?.error;
   const normalizedError: ApiError | undefined =
     typeof rawError === "object" && rawError !== null
       ? rawError
-      : typeof rawError === "string"
-        ? { code: rawError, details: errorResponse?.lockRemainingSeconds }
-        : undefined;
+      : topLevelCode
+        ? { code: topLevelCode, details: errorResponse?.lockRemainingSeconds }
+        : typeof rawError === "string"
+          ? { code: rawError, details: errorResponse?.lockRemainingSeconds }
+          : undefined;
 
   return { message, error: normalizedError };
 }

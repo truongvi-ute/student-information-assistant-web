@@ -149,6 +149,7 @@ export function ConsultationProvider({
   const isConsultationVisible = Boolean(isChatPageActive || isDockOpen);
   const isConsultationVisibleRef = useRef(isConsultationVisible);
   const isTabVisibleRef = useRef(isTabVisible);
+  const incomingToastRef = useRef<IncomingChatToastData | null>(incomingToast);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -158,6 +159,7 @@ export function ConsultationProvider({
     currentUserRoleRef.current = currentUserRole;
     isConsultationVisibleRef.current = isConsultationVisible;
     isTabVisibleRef.current = isTabVisible;
+    incomingToastRef.current = incomingToast;
   });
 
   const dismissIncomingToast = useCallback(() => {
@@ -257,6 +259,12 @@ export function ConsultationProvider({
         });
       },
       onMessageChange: (changeEvent) => {
+        if (
+          changeEvent.eventType === "MESSAGE_RECALLED" &&
+          incomingToastRef.current?.messageId === changeEvent.messageId
+        ) {
+          dismissIncomingToast();
+        }
         subscribersRef.current.forEach((listener) => {
           listener.onMessageChange?.(changeEvent);
         });
@@ -290,7 +298,7 @@ export function ConsultationProvider({
         setSocketError(err instanceof Error ? err.message : "Lỗi kết nối máy chủ");
       },
     };
-  }, [applyReadReceipt, refreshConversations, updateOnNewMessage]);
+  }, [applyReadReceipt, dismissIncomingToast, refreshConversations, updateOnNewMessage]);
 
   useEffect(() => {
     if (!enabled || !currentUserId) return;

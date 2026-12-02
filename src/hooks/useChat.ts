@@ -625,6 +625,13 @@ export function useChat({
     onConversationsChangedRef.current?.();
   }, []);
 
+  const recallMessage = useCallback(async (messageId: string): Promise<void> => {
+    if (!messageId) return;
+    await chatService.recallMessage(messageId);
+    setMessages((prev) => prev.filter((m) => m.messageId !== messageId));
+    onConversationsChangedRef.current?.();
+  }, []);
+
   const reconnect = useCallback(() => {
     setLocalError(null);
     reconnectSocket();
@@ -644,6 +651,7 @@ export function useChat({
     retryMessage,
     deleteFailedMessage,
     hideMessageForMe,
+    recallMessage,
     reconnect,
     loadOlder,
     isHistoryLoading: effectiveHistoryLoading,

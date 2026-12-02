@@ -6,6 +6,8 @@ import type { ChatUiMessage } from "@/types/chat";
 
 export type MessageDisplayStatus = "sending" | "sent" | "read" | "failed" | null;
 
+const RECALL_WINDOW_MS = 120_000;
+
 interface MessageItemProps {
   message: ChatUiMessage;
   isMe: boolean;
@@ -20,6 +22,7 @@ interface MessageItemProps {
   onRetry?: (clientMessageId: string) => void;
   onDelete?: (clientMessageId: string) => void;
   onRequestHideForMe?: (message: ChatUiMessage) => void;
+  onRequestRecall?: (message: ChatUiMessage) => void;
 }
 
 export function MessageItem({
@@ -35,10 +38,25 @@ export function MessageItem({
   onRetry,
   onDelete,
   onRequestHideForMe,
+  onRequestRecall,
 }: MessageItemProps) {
   const shouldReduceMotion = useReducedMotion();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [canRecallInMenu, setCanRecallInMenu] = useState(false);
   const menuContainerRef = useRef<HTMLDivElement>(null);
+
+  const handleToggleMenu = () => {
+    setMenuOpen((prev) => {
+      const next = !prev;
+      if (next && onRequestRecall) {
+        const createdMs = message.createdAt ? Date.parse(message.createdAt) : Number.NaN;
+        setCanRecallInMenu(
+          !Number.isNaN(createdMs) && Date.now() - createdMs <= RECALL_WINDOW_MS,
+        );
+      }
+      return next;
+    });
+  };
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -77,7 +95,7 @@ export function MessageItem({
     !isSending &&
     Boolean(message.messageId) &&
     !message.messageId.startsWith("temp:") &&
-    Boolean(onRequestHideForMe);
+    Boolean(onRequestHideForMe || onRequestRecall);
 
   const spacingClass = isGroupStart ? "mt-5 first:mt-0" : "mt-[3px]";
 
@@ -176,7 +194,7 @@ export function MessageItem({
           <div ref={menuContainerRef} className="relative shrink-0">
             <button
               type="button"
-              onClick={() => setMenuOpen((prev) => !prev)}
+              onClick={handleToggleMenu}
               aria-label="Tùy chọn tin nhắn"
               aria-expanded={menuOpen}
               aria-haspopup="menu"
@@ -194,6 +212,20 @@ export function MessageItem({
                 role="menu"
                 className="absolute right-0 top-full z-20 mt-1 min-w-[168px] rounded-[var(--radius-sm)] border border-[var(--border-card-flat)] bg-white py-1 [box-shadow:var(--shadow-floating)]"
               >
+                {canRecallInMenu && onRequestRecall && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      onRequestRecall(message);
+                    }}
+                    className="flex w-full items-center gap-2 px-3 py-2 text-left text-[13px] font-medium text-[#DC2626] hover:bg-[#FEF2F2] cursor-pointer"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span>Thu hồi</span>
+                  </button>
+                )}
                 {onRequestHideForMe && (
                   <button
                     type="button"

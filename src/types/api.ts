@@ -20,6 +20,7 @@ export interface ApiSuccessResponse<T> {
 export interface ApiErrorResponse {
   status?: number;
   error?: string | ApiError;
+  code?: string;
   message: string;
   timestamp?: string;
   lockRemainingSeconds?: number;

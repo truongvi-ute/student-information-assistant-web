@@ -71,6 +71,7 @@ export function ChatContainer({
     retryMessage,
     deleteFailedMessage,
     hideMessageForMe,
+    recallMessage,
     connectionStatus,
     reconnect,
     error: chatError,
@@ -349,6 +350,7 @@ export function ChatContainer({
           onRetryMessage={retryMessage}
           onDeleteFailedMessage={deleteFailedMessage}
           onHideMessage={hideMessageForMe}
+          onRecallMessage={recallMessage}
         />
 
         <ChatInput

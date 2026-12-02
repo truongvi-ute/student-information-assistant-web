@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { ApiClientError } from "@/lib/api/api-error";
 import { UserAvatar } from "@/components/shared/UserAvatar";
 import type { ChatContact, ChatUiMessage } from "@/types/chat";
 import { MessageItem, type MessageDisplayStatus } from "./MessageItem";
@@ -83,6 +84,7 @@ interface MessageListProps {
   onRetryMessage?: (clientMessageId: string) => void;
   onDeleteFailedMessage?: (clientMessageId: string) => void;
   onHideMessage?: (messageId: string) => Promise<void>;
+  onRecallMessage?: (messageId: string) => Promise<void>;
 }
 
 export function MessageList({
@@ -100,28 +102,56 @@ export function MessageList({
   onRetryMessage,
   onDeleteFailedMessage,
   onHideMessage,
+  onRecallMessage,
 }: MessageListProps) {
-  const [pendingHideMessage, setPendingHideMessage] = useState<ChatUiMessage | null>(null);
+  const [pendingAction, setPendingAction] = useState<{
+    mode: "hide" | "recall";
+    message: ChatUiMessage;
+  } | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [isRecallExpiredError, setIsRecallExpiredError] = useState(false);
   const [isSubmittingAction, setIsSubmittingAction] = useState(false);
 
   const handleCloseActionModal = () => {
     if (isSubmittingAction) return;
-    setPendingHideMessage(null);
+    setPendingAction(null);
     setActionError(null);
+    setIsRecallExpiredError(false);
   };
 
-  const handleConfirmHide = async () => {
-    if (!pendingHideMessage?.messageId || !onHideMessage || isSubmittingAction) return;
+  const handleConfirmAction = async (overrideMode?: "hide" | "recall") => {
+    if (!pendingAction?.message.messageId || isSubmittingAction) return;
+    const mode = overrideMode ?? pendingAction.mode;
+    const messageId = pendingAction.message.messageId;
     setIsSubmittingAction(true);
     setActionError(null);
+    setIsRecallExpiredError(false);
     try {
-      await onHideMessage(pendingHideMessage.messageId);
-      setPendingHideMessage(null);
+      if (mode === "recall") {
+        if (!onRecallMessage) return;
+        await onRecallMessage(messageId);
+      } else {
+        if (!onHideMessage) return;
+        await onHideMessage(messageId);
+      }
+      setPendingAction(null);
     } catch (err: unknown) {
-      setActionError(
-        err instanceof Error ? err.message : "Không thể xóa tin nhắn ở phía bạn. Vui lòng thử lại.",
-      );
+      if (
+        mode === "recall" &&
+        err instanceof ApiClientError &&
+        err.error?.code === "RECALL_WINDOW_EXPIRED"
+      ) {
+        setIsRecallExpiredError(true);
+        setActionError("Đã quá 2 phút nên không thể thu hồi tin nhắn này.");
+      } else {
+        setActionError(
+          err instanceof Error
+            ? err.message
+            : mode === "recall"
+              ? "Không thể thu hồi tin nhắn. Vui lòng thử lại."
+              : "Không thể xóa tin nhắn ở phía bạn. Vui lòng thử lại.",
+        );
+      }
     } finally {
       setIsSubmittingAction(false);
     }
@@ -398,7 +428,17 @@ export function MessageList({
                   onHideMessage
                     ? (target) => {
                         setActionError(null);
-                        setPendingHideMessage(target);
+                        setIsRecallExpiredError(false);
+                        setPendingAction({ mode: "hide", message: target });
+                      }
+                    : undefined
+                }
+                onRequestRecall={
+                  onRecallMessage
+                    ? (target) => {
+                        setActionError(null);
+                        setIsRecallExpiredError(false);
+                        setPendingAction({ mode: "recall", message: target });
                       }
                     : undefined
                 }
@@ -410,11 +450,15 @@ export function MessageList({
         <div ref={endRef} />
       </div>
 
-      {pendingHideMessage && (
+      {pendingAction && (
         <div
           role="dialog"
           aria-modal="true"
-          aria-label="Xóa tin nhắn ở phía tôi"
+          aria-label={
+            pendingAction.mode === "recall"
+              ? "Thu hồi tin nhắn"
+              : "Xóa tin nhắn ở phía tôi"
+          }
           onClick={handleCloseActionModal}
           className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--modal-overlay)] p-4 backdrop-blur-[3px]"
         >
@@ -423,17 +467,21 @@ export function MessageList({
             className="w-full max-w-sm rounded-[var(--radius-md)] border border-[var(--border-card-flat)] border-t-2 border-t-[var(--navy-950)] bg-white p-5 [box-shadow:var(--shadow-floating)]"
           >
             <h3 className="font-display text-[15px] font-bold text-[#0B1A33]">
-              Xóa tin nhắn ở phía tôi?
+              {pendingAction.mode === "recall"
+                ? "Thu hồi tin nhắn này?"
+                : "Xóa tin nhắn ở phía tôi?"}
             </h3>
             <p className="mt-2 text-[13.5px] leading-[1.5] text-[#4E617D]">
-              Tin nhắn này chỉ biến mất ở phía bạn. Người nhận vẫn có thể xem bình thường.
+              {pendingAction.mode === "recall"
+                ? "Tin nhắn sẽ bị xóa hoàn toàn ở cả hai phía và không thể khôi phục."
+                : "Tin nhắn này chỉ biến mất ở phía bạn. Người nhận vẫn có thể xem bình thường."}
             </p>
             {actionError && (
               <p className="mt-3 rounded-[var(--radius-sm)] border border-[#FCA5A5] bg-[#FEF2F2] px-3 py-2 text-[12.5px] text-[#B91C1C]">
                 {actionError}
               </p>
             )}
-            <div className="mt-4 flex items-center justify-end gap-2">
+            <div className="mt-4 flex flex-wrap items-center justify-end gap-2">
               <Button
                 type="button"
                 variant="outline"
@@ -443,15 +491,30 @@ export function MessageList({
               >
                 Hủy
               </Button>
-              <Button
-                type="button"
-                size="sm"
-                onClick={() => void handleConfirmHide()}
-                disabled={isSubmittingAction}
-                className="bg-[#DC2626] text-white hover:bg-[#B91C1C]"
-              >
-                {isSubmittingAction ? "Đang xóa..." : "Xóa ở phía tôi"}
-              </Button>
+              {isRecallExpiredError && onHideMessage ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => void handleConfirmAction("hide")}
+                  disabled={isSubmittingAction}
+                >
+                  {isSubmittingAction ? "Đang xóa..." : "Xóa ở phía tôi"}
+                </Button>
+              ) : (
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => void handleConfirmAction()}
+                  disabled={isSubmittingAction}
+                  className="bg-[#DC2626] text-white hover:bg-[#B91C1C]"
+                >
+                  {isSubmittingAction
+                    ? "Đang xử lý..."
+                    : pendingAction.mode === "recall"
+                      ? "Thu hồi"
+                      : "Xóa ở phía tôi"}
+                </Button>
+              )}
             </div>
           </div>
         </div>

@@ -72,6 +72,7 @@ export function ConsultationDock({ isWideDesktop }: ConsultationDockProps) {
     retryMessage,
     deleteFailedMessage,
     hideMessageForMe,
+    recallMessage,
     connectionStatus,
     reconnect,
     error: chatError,
@@ -281,6 +282,7 @@ export function ConsultationDock({ isWideDesktop }: ConsultationDockProps) {
             onRetryMessage={retryMessage}
             onDeleteFailedMessage={deleteFailedMessage}
             onHideMessage={hideMessageForMe}
+            onRecallMessage={recallMessage}
           />
 
           <ChatInput
