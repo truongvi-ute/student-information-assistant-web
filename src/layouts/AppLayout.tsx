@@ -57,12 +57,12 @@ export function AppLayout({ sidebar, children }: AppLayoutProps) {
 
   return (
     <AppLayoutContext.Provider value={controls}>
-      <div className="flex h-dvh w-full overflow-hidden bg-[#F8FAFC] text-[#0F172A]">
+      <div className="flex h-dvh w-full overflow-hidden bg-[var(--surface-mist)] text-[var(--ink-950)]">
         <div
           inert={!isDesktop && !isMobileOpen}
-          className={`fixed inset-y-0 left-0 z-40 h-full w-[280px] shrink-0 transition-all duration-200 md:relative ${
+          className={`fixed inset-y-0 left-0 z-40 h-full w-[256px] shrink-0 transition-[width,transform] duration-200 md:relative ${
             isMobileOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0"
-          } ${isCollapsed ? "md:w-16" : "md:w-[280px]"}`}
+          } ${isCollapsed ? "md:w-16" : "md:w-[256px]"}`}
         >
           {sidebar(controls)}
         </div>
@@ -71,10 +71,10 @@ export function AppLayout({ sidebar, children }: AppLayoutProps) {
             type="button"
             aria-label="Đóng thanh điều hướng"
             onClick={controls.closeMobileSidebar}
-            className="fixed inset-0 z-30 bg-slate-900/40 backdrop-blur-xs md:hidden"
+            className="fixed inset-0 z-30 bg-[#0B1A33]/35 backdrop-blur-xs md:hidden"
           />
         )}
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+        <div className="@container flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
           {children}
         </div>
       </div>
