@@ -12,6 +12,7 @@ export interface UseForgotPasswordReturn {
   email: string;
   setEmail: (email: string) => void;
   isLoading: boolean;
+  isResending: boolean;
   error: string | null;
   setError: (error: string | null) => void;
   successMessage: string | null;
@@ -29,6 +30,7 @@ export function useForgotPassword(initialEmail: string = ""): UseForgotPasswordR
   const [email, setEmail] = useState<string>(initialEmail);
   const [resetToken, setResetToken] = useState<string>("");
   const [isLoading, setIsLoading] = useState<boolean>(false);
+  const [isResending, setIsResending] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [cooldown, setCooldown] = useState<number>(0);
@@ -37,11 +39,11 @@ export function useForgotPassword(initialEmail: string = ""): UseForgotPasswordR
   useEffect(() => {
     if (cooldown <= 0) return;
 
-    const timer = setInterval(() => {
+    const timer = setTimeout(() => {
       setCooldown((prev) => (prev > 0 ? prev - 1 : 0));
     }, 1000);
 
-    return () => clearInterval(timer);
+    return () => clearTimeout(timer);
   }, [cooldown]);
 
   // Format giây thành chuỗi mm:ss (ví dụ: 01:00)
@@ -55,13 +57,14 @@ export function useForgotPassword(initialEmail: string = ""): UseForgotPasswordR
    * Bước 1: Gửi yêu cầu nhận mã OTP qua Email
    */
   const requestOtp = async (inputEmail: string): Promise<boolean> => {
+    if (isLoading || isResending) return false;
+
     const trimmedEmail = inputEmail.trim().toLowerCase();
 
     if (!trimmedEmail || !isValidEmail(trimmedEmail)) {
       setError("Vui lòng nhập địa chỉ email hợp lệ.");
       return false;
     }
-
 
     setIsLoading(true);
     setError(null);
@@ -90,10 +93,11 @@ export function useForgotPassword(initialEmail: string = ""): UseForgotPasswordR
    * Gửi lại mã OTP (dùng khi đang ở Bước 2)
    */
   const resendOtp = async (): Promise<void> => {
-    if (cooldown > 0 || !email || isLoading) return;
+    if (cooldown > 0 || !email || isLoading || isResending) return;
 
-    setIsLoading(true);
+    setIsResending(true);
     setError(null);
+    setSuccessMessage(null);
 
     try {
       const response = await authService.resendForgotPasswordOtp(email);
@@ -106,7 +110,7 @@ export function useForgotPassword(initialEmail: string = ""): UseForgotPasswordR
         setError("Không thể gửi lại mã OTP. Vui lòng thử lại sau.");
       }
     } finally {
-      setIsLoading(false);
+      setIsResending(false);
     }
   };
 
@@ -114,6 +118,8 @@ export function useForgotPassword(initialEmail: string = ""): UseForgotPasswordR
    * Bước 2: Xác thực mã OTP 6 số để lấy resetToken
    */
   const verifyOtp = async (otpInput: string): Promise<boolean> => {
+    if (isLoading || isResending) return false;
+
     const cleanOtp = otpInput.trim();
 
     if (!cleanOtp || cleanOtp.length !== 6 || !/^\d{6}$/.test(cleanOtp)) {
@@ -152,6 +158,8 @@ export function useForgotPassword(initialEmail: string = ""): UseForgotPasswordR
     newPassword: string,
     confirmPassword: string
   ): Promise<boolean> => {
+    if (isLoading || isResending) return false;
+
     const validationError = validateResetPassword(newPassword, confirmPassword);
     if (validationError) {
       setError(validationError);
@@ -196,6 +204,7 @@ export function useForgotPassword(initialEmail: string = ""): UseForgotPasswordR
     if (step === "OTP") {
       setStep("EMAIL");
     } else if (step === "RESET") {
+      setResetToken("");
       setStep("OTP");
     }
   };
@@ -206,6 +215,7 @@ export function useForgotPassword(initialEmail: string = ""): UseForgotPasswordR
     email,
     setEmail,
     isLoading,
+    isResending,
     error,
     setError,
     successMessage,

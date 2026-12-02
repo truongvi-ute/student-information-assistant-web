@@ -12,11 +12,11 @@ import {
   AlertCircle,
   CheckCircle2,
   Edit2,
-} from "lucide-react";
+} from "@/components/icons/hugeicons";
 import { OtpInput } from "./OtpInput";
 import { useOtp } from "@/hooks/useOtp";
 
-interface OtpCardProps {
+export interface OtpCardProps {
   initialEmail?: string;
   initialCooldown?: number;
   onVerifySuccess?: () => void | Promise<void>;
@@ -56,24 +56,30 @@ export const OtpCard: React.FC<OtpCardProps> = ({
     <div className="w-full max-w-[440px] flex flex-col z-20 text-slate-900">
       {/* Icon Badge */}
       <div className="flex justify-center mb-3">
-        <div className="w-[54px] h-[54px] rounded-[10px] bg-gradient-to-tr from-blue-500/20 to-indigo-500/20 border border-blue-400/30 flex items-center justify-center text-blue-600 shadow-xs">
+        <div className="w-[54px] h-[54px] rounded-xl bg-[#E7EFFB] border border-[#BFD6F6] flex items-center justify-center text-[#0E4DA4] shadow-xs">
           <ShieldCheck className="w-7 h-7 stroke-[2.2]" aria-hidden="true" />
         </div>
       </div>
 
       {/* Title & Subtitle */}
       <div className="text-left">
-        <h2 className="text-2xl font-semibold leading-8 tracking-tight text-slate-900">
+        <h2 className="font-display text-2xl font-bold leading-8 tracking-[-0.02em] text-[var(--ink-950)]">
           Xác thực mã OTP
         </h2>
-        <p className="mt-1.5 text-sm leading-5 text-slate-500">
+        <p className="mt-1.5 text-sm leading-5 text-[var(--ink-600)]">
           Mã xác thực gồm 6 chữ số đã được gửi đến email
         </p>
 
         {/* Email Pill Badge with Edit action */}
-        <div className="mt-3 inline-flex items-center gap-2 px-3.5 py-1.5 rounded-sm bg-slate-50 border border-slate-200 text-[13px] text-slate-700 font-medium max-w-full">
-          <Mail className="w-3.5 h-3.5 text-blue-600 shrink-0" aria-hidden="true" />
-          <span className="truncate max-w-[240px] sm:max-w-[300px]">{email}</span>
+        <div className="mt-3 inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg bg-[#EEF3FA] border border-[#DCE4F0] text-[13px] text-[var(--ink-950)] font-medium max-w-full">
+          <Mail className="w-3.5 h-3.5 text-[var(--chat-primary)] shrink-0" aria-hidden="true" />
+          <span
+            className={`truncate max-w-[240px] sm:max-w-[300px] ${
+              email ? "" : "text-slate-500 font-normal"
+            }`}
+          >
+            {email || "Chưa có địa chỉ email"}
+          </span>
           {onBackToRegister ? (
             <button
               type="button"
@@ -81,7 +87,7 @@ export const OtpCard: React.FC<OtpCardProps> = ({
               className="text-[var(--chat-primary)] hover:underline flex items-center gap-1 text-[12px] font-semibold pl-1.5 border-l border-slate-200 ml-0.5 cursor-pointer outline-none"
               title="Đổi địa chỉ email"
             >
-              <Edit2 className="w-3 h-3" />
+              <Edit2 className="w-3 h-3" aria-hidden="true" />
               <span>Đổi</span>
             </button>
           ) : (
@@ -90,26 +96,26 @@ export const OtpCard: React.FC<OtpCardProps> = ({
               className="text-[var(--chat-primary)] hover:underline flex items-center gap-1 text-[12px] font-semibold pl-1.5 border-l border-slate-200 ml-0.5"
               title="Đổi địa chỉ email"
             >
-              <Edit2 className="w-3 h-3" />
+              <Edit2 className="w-3 h-3" aria-hidden="true" />
               <span>Đổi</span>
             </Link>
           )}
         </div>
       </div>
 
-      <form onSubmit={handleVerify} className="flex flex-col flex-1" style={{ marginTop: "24px" }}>
+      <form onSubmit={handleVerify} className="mt-6 flex flex-col flex-1">
         {/* 6-Digit OTP Input */}
         <div>
-          <label className="block text-center text-[13px] font-medium text-slate-700 mb-3">
+          <p className="block text-center text-[13px] font-medium text-slate-700 mb-3">
             Nhập mã bảo mật
-          </label>
+          </p>
           <OtpInput
             value={otp}
             onChange={(val) => {
               setOtp(val);
               if (errorMessage) setErrorMessage("");
             }}
-            disabled={isLoading}
+            disabled={isLoading || isResending || !email}
             isError={Boolean(errorMessage)}
           />
         </div>
@@ -118,9 +124,9 @@ export const OtpCard: React.FC<OtpCardProps> = ({
         <div className="mt-5 flex items-center justify-center text-[13.5px]">
           {cooldown > 0 ? (
             <div className="flex items-center gap-1.5 text-slate-600">
-              <Clock className="w-4 h-4 text-blue-600 stroke-[2]" aria-hidden="true" />
+              <Clock className="w-4 h-4 text-[var(--chat-primary)] stroke-[2]" aria-hidden="true" />
               <span>Gửi lại mã sau</span>
-              <span className="font-semibold text-blue-600 tabular-nums">
+              <span className="font-semibold text-[var(--chat-primary)] tabular-nums">
                 ({formatSeconds(cooldown)})
               </span>
             </div>
@@ -130,8 +136,8 @@ export const OtpCard: React.FC<OtpCardProps> = ({
               <button
                 type="button"
                 onClick={handleResend}
-                disabled={isResending}
-                className="font-semibold text-[var(--chat-primary)] hover:text-[var(--chat-primary-hover)] hover:underline cursor-pointer inline-flex items-center gap-1 disabled:opacity-50 outline-none"
+                disabled={isResending || isLoading || !email}
+                className="font-semibold text-[var(--chat-primary)] hover:text-[var(--chat-primary-hover)] hover:underline cursor-pointer inline-flex items-center gap-1 disabled:opacity-50 disabled:cursor-not-allowed outline-none"
               >
                 <RotateCw
                   className={`w-3.5 h-3.5 ${isResending ? "animate-spin" : ""}`}
@@ -165,16 +171,14 @@ export const OtpCard: React.FC<OtpCardProps> = ({
         )}
 
         {/* Primary CTA */}
-        <div style={{ marginTop: "24px" }}>
-          <Button
-            type="submit"
-            disabled={isLoading || otp.length < 6}
-            className="bg-[var(--chat-primary)] hover:bg-[var(--chat-primary-hover)] w-full h-[48px] rounded-[7px] text-white font-semibold text-[15.5px] flex items-center justify-center gap-2 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-blue-400 focus-visible:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed shadow-sm"
-          >
-            <span>{isLoading ? "Đang xác thực..." : "Xác nhận & Kích hoạt"}</span>
-            {!isLoading && <ArrowRight className="w-4 h-4 stroke-[2.5]" aria-hidden="true" />}
-          </Button>
-        </div>
+        <Button
+          type="submit"
+          disabled={isLoading || isResending || !email || otp.length < 6}
+          className="mt-6 bg-[var(--chat-primary)] hover:bg-[var(--chat-primary-hover)] w-full h-12 rounded-xl text-white font-semibold text-[15px] flex items-center justify-center gap-2 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--chat-primary)] focus-visible:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed shadow-[0_2px_6px_rgba(14,77,164,0.22)]"
+        >
+          <span>{isLoading ? "Đang xác thực..." : "Xác nhận & Kích hoạt"}</span>
+          {!isLoading && <ArrowRight className="w-4 h-4 stroke-[2.5]" aria-hidden="true" />}
+        </Button>
 
         {/* Security Help Note */}
         <p className="mt-4 text-center text-[12px] text-slate-600 leading-normal px-2">

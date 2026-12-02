@@ -1,7 +1,7 @@
 import React from "react";
 import Link from "next/link";
 import { useRouter } from "next/router";
-import { BookOpen, ArrowRight } from "lucide-react";
+import { BookOpen, ArrowRight } from "@/components/icons/hugeicons";
 import { ROUTES } from "@/routes";
 
 export const SiteHeader: React.FC = () => {
@@ -27,7 +27,7 @@ export const SiteHeader: React.FC = () => {
             left: "32px",
             top: "50%",
           }}
-          aria-label="HCMUTE Student Assistant Trang chủ"
+          aria-label="UTEChatBot HCMUTE Trang chủ"
         >
           <BookOpen className="w-[28px] h-[28px] text-white stroke-[2.2]" aria-hidden="true" />
           <span className="font-bold text-[18px] tracking-wide text-white ml-0.5">HCMUTE</span>
@@ -77,7 +77,7 @@ export const SiteHeader: React.FC = () => {
             </span>
             <Link
               href={actionHref}
-              className="inline-flex items-center justify-center gap-2 rounded-full border-[1.5px] border-white/85 text-white text-[14.5px] font-medium hover:bg-white/10 active:scale-95 transition-all outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-navy-950 backdrop-blur-md"
+              className="inline-flex items-center justify-center gap-2 rounded-full border-[1.5px] border-white/85 text-white text-[14.5px] font-medium hover:bg-white/10 active:scale-95 transition-[background-color,transform] duration-150 outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-navy-950 backdrop-blur-md"
               style={{ width: "112px", height: "36px" }}
             >
               <span>{actionText}</span>
@@ -106,7 +106,7 @@ export const SiteHeader: React.FC = () => {
           </span>
           <Link
             href={actionHref}
-            className="inline-flex items-center justify-center gap-1.5 px-3 sm:px-4 py-1.5 rounded-sm border-[1.5px] border-white/85 text-white text-[13px] sm:text-[14px] font-medium hover:bg-white/10 active:scale-95 transition-all outline-none focus-visible:ring-2 focus-visible:ring-white"
+            className="inline-flex items-center justify-center gap-1.5 px-3 sm:px-4 py-1.5 rounded-sm border-[1.5px] border-white/85 text-white text-[13px] sm:text-[14px] font-medium hover:bg-white/10 active:scale-95 transition-[background-color,transform] duration-150 outline-none focus-visible:ring-2 focus-visible:ring-white"
             style={{ height: "36px" }}
           >
             <span>{actionText}</span>

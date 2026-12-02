@@ -1,20 +1,19 @@
-import { Button } from "@/components/ui/button";
 import React from "react";
 import Link from "next/link";
+import { ArrowRight, Check, Mail, User } from "@/components/icons/hugeicons";
+
+import { Button } from "@/components/ui/button";
+import { useRegister, type RegisterSuccessData } from "@/hooks/useRegister";
 import { ROUTES } from "@/routes";
-import {
-  User,
-  Mail,
-  ArrowRight,
-  Check,
-} from "lucide-react";
 
 import { FormField } from "./FormField";
 import { PasswordField } from "./PasswordField";
-import { useRegister } from "@/hooks/useRegister";
 
-interface RegistrationCardProps {
-  onSubmitSuccess?: (data?: { email: string; resendAvailableInSeconds?: number }) => void;
+const PRIMARY_LINK_CLASS =
+  "text-[var(--chat-primary)] hover:text-[var(--chat-primary-hover)] hover:underline transition-colors";
+
+export interface RegistrationCardProps {
+  onSubmitSuccess?: (data?: RegisterSuccessData) => void;
   onSwitchToLogin?: () => void;
 }
 
@@ -39,37 +38,31 @@ export const RegistrationCard: React.FC<RegistrationCardProps> = ({
     handleRegister,
   } = useRegister({ onSubmitSuccess });
 
-
   return (
     <div className="w-full max-w-[600px] flex flex-col z-20 text-slate-900">
       {/* Title */}
       <div className="text-left">
-        <h2 className="text-2xl font-semibold leading-8 tracking-tight text-slate-900">
+        <h2 className="font-display text-2xl font-bold leading-8 tracking-[-0.02em] text-[var(--ink-950)]">
           Tạo tài khoản
         </h2>
 
-        <p className="mt-1.5 text-sm leading-5 text-slate-500">
-          Tạo tài khoản để kết nối với Cố vấn.
+        <p className="mt-1.5 text-sm leading-5 text-[var(--ink-600)]">
+          Tạo tài khoản UTEChatBot để tra cứu và kết nối với cố vấn học tập.
         </p>
       </div>
 
       <form
         onSubmit={handleRegister}
-        className="flex flex-col flex-1"
-        style={{ marginTop: "24px" }}
+        noValidate
+        className="mt-6 flex flex-col flex-1"
       >
         {/* Fields */}
-        <div
-          className="grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2"
-        >
+        <div className="grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2">
           <FormField
             id="fullName"
             label="Họ và tên"
-            placeholder="Nguyễn Văn A"
             value={fullName}
-            onChange={(event) =>
-              setFullName(event.target.value)
-            }
+            onChange={(event) => setFullName(event.target.value)}
             icon={User}
             required
             autoComplete="name"
@@ -80,11 +73,8 @@ export const RegistrationCard: React.FC<RegistrationCardProps> = ({
             id="email"
             label="Email"
             type="email"
-            placeholder="example@hcmute.edu.vn"
             value={email}
-            onChange={(event) =>
-              setEmail(event.target.value)
-            }
+            onChange={(event) => setEmail(event.target.value)}
             icon={Mail}
             required
             autoComplete="email"
@@ -96,9 +86,7 @@ export const RegistrationCard: React.FC<RegistrationCardProps> = ({
             label="Mật khẩu"
             placeholder="Từ 6 ký tự, gồm chữ và số"
             value={password}
-            onChange={(event) =>
-              setPassword(event.target.value)
-            }
+            onChange={(event) => setPassword(event.target.value)}
             required
             autoComplete="new-password"
             disabled={isLoading}
@@ -109,132 +97,92 @@ export const RegistrationCard: React.FC<RegistrationCardProps> = ({
             label="Xác nhận mật khẩu"
             placeholder="Nhập lại mật khẩu"
             value={confirmPassword}
-            onChange={(event) =>
-              setConfirmPassword(
-                event.target.value,
-              )
-            }
+            onChange={(event) => setConfirmPassword(event.target.value)}
             required
             autoComplete="new-password"
             disabled={isLoading}
           />
         </div>
 
-
-        <div className="mt-5 border-t border-slate-200 pt-4">
-          <p className="mb-3 text-[13px] font-medium text-slate-700">
-            Thông tin học tập <span className="font-normal text-slate-500">(không bắt buộc)</span>
-          </p>
-          <div className="grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2">
-            {[
-              { id: "majorId", label: "Ngành học", placeholder: "Chọn ngành học" },
-              { id: "educationSystemId", label: "Hệ đào tạo", placeholder: "Chọn hệ đào tạo" },
-              { id: "cohortId", label: "Khóa đào tạo", placeholder: "Chọn khóa đào tạo" },
-            ].map((field) => (
-              <div key={field.id} className={field.id === "majorId" ? "min-w-0 sm:col-span-2" : "min-w-0"}>
-                <label htmlFor={field.id} className="mb-1.5 block text-[13px] font-medium text-slate-700">
-                  {field.label}
-                </label>
-                <select
-                  id={field.id}
-                  name={field.id}
-                  defaultValue=""
-                  disabled
-                  className="h-11 w-full rounded-lg border border-[#CBD5E1] bg-white px-3 text-sm text-slate-500 outline-none focus:border-[var(--chat-primary)] focus:ring-2 focus:ring-[var(--chat-primary)]/15 disabled:cursor-not-allowed"
-                >
-                  <option value="">{field.placeholder}</option>
-                </select>
-              </div>
-            ))}
-          </div>
-        </div>
-
         {/* Đồng ý điều khoản sử dụng */}
-        <div
-          className="flex items-start gap-2.5"
-          style={{ marginTop: "11px" }}
-        >
-          <button
-            id="registration-consent"
-            type="button"
-            role="checkbox"
-            aria-checked={consent}
-            onClick={() => setConsent((previous) => !previous)}
-            className={`w-[18px] h-[18px] shrink-0 rounded-[4px] mt-0.5 flex items-center justify-center transition-colors cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-blue-400 ${consent
-              ? "bg-[var(--chat-primary)] text-white border-[var(--chat-primary)]"
-              : "border border-slate-300 bg-slate-50 hover:border-slate-400"
-              }`}
-            aria-label="Tôi đồng ý với Điều khoản sử dụng và Chính sách bảo mật"
-          >
-            {consent && (
-              <Check className="w-3.5 h-3.5 stroke-[3]" />
-            )}
-          </button>
+        <div className="mt-4 flex items-start gap-2.5">
+          <div className="relative mt-0.5 flex h-[18px] w-[18px] shrink-0 items-center justify-center">
+            <input
+              id="registration-consent"
+              type="checkbox"
+              checked={consent}
+              onChange={(event) => setConsent(event.target.checked)}
+              disabled={isLoading}
+              aria-labelledby="registration-consent-label"
+              className="peer h-full w-full cursor-pointer appearance-none rounded border border-slate-300 bg-slate-50 transition-colors hover:border-slate-400 checked:border-[var(--chat-primary)] checked:bg-[var(--chat-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--chat-primary)]/40 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-60"
+            />
+            <Check
+              className="pointer-events-none absolute h-3.5 w-3.5 stroke-[3] text-white opacity-0 transition-opacity peer-checked:opacity-100"
+              aria-hidden="true"
+            />
+          </div>
 
-          <label
-            htmlFor="registration-consent"
-            className="text-[12.5px] text-slate-600 leading-snug cursor-pointer select-none"
+          <span
+            id="registration-consent-label"
+            className="text-[12.5px] leading-snug text-slate-600 select-none"
           >
-            Tôi đồng ý với{" "}
-            <Link
-              href={ROUTES.PUBLIC.TERMS}
-              onClick={(event) => event.stopPropagation()}
-              className="text-[var(--chat-primary)] hover:text-[var(--chat-primary-hover)] hover:underline font-medium"
+            <label
+              htmlFor="registration-consent"
+              className={isLoading ? "cursor-not-allowed opacity-60" : "cursor-pointer"}
             >
+              Tôi đồng ý với
+            </label>{" "}
+            <Link href={ROUTES.PUBLIC.TERMS} className={`${PRIMARY_LINK_CLASS} font-medium`}>
               Điều khoản sử dụng
             </Link>{" "}
-            và{" "}
-            <Link
-              href={ROUTES.PUBLIC.PRIVACY}
-              onClick={(event) => event.stopPropagation()}
-              className="text-[var(--chat-primary)] hover:text-[var(--chat-primary-hover)] hover:underline font-medium"
+            <label
+              htmlFor="registration-consent"
+              className={isLoading ? "cursor-not-allowed opacity-60" : "cursor-pointer"}
             >
+              và
+            </label>{" "}
+            <Link href={ROUTES.PUBLIC.PRIVACY} className={`${PRIMARY_LINK_CLASS} font-medium`}>
               Chính sách bảo mật
             </Link>{" "}
-            của HCMUTE Student Assistant
-          </label>
+            <label
+              htmlFor="registration-consent"
+              className={isLoading ? "cursor-not-allowed opacity-60" : "cursor-pointer"}
+            >
+              của UTEChatBot
+            </label>
+          </span>
         </div>
-
 
         {/* Submit */}
-        <div>
-          <Button
-            type="submit"
-            disabled={isLoading}
-            className="bg-[var(--chat-primary)] hover:bg-[var(--chat-primary-hover)] w-full h-[44px] rounded-[7px] text-white font-semibold text-[15px] flex items-center justify-center gap-2 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-blue-400 focus-visible:ring-offset-2 disabled:opacity-70 disabled:cursor-not-allowed shadow-sm"
-            style={{
-              marginTop: "11px",
-            }}
+        <Button
+          type="submit"
+          disabled={isLoading}
+          className="mt-3.5 bg-[var(--chat-primary)] hover:bg-[var(--chat-primary-hover)] w-full h-12 rounded-xl text-white font-semibold text-[15px] flex items-center justify-center gap-2 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--chat-primary)] focus-visible:ring-offset-2 disabled:opacity-70 disabled:cursor-not-allowed shadow-[0_2px_6px_rgba(14,77,164,0.22)]"
+        >
+          <span>{isLoading ? "Đang gửi OTP..." : "Đăng ký tài khoản"}</span>
+
+          {!isLoading && (
+            <ArrowRight className="w-4 h-4 stroke-[2.5]" aria-hidden="true" />
+          )}
+        </Button>
+
+        {successMessage && (
+          <p
+            role="status"
+            className="mt-2.5 p-2 rounded-[7px] text-[13px] bg-emerald-50 border border-emerald-200 text-emerald-700"
           >
-            <span>
-              {isLoading
-                ? "Đang gửi OTP..."
-                : "Đăng ký tài khoản"}
-            </span>
+            {successMessage}
+          </p>
+        )}
 
-            {!isLoading && (
-              <ArrowRight
-                className="w-4 h-4 stroke-[2.5]"
-                aria-hidden="true"
-              />
-            )}
-          </Button>
-
-          {successMessage && (
-            <p className="mt-2.5 p-2 rounded-[7px] text-[13px] bg-emerald-50 border border-emerald-200 text-emerald-700">
-              {successMessage}
-            </p>
-          )}
-
-          {errorMessage && (
-            <p
-              role="alert"
-              className="mt-2.5 p-2 rounded-[7px] text-[13px] bg-red-50 border border-red-200 text-red-700"
-            >
-              {errorMessage}
-            </p>
-          )}
-        </div>
+        {errorMessage && (
+          <p
+            role="alert"
+            className="mt-2.5 p-2 rounded-[7px] text-[13px] bg-red-50 border border-red-200 text-red-700"
+          >
+            {errorMessage}
+          </p>
+        )}
 
         {/* Footer: Already have an account */}
         <div className="mt-2.5 text-center text-[13px] text-slate-600">
@@ -243,14 +191,14 @@ export const RegistrationCard: React.FC<RegistrationCardProps> = ({
             <button
               type="button"
               onClick={onSwitchToLogin}
-              className="text-[var(--chat-primary)] hover:text-[var(--chat-primary-hover)] hover:underline font-semibold cursor-pointer transition-colors"
+              className={`${PRIMARY_LINK_CLASS} font-semibold cursor-pointer`}
             >
               Đăng nhập ngay
             </button>
           ) : (
             <Link
               href={ROUTES.AUTH.LOGIN}
-              className="text-[var(--chat-primary)] hover:text-[var(--chat-primary-hover)] hover:underline font-semibold"
+              className={`${PRIMARY_LINK_CLASS} font-semibold`}
             >
               Đăng nhập ngay
             </Link>

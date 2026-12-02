@@ -1,23 +1,25 @@
-import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
 import React from "react";
 import Link from "next/link";
+import {
+  AlertCircle,
+  ArrowRight,
+  Check,
+  CheckCircle2,
+  Mail,
+  ShieldAlert,
+} from "@/components/icons/hugeicons";
+
+import { FormField } from "@/components/registration/FormField";
+import { PasswordField } from "@/components/registration/PasswordField";
+import { Button } from "@/components/ui/button";
+import { useLogin } from "@/hooks/useLogin";
 import { ROUTES } from "@/routes";
 import { buildVerifyOtpUrl } from "@/routes/paths";
-import {
-  Mail,
-  LockKeyhole,
-  ArrowRight,
-  AlertCircle,
-  CheckCircle2,
-  Eye,
-  EyeOff,
-  Check,
-  ShieldAlert,
-} from "lucide-react";
-import { useLogin } from "@/hooks/useLogin";
 
-interface LoginCardProps {
+const PRIMARY_LINK_CLASS =
+  "text-[var(--chat-primary)] hover:text-[var(--chat-primary-hover)] hover:underline transition-colors";
+
+export interface LoginCardProps {
   onLoginSuccess?: () => void;
   onSwitchToRegister?: () => void;
 }
@@ -27,133 +29,95 @@ export const LoginCard: React.FC<LoginCardProps> = ({
   onSwitchToRegister,
 }) => {
   const {
-    identifier,
-    setIdentifier,
+    email,
+    setEmail,
     password,
     setPassword,
-    showPassword,
-    toggleShowPassword,
     rememberMe,
     setRememberMe,
     isLoading,
     errorMessage,
-    setErrorMessage,
+    clearError,
     successMessage,
     needsVerification,
     handleLogin,
   } = useLogin({ onLoginSuccess });
 
-
-
   return (
     <div className="w-full max-w-[440px] flex flex-col z-20 text-slate-900">
       {/* Title & Subtitle */}
       <div className="text-left">
-        <h2 className="text-2xl font-semibold leading-8 tracking-tight text-slate-900">
+        <h2 className="font-display text-2xl font-bold leading-8 tracking-[-0.02em] text-[var(--ink-950)]">
           Đăng nhập tài khoản
         </h2>
-        <p className="mt-1.5 text-sm leading-5 text-slate-500">
-          Chào mừng bạn trở lại.
+        <p className="mt-1.5 text-sm leading-5 text-[var(--ink-600)]">
+          Chào mừng bạn quay lại UTEChatBot.
         </p>
       </div>
 
-      <form onSubmit={handleLogin} className="flex flex-col flex-1" style={{ marginTop: "24px" }}>
+      <form
+        onSubmit={handleLogin}
+        noValidate
+        className="mt-6 flex flex-col flex-1"
+      >
         <div className="flex flex-col gap-4">
-          {/* Email / MSSV Input */}
-          <div className="w-full">
-            <div className="auth-floating-field relative flex items-center w-full h-[52px] rounded-lg border border-[#CBD5E1] bg-white hover:border-[#94A3B8] focus-within:border-[var(--chat-primary)] focus-within:ring-2 focus-within:ring-[var(--chat-primary)]/15 transition-colors duration-150 motion-reduce:transition-none has-[:disabled]:bg-slate-50 has-[:disabled]:hover:border-[#CBD5E1]">
-              <label
-                htmlFor="login-identifier"
-                className="auth-floating-label"
-              >
-                Email tài khoản
-              </label>
-              <div className="pl-3 pr-2.5 flex items-center pointer-events-none text-slate-600">
-                <Mail className="w-[18px] h-[18px] stroke-[1.8]" aria-hidden="true" />
-              </div>
-              <Input
-                id="login-identifier"
-                name="identifier"
-                type="text"
-                placeholder=" "
-                value={identifier}
-                onChange={(e) => {
-                  setIdentifier(e.target.value);
-                  if (errorMessage) setErrorMessage("");
-                }}
-                disabled={isLoading}
-                required
-                autoComplete="username"
-                className="w-full h-full border-0 rounded-none shadow-none focus-visible:ring-0 focus-visible:border-transparent pr-3 bg-transparent text-sm text-slate-900 placeholder-slate-400 outline-none selection:bg-blue-500"
-              />
-            </div>
-          </div>
+          <FormField
+            id="login-email"
+            label="Email tài khoản"
+            type="email"
+            value={email}
+            onChange={(event) => {
+              setEmail(event.target.value);
+              clearError();
+            }}
+            icon={Mail}
+            required
+            autoComplete="email"
+            disabled={isLoading}
+          />
 
-          {/* Password Input */}
-          <div className="w-full">
-            <div className="auth-floating-field relative flex items-center w-full h-[52px] rounded-lg border border-[#CBD5E1] bg-white hover:border-[#94A3B8] focus-within:border-[var(--chat-primary)] focus-within:ring-2 focus-within:ring-[var(--chat-primary)]/15 transition-colors duration-150 motion-reduce:transition-none has-[:disabled]:bg-slate-50 has-[:disabled]:hover:border-[#CBD5E1]">
-              <label
-                htmlFor="login-password"
-                className="auth-floating-label"
-              >
-                Mật khẩu
-              </label>
-              <div className="pl-3 pr-2.5 flex items-center pointer-events-none text-slate-600">
-                <LockKeyhole className="w-[18px] h-[18px] stroke-[1.8]" aria-hidden="true" />
-              </div>
-              <Input
-                id="login-password"
-                name="password"
-                type={showPassword ? "text" : "password"}
-                placeholder=" "
-                value={password}
-                onChange={(e) => {
-                  setPassword(e.target.value);
-                  if (errorMessage) setErrorMessage("");
-                }}
-                disabled={isLoading}
-                required
-                autoComplete="current-password"
-                className="w-full h-full border-0 rounded-none shadow-none focus-visible:ring-0 focus-visible:border-transparent pr-10 bg-transparent text-sm text-slate-900 placeholder-slate-400 outline-none selection:bg-blue-500"
-              />
-              <button
-                type="button"
-                onClick={toggleShowPassword}
-                className="absolute right-3 p-1 text-slate-600 hover:text-slate-900 transition-colors rounded-sm outline-none focus-visible:ring-1 focus-visible:ring-blue-400 cursor-pointer"
-
-                aria-label={showPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
-              >
-                {showPassword ? (
-                  <EyeOff className="w-[18px] h-[18px] stroke-[1.8]" />
-                ) : (
-                  <Eye className="w-[18px] h-[18px] stroke-[1.8]" />
-                )}
-              </button>
-            </div>
-          </div>
+          <PasswordField
+            id="login-password"
+            label="Mật khẩu"
+            value={password}
+            onChange={(event) => {
+              setPassword(event.target.value);
+              clearError();
+            }}
+            required
+            autoComplete="current-password"
+            disabled={isLoading}
+          />
         </div>
 
-        {/* Options Row: Remember Me & Forgot Password */}
-        <div className="flex items-center justify-between mt-3 text-[13px]">
-          <label className="flex items-center gap-2 cursor-pointer select-none">
-            <button
-              type="button"
-              role="checkbox"
-              aria-checked={rememberMe}
-              onClick={() => setRememberMe(!rememberMe)}
-              className={`w-[17px] h-[17px] rounded-[4px] border flex items-center justify-center transition-colors cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-blue-400 ${rememberMe
-                ? "bg-[var(--chat-primary)] border-[var(--chat-primary)] text-white"
-                : "bg-slate-50 border-slate-300 hover:border-slate-400"
-                }`}
-            >
-              {rememberMe && <Check className="w-3 h-3 stroke-[3]" />}
-            </button>
-            <span className="text-slate-600 font-normal">Ghi nhớ đăng nhập</span>
+        {/* Options Row: Remember Email & Forgot Password */}
+        <div className="mt-3 flex items-center justify-between text-[13px]">
+          <label
+            htmlFor="login-remember-email"
+            className={`flex items-center gap-2 select-none ${
+              isLoading ? "cursor-not-allowed opacity-60" : "cursor-pointer"
+            }`}
+          >
+            <span className="relative flex h-[17px] w-[17px] shrink-0 items-center justify-center">
+              <input
+                id="login-remember-email"
+                type="checkbox"
+                checked={rememberMe}
+                onChange={(event) => setRememberMe(event.target.checked)}
+                disabled={isLoading}
+                className="peer h-full w-full cursor-pointer appearance-none rounded border border-slate-300 bg-slate-50 transition-colors hover:border-slate-400 checked:border-[var(--chat-primary)] checked:bg-[var(--chat-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--chat-primary)]/40 focus-visible:ring-offset-1 disabled:cursor-not-allowed"
+              />
+              <Check
+                className="pointer-events-none absolute h-3 w-3 stroke-[3] text-white opacity-0 transition-opacity peer-checked:opacity-100"
+                aria-hidden="true"
+              />
+            </span>
+            <span className="font-normal text-slate-600">Ghi nhớ email</span>
           </label>
 
           <Link
             href={ROUTES.AUTH.FORGOT_PASSWORD}
-            className="text-[var(--chat-primary)] hover:text-[var(--chat-primary-hover)] hover:underline font-medium text-[13px] transition-colors"
+            className={`${PRIMARY_LINK_CLASS} font-medium text-[13px]`}
           >
             Quên mật khẩu?
           </Link>
@@ -176,10 +140,10 @@ export const LoginCard: React.FC<LoginCardProps> = ({
                   Tài khoản của bạn chưa được kích hoạt?
                 </span>
                 <Link
-                  href={buildVerifyOtpUrl({ email: identifier })}
+                  href={buildVerifyOtpUrl({ email: email.trim() })}
                   className="px-2.5 py-1 rounded-[6px] bg-red-600 hover:bg-red-500 text-white text-[12px] font-semibold transition-colors inline-flex items-center gap-1 shadow-xs"
                 >
-                  <ShieldAlert className="w-3.5 h-3.5" />
+                  <ShieldAlert className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>Xác thực OTP</span>
                 </Link>
               </div>
@@ -198,19 +162,14 @@ export const LoginCard: React.FC<LoginCardProps> = ({
         )}
 
         {/* Primary CTA Submit Button */}
-        <div>
-          <Button
-            type="submit"
-            disabled={isLoading}
-            className="bg-[var(--chat-primary)] hover:bg-[var(--chat-primary-hover)] w-full h-[48px] rounded-[9px] text-white font-semibold text-[15.5px] flex items-center justify-center gap-2 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-blue-400 focus-visible:ring-offset-2 disabled:opacity-70 disabled:cursor-not-allowed shadow-sm"
-            style={{
-              marginTop: "22px",
-            }}
-          >
-            <span>{isLoading ? "Đang đăng nhập..." : "Đăng nhập"}</span>
-            {!isLoading && <ArrowRight className="w-4 h-4 stroke-[2.5]" aria-hidden="true" />}
-          </Button>
-        </div>
+        <Button
+          type="submit"
+          disabled={isLoading}
+          className="mt-[22px] bg-[var(--chat-primary)] hover:bg-[var(--chat-primary-hover)] w-full h-12 rounded-xl text-white font-semibold text-[15px] flex items-center justify-center gap-2 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--chat-primary)] focus-visible:ring-offset-2 disabled:opacity-70 disabled:cursor-not-allowed shadow-[0_2px_6px_rgba(14,77,164,0.24)]"
+        >
+          <span>{isLoading ? "Đang đăng nhập..." : "Đăng nhập"}</span>
+          {!isLoading && <ArrowRight className="w-4 h-4 stroke-[2.2]" aria-hidden="true" />}
+        </Button>
 
         {/* Footer: Don't have an account */}
         <div className="mt-5 text-center text-[13px] text-slate-600">
@@ -219,14 +178,14 @@ export const LoginCard: React.FC<LoginCardProps> = ({
             <button
               type="button"
               onClick={onSwitchToRegister}
-              className="text-[var(--chat-primary)] hover:text-[var(--chat-primary-hover)] hover:underline font-semibold cursor-pointer transition-colors"
+              className={`${PRIMARY_LINK_CLASS} font-semibold cursor-pointer`}
             >
               Đăng ký ngay
             </button>
           ) : (
             <Link
               href={ROUTES.AUTH.REGISTER}
-              className="text-[var(--chat-primary)] hover:text-[var(--chat-primary-hover)] hover:underline font-semibold"
+              className={`${PRIMARY_LINK_CLASS} font-semibold`}
             >
               Đăng ký ngay
             </Link>
@@ -236,3 +195,4 @@ export const LoginCard: React.FC<LoginCardProps> = ({
     </div>
   );
 };
+

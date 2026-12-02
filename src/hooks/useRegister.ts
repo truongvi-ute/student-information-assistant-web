@@ -4,8 +4,13 @@ import { ApiClientError } from "@/lib/api/api-error";
 import { validateRegisterForm } from "@/validations/auth.validation";
 import type { RegisterRequest } from "@/types/auth";
 
-interface UseRegisterOptions {
-  onSubmitSuccess?: (data?: { email: string; resendAvailableInSeconds?: number }) => void;
+export interface RegisterSuccessData {
+  email: string;
+  resendAvailableInSeconds?: number;
+}
+
+export interface UseRegisterOptions {
+  onSubmitSuccess?: (data?: RegisterSuccessData) => void;
 }
 
 export function useRegister(options?: UseRegisterOptions) {

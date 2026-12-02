@@ -1,8 +1,7 @@
-import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
 import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/router";
+import { motion, AnimatePresence } from "framer-motion";
 import {
   Mail,
   ArrowRight,
@@ -13,12 +12,15 @@ import {
   LockKeyhole,
   Check,
   ShieldCheck,
-} from "lucide-react";
-import { motion, AnimatePresence } from "framer-motion";
-import { ROUTES } from "@/routes";
-import { useForgotPassword } from "@/hooks/useForgotPassword";
+} from "@/components/icons/hugeicons";
+
+import { Button } from "@/components/ui/button";
 import { OtpInput } from "@/components/otp/OtpInput";
+import { FormField } from "@/components/registration/FormField";
 import { PasswordField } from "@/components/registration/PasswordField";
+import { useForgotPassword } from "@/hooks/useForgotPassword";
+import { ROUTES } from "@/routes";
+import { buildLoginUrl } from "@/routes/paths";
 
 export const ForgotPasswordCard: React.FC = () => {
   const router = useRouter();
@@ -26,6 +28,7 @@ export const ForgotPasswordCard: React.FC = () => {
     step,
     email,
     isLoading,
+    isResending,
     error,
     setError,
     successMessage,
@@ -47,13 +50,20 @@ export const ForgotPasswordCard: React.FC = () => {
   // Handler bước 1: Gửi OTP
   const handleEmailSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    await requestOtp(inputEmail);
+    const ok = await requestOtp(inputEmail);
+    if (ok) {
+      setOtpValue("");
+    }
   };
 
   // Handler bước 2: Xác thực OTP
   const handleOtpSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    await verifyOtp(otpValue);
+    const ok = await verifyOtp(otpValue);
+    if (ok) {
+      setNewPassword("");
+      setConfirmPassword("");
+    }
   };
 
   // Handler bước 3: Đặt lại mật khẩu
@@ -78,7 +88,7 @@ export const ForgotPasswordCard: React.FC = () => {
       case "RESET":
         return {
           title: "Đặt lại mật khẩu",
-          subtitle: "Thiết lập mật khẩu mới cho tài khoản HCMUTE Student Assistant.",
+          subtitle: "Thiết lập mật khẩu mới cho tài khoản UTEChatBot HCMUTE.",
         };
       case "SUCCESS":
         return {
@@ -94,10 +104,10 @@ export const ForgotPasswordCard: React.FC = () => {
     <div className="w-full max-w-[440px] flex flex-col z-20 text-slate-900">
       {/* Tiêu đề & phụ đề */}
       <div className="text-left">
-        <h2 className="text-2xl font-semibold leading-8 tracking-tight text-slate-900">
+        <h2 className="font-display text-2xl font-bold leading-8 tracking-[-0.02em] text-[#0B1A33]">
           {header.title}
         </h2>
-        <p className="mt-1.5 text-sm leading-5 text-slate-500">
+        <p className="mt-1.5 text-sm leading-5 text-[#4E617D]">
           {header.subtitle}
         </p>
       </div>
@@ -108,7 +118,7 @@ export const ForgotPasswordCard: React.FC = () => {
           role="alert"
           className="mt-4 p-3 rounded-[7px] bg-red-50 border border-red-200 text-red-700 text-[13px] flex items-start gap-2.5 backdrop-blur-sm animate-fadeIn"
         >
-          <AlertCircle className="w-4 h-4 shrink-0 text-red-600 mt-0.5" />
+          <AlertCircle className="w-4 h-4 shrink-0 text-red-600 mt-0.5" aria-hidden="true" />
           <div className="flex-1 leading-snug">{error}</div>
         </div>
       )}
@@ -119,7 +129,7 @@ export const ForgotPasswordCard: React.FC = () => {
           role="status"
           className="mt-4 p-3 rounded-[7px] bg-emerald-50 border border-emerald-200 text-emerald-700 text-[13px] flex items-start gap-2.5 backdrop-blur-sm"
         >
-          <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600 mt-0.5" />
+          <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600 mt-0.5" aria-hidden="true" />
           <div className="flex-1 leading-snug">{successMessage}</div>
         </div>
       )}
@@ -135,48 +145,38 @@ export const ForgotPasswordCard: React.FC = () => {
               animate={{ opacity: 1, x: 0 }}
               exit={{ opacity: 0, x: -20 }}
               onSubmit={handleEmailSubmit}
+              noValidate
               className="flex flex-col gap-4"
             >
-              <div>
-                <div className="auth-floating-field relative flex items-center w-full h-[52px] rounded-lg border border-[#CBD5E1] bg-white hover:border-[#94A3B8] focus-within:border-[var(--chat-primary)] focus-within:ring-2 focus-within:ring-[var(--chat-primary)]/15 transition-colors duration-150 motion-reduce:transition-none has-[:disabled]:bg-slate-50 has-[:disabled]:hover:border-[#CBD5E1]">
-                  <label htmlFor="fp-email" className="auth-floating-label">
-                    Email sinh viên HCMUTE
-                  </label>
-                  <div className="pl-3 pr-2.5 flex items-center pointer-events-none text-slate-600">
-                    <Mail className="w-[18px] h-[18px] stroke-[1.8]" />
-                  </div>
-                  <Input
-                    id="fp-email"
-                    type="email"
-                    autoComplete="email"
-                    placeholder=" "
-                    value={inputEmail}
-                    onChange={(e) => {
-                      setInputEmail(e.target.value);
-                      if (error) setError(null);
-                    }}
-                    disabled={isLoading}
-                  required
-                    autoFocus
-                    className="w-full h-full border-0 rounded-none shadow-none focus-visible:ring-0 focus-visible:border-transparent pr-3 bg-transparent text-sm text-slate-900 placeholder-slate-400 outline-none selection:bg-blue-500"
-                  />
-                </div>
-              </div>
+              <FormField
+                id="fp-email"
+                label="Email sinh viên HCMUTE"
+                type="email"
+                value={inputEmail}
+                onChange={(e) => {
+                  setInputEmail(e.target.value);
+                  if (error) setError(null);
+                }}
+                icon={Mail}
+                required
+                autoComplete="email"
+                disabled={isLoading}
+              />
 
               <Button
                 type="submit"
                 disabled={isLoading}
-                className="w-full h-[42px] mt-1 rounded-[7px] bg-[var(--chat-primary)] hover:bg-[var(--chat-primary-hover)] text-white font-medium text-[14px] flex items-center justify-center gap-2 transition-all shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
+                className="w-full h-11 mt-1 rounded-xl bg-[#0E4DA4] hover:bg-[#0A3C82] text-white font-semibold text-[14.5px] flex items-center justify-center gap-2 transition-[background-color,box-shadow,opacity] duration-150 shadow-[0_2px_6px_rgba(14,77,164,0.22)] disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {isLoading ? (
                   <>
-                    <RotateCw className="w-4 h-4 animate-spin" />
+                    <RotateCw className="w-4 h-4 animate-spin" aria-hidden="true" />
                     <span>Đang gửi mã...</span>
                   </>
                 ) : (
                   <>
                     <span>Gửi mã xác nhận</span>
-                    <ArrowRight className="w-4 h-4" />
+                    <ArrowRight className="w-4 h-4" aria-hidden="true" />
                   </>
                 )}
               </Button>
@@ -184,9 +184,9 @@ export const ForgotPasswordCard: React.FC = () => {
               <div className="text-center mt-3">
                 <Link
                   href={ROUTES.AUTH.LOGIN}
-                  className="text-[13px] text-blue-600 hover:text-blue-300 transition-colors inline-flex items-center gap-1.5"
+                  className="text-[13.5px] font-medium text-[#0E4DA4] hover:text-[#0A3C82] hover:underline transition-colors duration-150 inline-flex items-center gap-1.5"
                 >
-                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>Quay lại trang Đăng nhập</span>
                 </Link>
               </div>
@@ -205,34 +205,34 @@ export const ForgotPasswordCard: React.FC = () => {
             >
               <div className="flex flex-col items-center">
                 <div className="w-full mb-2">
-                  <label className="block text-center text-[13px] font-medium text-slate-700 mb-2">
+                  <p className="block text-center text-[13px] font-medium text-slate-700 mb-2">
                     Nhập mã 6 chữ số
-                  </label>
+                  </p>
                   <OtpInput
                     value={otpValue}
                     onChange={(val) => {
                       setOtpValue(val);
                       if (error) setError(null);
                     }}
-                    disabled={isLoading}
+                    disabled={isLoading || isResending}
                     isError={Boolean(error)}
                   />
                 </div>
 
                 <div className="mt-3 text-center">
                   {cooldown > 0 ? (
-                    <span className="text-[12.5px] text-slate-600">
-                      Gửi lại mã sau <strong className="text-blue-600 font-mono">{formatCooldown()}</strong>
+                    <span className="text-[13px] text-[#4E617D]">
+                      Gửi lại mã sau <strong className="text-[#0E4DA4] font-semibold tabular-nums">{formatCooldown()}</strong>
                     </span>
                   ) : (
                     <button
                       type="button"
                       onClick={resendOtp}
-                      disabled={isLoading}
-                      className="text-[12.5px] text-blue-600 hover:text-blue-300 transition-colors font-medium hover:underline flex items-center gap-1 mx-auto"
+                      disabled={isResending || isLoading}
+                      className="text-[13px] text-[#0E4DA4] hover:text-[#0A3C82] transition-colors duration-150 font-semibold hover:underline flex items-center gap-1 mx-auto cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                     >
-                      <RotateCw className="w-3 h-3" />
-                      <span>Gửi lại mã OTP</span>
+                      <RotateCw className={`w-3 h-3 ${isResending ? "animate-spin" : ""}`} aria-hidden="true" />
+                      <span>{isResending ? "Đang gửi lại..." : "Gửi lại mã OTP"}</span>
                     </button>
                   )}
                 </div>
@@ -241,17 +241,17 @@ export const ForgotPasswordCard: React.FC = () => {
               <div className="flex flex-col gap-2.5">
                 <Button
                   type="submit"
-                  disabled={isLoading || otpValue.length !== 6}
-                  className="w-full h-[42px] rounded-[7px] bg-[var(--chat-primary)] hover:bg-[var(--chat-primary-hover)] text-white font-medium text-[14px] flex items-center justify-center gap-2 transition-all shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
+                  disabled={isLoading || isResending || otpValue.length !== 6}
+                  className="w-full h-11 rounded-xl bg-[#0E4DA4] hover:bg-[#0A3C82] text-white font-semibold text-[14.5px] flex items-center justify-center gap-2 transition-[background-color,box-shadow,opacity] duration-150 shadow-[0_2px_6px_rgba(14,77,164,0.22)] disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {isLoading ? (
                     <>
-                      <RotateCw className="w-4 h-4 animate-spin" />
+                      <RotateCw className="w-4 h-4 animate-spin" aria-hidden="true" />
                       <span>Đang xác thực...</span>
                     </>
                   ) : (
                     <>
-                      <ShieldCheck className="w-4 h-4" />
+                      <ShieldCheck className="w-4 h-4" aria-hidden="true" />
                       <span>Xác thực OTP</span>
                     </>
                   )}
@@ -259,10 +259,14 @@ export const ForgotPasswordCard: React.FC = () => {
 
                 <button
                   type="button"
-                  onClick={goBack}
-                  className="w-full h-[36px] rounded-[7px] bg-slate-50 hover:bg-slate-100 text-slate-600 hover:text-slate-900 text-[13px] flex items-center justify-center gap-1.5 transition-all"
+                  onClick={() => {
+                    setOtpValue("");
+                    goBack();
+                  }}
+                  disabled={isLoading || isResending}
+                  className="w-full h-10 rounded-xl border border-[#DCE4F0] bg-[#EEF3FA] hover:bg-[#DCE4F0] text-[#3B4D66] hover:text-[#0B1A33] text-[13.5px] font-medium flex items-center justify-center gap-1.5 transition-colors duration-150 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>Thay đổi email</span>
                 </button>
               </div>
@@ -277,12 +281,12 @@ export const ForgotPasswordCard: React.FC = () => {
               animate={{ opacity: 1, x: 0 }}
               exit={{ opacity: 0, x: -20 }}
               onSubmit={handleResetSubmit}
+              noValidate
               className="flex flex-col gap-4"
             >
               <PasswordField
                 id="fp-new-password"
                 label="Mật khẩu mới"
-                placeholder=" "
                 value={newPassword}
                 onChange={(e) => {
                   setNewPassword(e.target.value);
@@ -297,7 +301,6 @@ export const ForgotPasswordCard: React.FC = () => {
               <PasswordField
                 id="fp-confirm-password"
                 label="Xác nhận mật khẩu mới"
-                placeholder=" "
                 value={confirmPassword}
                 onChange={(e) => {
                   setConfirmPassword(e.target.value);
@@ -313,7 +316,12 @@ export const ForgotPasswordCard: React.FC = () => {
               <div className="p-2.5 rounded-[7px] bg-slate-50 border border-slate-200 text-[12px] text-slate-600 flex flex-col gap-1">
                 <span className="font-semibold text-slate-700">Yêu cầu bảo mật:</span>
                 <span className="flex items-center gap-1.5">
-                  <Check className={`w-3.5 h-3.5 ${newPassword.length >= 6 ? "text-emerald-600" : "text-slate-500"}`} />
+                  <Check
+                    className={`w-3.5 h-3.5 ${
+                      newPassword.length >= 6 && newPassword.length <= 72 ? "text-emerald-600" : "text-slate-500"
+                    }`}
+                    aria-hidden="true"
+                  />
                   Từ 6 đến 72 ký tự
                 </span>
                 <span className="flex items-center gap-1.5">
@@ -321,6 +329,7 @@ export const ForgotPasswordCard: React.FC = () => {
                     className={`w-3.5 h-3.5 ${
                       /[a-zA-Z]/.test(newPassword) && /\d/.test(newPassword) ? "text-emerald-600" : "text-slate-500"
                     }`}
+                    aria-hidden="true"
                   />
                   Chứa ít nhất 1 chữ cái và 1 chữ số
                 </span>
@@ -329,16 +338,16 @@ export const ForgotPasswordCard: React.FC = () => {
               <Button
                 type="submit"
                 disabled={isLoading}
-                className="w-full h-[42px] mt-1 rounded-[7px] bg-[var(--chat-primary)] hover:bg-[var(--chat-primary-hover)] text-white font-medium text-[14px] flex items-center justify-center gap-2 transition-all shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
+                className="w-full h-11 mt-1 rounded-xl bg-[#0E4DA4] hover:bg-[#0A3C82] text-white font-semibold text-[14.5px] flex items-center justify-center gap-2 transition-[background-color,box-shadow,opacity] duration-150 shadow-[0_2px_6px_rgba(14,77,164,0.22)] disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {isLoading ? (
                   <>
-                    <RotateCw className="w-4 h-4 animate-spin" />
+                    <RotateCw className="w-4 h-4 animate-spin" aria-hidden="true" />
                     <span>Đang cập nhật...</span>
                   </>
                 ) : (
                   <>
-                    <LockKeyhole className="w-4 h-4" />
+                    <LockKeyhole className="w-4 h-4" aria-hidden="true" />
                     <span>Đổi mật khẩu</span>
                   </>
                 )}
@@ -354,21 +363,21 @@ export const ForgotPasswordCard: React.FC = () => {
               animate={{ opacity: 1, scale: 1 }}
               className="flex flex-col items-center text-center gap-4 py-4"
             >
-              <div className="w-16 h-16 rounded-full bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-600 shadow-sm">
-                <CheckCircle2 className="w-8 h-8" />
+              <div className="w-16 h-16 rounded-full bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-600 shadow-xs">
+                <CheckCircle2 className="w-8 h-8" aria-hidden="true" />
               </div>
 
-              <p className="text-[13.5px] text-slate-600 max-w-[280px]">
+              <p className="text-[14px] text-[#4E617D] max-w-[300px]">
                 Bạn có thể đăng nhập ngay bây giờ bằng mật khẩu mới vừa thiết lập.
               </p>
 
               <Button
                 type="button"
-                onClick={() => router.push(ROUTES.AUTH.LOGIN)}
-                className="w-full h-[42px] rounded-[7px] bg-[var(--chat-primary)] hover:bg-[var(--chat-primary-hover)] text-white font-medium text-[14px] flex items-center justify-center gap-2 transition-all shadow-sm"
+                onClick={() => router.push(buildLoginUrl({ email }))}
+                className="w-full h-11 rounded-xl bg-[#0E4DA4] hover:bg-[#0A3C82] text-white font-semibold text-[14.5px] flex items-center justify-center gap-2 transition-[background-color,box-shadow] duration-150 shadow-[0_2px_6px_rgba(14,77,164,0.22)]"
               >
                 <span>Đăng nhập ngay</span>
-                <ArrowRight className="w-4 h-4" />
+                <ArrowRight className="w-4 h-4" aria-hidden="true" />
               </Button>
             </motion.div>
           )}

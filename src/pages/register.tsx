@@ -9,7 +9,7 @@ const RegistrationView = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="w-full min-h-screen bg-[#071a3d]" />
+      <div className="w-full min-h-screen bg-[#F6F8FC]" />
     ),
   }
 );
@@ -18,10 +18,10 @@ export default function RegisterPage() {
   return (
     <>
       <Head>
-        <title>Tạo tài khoản — HCMUTE Student Assistant</title>
+        <title>Tạo tài khoản | UTEChatBot HCMUTE</title>
         <meta
           name="description"
-          content="Đăng ký tài khoản HCMUTE Student Assistant — Nền tảng hỗ trợ tra cứu thông tin và giải đáp thắc mắc."
+          content="Đăng ký tài khoản UTEChatBot HCMUTE — Nền tảng hỗ trợ tra cứu thông tin và giải đáp thắc mắc."
           key="description"
         />
       </Head>

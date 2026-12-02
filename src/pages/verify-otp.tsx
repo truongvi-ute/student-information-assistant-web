@@ -7,7 +7,7 @@ const OtpView = dynamic(
     ssr: false,
     loading: () => (
       <div
-        className="w-full min-h-screen bg-[#071a3d]"
+        className="w-full min-h-screen bg-[#F6F8FC]"
         suppressHydrationWarning
       />
     ),
@@ -18,10 +18,10 @@ export default function VerifyOtpPage() {
   return (
     <>
       <Head>
-        <title>Xác thực mã OTP — HCMUTE Student Assistant</title>
+        <title>Xác thực mã OTP | UTEChatBot HCMUTE</title>
         <meta
           name="description"
-          content="Nhập mã xác thực OTP gồm 6 chữ số để kích hoạt tài khoản HCMUTE Student Assistant."
+          content="Nhập mã xác thực OTP gồm 6 chữ số để kích hoạt tài khoản UTEChatBot HCMUTE."
         />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
       </Head>
