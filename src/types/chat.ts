@@ -116,9 +116,18 @@ export type ChatConversationItem = {
   partnerLastReadAt?: string | null;
 };
 
+export type ChatMessageResponse = Omit<ChatMessageEvent, "type">;
+
+export type ForwardAiMessageRequest = {
+  advisorId: string;
+  sourceAiMessageId: string;
+  note?: string;
+  clientMessageId: string;
+};
+
 export type ChatHistoryResponse = {
   conversationId?: string | null;
-  messages: Omit<ChatMessageEvent, "type">[];
+  messages: ChatMessageResponse[];
   hasNext: boolean;
   partnerLastReadAt?: string | null;
   myLastReadAt?: string | null;

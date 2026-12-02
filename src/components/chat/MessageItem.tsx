@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import { AlertCircle, Check, CheckCheck, Loader2, MoreHorizontal, RotateCcw, Trash2 } from "@/components/icons/hugeicons";
 import { UserAvatar } from "@/components/shared/UserAvatar";
+import { ForwardedAiMessageCard } from "./ForwardedAiMessageCard";
 import type { ChatUiMessage } from "@/types/chat";
 
 export type MessageDisplayStatus = "sending" | "sent" | "read" | "failed" | null;
@@ -96,6 +97,8 @@ export function MessageItem({
     Boolean(message.messageId) &&
     !message.messageId.startsWith("temp:") &&
     Boolean(onRequestHideForMe || onRequestRecall);
+  const hasForwardedContext =
+    message.messageType === "FORWARDED_AI" && Boolean(message.forwardedContext);
 
   const spacingClass = isGroupStart ? "mt-5 first:mt-0" : "mt-[3px]";
 
@@ -157,7 +160,16 @@ export function MessageItem({
                 isGroupStart ? "rounded-tl-[var(--radius-bubble-tail)]" : "rounded-l-[var(--radius-xs)]"
               }`}
             >
-              {message.message}
+              {hasForwardedContext && message.forwardedContext ? (
+                <ForwardedAiMessageCard
+                  message={message.message}
+                  context={message.forwardedContext}
+                  isMe={false}
+                  compact={compact}
+                />
+              ) : (
+                message.message
+              )}
             </div>
             {!isGroupStart && formattedTime && (
               <span className="shrink-0 select-none text-[11.5px] text-[var(--ink-subtle)] tabular-nums opacity-0 transition-opacity duration-[120ms] group-hover/msg:opacity-100 group-focus-within/msg:opacity-100">
@@ -260,7 +272,16 @@ export function MessageItem({
                   }`
           }`}
         >
-          {message.message}
+          {hasForwardedContext && message.forwardedContext ? (
+            <ForwardedAiMessageCard
+              message={message.message}
+              context={message.forwardedContext}
+              isMe={true}
+              compact={compact}
+            />
+          ) : (
+            message.message
+          )}
         </div>
       </div>
 

@@ -18,6 +18,7 @@ export interface AiMessageResponse {
   content: string;
   citations: AiCitationResponse[];
   sentAt: string;
+  replyToMessageId?: string | null;
 }
 
 export interface AiConversationResponse {
@@ -73,6 +74,7 @@ export interface ChatbotMessage {
   citations: AiCitationResponse[];
   sentAt?: string;
   isPending?: boolean;
+  replyToMessageId?: string | null;
 }
 
 export interface ChatbotConversation {

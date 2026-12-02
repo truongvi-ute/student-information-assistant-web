@@ -8,6 +8,7 @@ import {
   BookOpen,
   FileText,
   Loader2,
+  MessageUser,
   PanelLeft,
   Plus,
   X,
@@ -18,6 +19,7 @@ import { ConsultationDock } from "@/components/chat/ConsultationDock";
 import { BotAvatar } from "@/components/shared/BotAvatar";
 import { ChatbotComposer } from "./ChatbotComposer";
 import { DocumentHighlightViewerModal } from "./DocumentHighlightViewerModal";
+import { ForwardToAdvisorModal } from "./ForwardToAdvisorModal";
 import { MarkdownMessage } from "./MarkdownMessage";
 import { RagThinkingIndicator } from "./RagThinkingIndicator";
 import { groupCitationsByDocument, ReferencePanel } from "./ReferencePanel";
@@ -25,7 +27,8 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useChatbot } from "@/contexts/ChatbotContext";
 import { useConsultation } from "@/contexts/ConsultationContext";
 import { useViewportTier } from "@/hooks/useViewportTier";
-import type { AiCitationResponse } from "@/types/chatbot";
+import type { ChatContact } from "@/types/chat";
+import type { AiCitationResponse, ChatbotMessage } from "@/types/chatbot";
 
 function formatChatbotTime(isoString?: string): string {
   if (!isoString) return "";
@@ -68,7 +71,13 @@ export function ChatbotContainer() {
   const isAdmin = user?.role?.toUpperCase() === "ADMIN";
   const { isSidebarOpen, openSidebar } = useAppLayout();
   const { isDockCapable, isWideDesktop } = useViewportTier();
-  const { isDockOpen, openConsultationDock, closeConsultationDock } = useConsultation();
+  const {
+    isDockOpen,
+    openConsultationDock,
+    closeConsultationDock,
+    handleSelectAdvisorFromDialog,
+    refreshConversations,
+  } = useConsultation();
   const isStudentDockEnabled = user?.role === "STUDENT" && isDockCapable;
   const {
     activeConversation,
@@ -129,6 +138,22 @@ export function ChatbotContainer() {
     hitChunks: AiCitationResponse[];
     focusedChunk?: AiCitationResponse | null;
   } | null>(null);
+  const [forwardingTarget, setForwardingTarget] = useState<{
+    aiMessage: ChatbotMessage;
+    questionContent: string | null;
+  } | null>(null);
+
+  const handleForwardSuccess = (advisor: ChatContact) => {
+    setForwardingTarget(null);
+    handleSelectAdvisorFromDialog(advisor);
+    refreshConversations({ silent: true });
+    if (isStudentDockEnabled) {
+      setIsReferenceOpen(false);
+      openConsultationDock();
+    } else {
+      void router.push(ROUTES.PORTAL.CHAT);
+    }
+  };
   const contentRef = useRef<HTMLDivElement>(null);
   const previousView = useRef<{
     id: string | undefined;
@@ -559,6 +584,38 @@ export function ChatbotContainer() {
                             </button>
                           </div>
                         )}
+                        {authPromptReason === null && (
+                          <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                            <button
+                              type="button"
+                              disabled={!message.replyToMessageId}
+                              title={
+                                message.replyToMessageId
+                                  ? "Chuyển tiếp cặp hỏi đáp này tới cố vấn học tập"
+                                  : "Câu trả lời cũ chưa liên kết câu hỏi nên không thể chuyển tiếp"
+                              }
+                              onClick={() => {
+                                if (!message.replyToMessageId) return;
+                                const linkedQuestion = messages?.find(
+                                  (item) => item.id === message.replyToMessageId,
+                                );
+                                setForwardingTarget({
+                                  aiMessage: message,
+                                  questionContent: linkedQuestion?.content ?? null,
+                                });
+                              }}
+                              className="inline-flex items-center gap-1.5 rounded-[var(--radius-sm)] border border-[#DCE4F0] bg-white px-2.5 py-1 text-[12.5px] font-medium text-[#3B4D66] transition-colors hover:border-[#0E4DA4] hover:bg-[#E7EFFB]/70 hover:text-[#0E4DA4] disabled:cursor-not-allowed disabled:opacity-55 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+                            >
+                              <MessageUser className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                              <span>Chuyển tiếp tới tư vấn viên</span>
+                            </button>
+                            {!message.replyToMessageId && (
+                              <span className="text-[11.5px] text-[var(--ink-subtle)]">
+                                Tin nhắn cũ không khả dụng để chuyển tiếp
+                              </span>
+                            )}
+                          </div>
+                        )}
                         </div>
                       </div>
                     </motion.div>
@@ -677,6 +734,17 @@ export function ChatbotContainer() {
           hitChunks={previewDocument.hitChunks}
           focusedChunk={previewDocument.focusedChunk}
           onClose={() => setPreviewDocument(null)}
+        />
+      )}
+
+      {forwardingTarget && (
+        <ForwardToAdvisorModal
+          key={forwardingTarget.aiMessage.id}
+          open={true}
+          onClose={() => setForwardingTarget(null)}
+          sourceAiMessage={forwardingTarget.aiMessage}
+          sourceQuestionContent={forwardingTarget.questionContent}
+          onSuccess={handleForwardSuccess}
         />
       )}
     </div>

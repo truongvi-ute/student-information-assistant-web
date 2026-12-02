@@ -4,6 +4,8 @@ import type {
   ChatConversationItem,
   ChatDepartment,
   ChatHistoryResponse,
+  ChatMessageResponse,
+  ForwardAiMessageRequest,
   MarkChatReadRequest,
   MarkChatReadResponse,
 } from "@/types/chat";
@@ -36,5 +38,9 @@ export const chatService = {
 
   recallMessage(messageId: string): Promise<void> {
     return apiClient.post<void>(`/chat/messages/${encodeURIComponent(messageId)}/recall`);
+  },
+
+  forwardAiMessage(payload: ForwardAiMessageRequest): Promise<ChatMessageResponse> {
+    return apiClient.post<ChatMessageResponse>("/chat/forwards", payload);
   },
 };
