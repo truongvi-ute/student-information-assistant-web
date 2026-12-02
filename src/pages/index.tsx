@@ -6,10 +6,10 @@ export default function HomePage() {
   return (
     <>
       <Head>
-        <title>HCMUTE Student Assistant — Trợ lý thông tin sinh viên</title>
+        <title>UTEChatBot | Trợ lý thông tin sinh viên HCMUTE</title>
         <meta
           name="description"
-          content="Chào mừng bạn đến với trợ lý thông tin sinh viên HCMUTE. Mọi điều cần biết cho hành trình học tập của bạn, bắt đầu từ đây."
+          content="Tra cứu quy chế đào tạo, chuẩn đầu ra ngoại ngữ, chương trình học và kết nối cố vấn học tập HCMUTE kèm trích dẫn văn bản gốc."
         />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
       </Head>
