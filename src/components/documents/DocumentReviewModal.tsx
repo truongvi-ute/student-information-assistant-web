@@ -16,7 +16,7 @@ import {
   Loader2,
   RefreshCw,
   X,
-} from "lucide-react";
+} from "@/components/icons/hugeicons";
 import { Button } from "@/components/ui/button";
 import { PdfHighlightViewer } from "@/components/chatbot/PdfHighlightViewer";
 import { ApiClientError } from "@/lib/api/api-error";
@@ -34,6 +34,14 @@ import {
   DocumentRequestTypeBadge,
   isPdfDocument,
 } from "./DocumentStatusBadges";
+import {
+  DOC_BTN_MODAL_DANGER,
+  DOC_BTN_MODAL_PRIMARY,
+  DOC_BTN_MODAL_REJECT_OUTLINE,
+  DOC_BTN_MODAL_SECONDARY,
+  DOC_MODAL_OVERLAY,
+  DOC_MODAL_TEXTAREA,
+} from "./documentTableStyles";
 
 export interface DocumentReviewModalProps {
   open: boolean;
@@ -43,6 +51,7 @@ export interface DocumentReviewModalProps {
   documentLoadError: string | null;
   onRetryLoadDocument: () => void;
   onClose: () => void;
+  onRequestDiscontinuation?: () => void;
   onApprove?: (request: DocumentRagRequestResponse) => Promise<void> | void;
   onReject?: (
     request: DocumentRagRequestResponse,
@@ -126,7 +135,7 @@ const markdownComponents: Components = {
     </blockquote>
   ),
   pre: ({ children }) => (
-    <pre className="my-2 overflow-x-auto rounded-lg bg-[#0F172A] p-3 text-xs text-[#F8FAFC]">
+    <pre className="scrollbar-navy my-2 overflow-x-auto rounded-lg bg-[#0F172A] p-3 text-xs text-[#F8FAFC]">
       {children}
     </pre>
   ),
@@ -208,6 +217,7 @@ function DocumentReviewModalContent({
   documentLoadError,
   onRetryLoadDocument,
   onClose,
+  onRequestDiscontinuation,
   onApprove,
   onReject,
   onReviewConflict,
@@ -777,7 +787,7 @@ function DocumentReviewModalContent({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/50 p-2 sm:p-4 backdrop-blur-[1px]"
+      className={`${DOC_MODAL_OVERLAY} p-2 sm:p-4`}
       onClick={handleRequestClose}
       role="dialog"
       aria-modal="true"
@@ -785,21 +795,21 @@ function DocumentReviewModalContent({
     >
       <div
         ref={modalRef}
-        className="flex h-[94dvh] sm:h-[90dvh] w-full max-w-5xl flex-col overflow-hidden rounded-xl sm:rounded-2xl border border-[#E2E8F0] bg-white shadow-xl"
+        className="doc-modal-panel flex h-[94dvh] sm:h-[90dvh] w-full max-w-5xl flex-col overflow-hidden rounded-[var(--radius-md)] border border-[var(--border-card-flat)] border-t-2 border-t-[var(--navy-950)] bg-white [box-shadow:var(--shadow-floating)]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <header className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2E8F0] bg-[#F8FAFC] px-4 py-3 sm:px-5">
+        <header className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-card-flat)] bg-[var(--surface-subtle)] px-6 py-4">
           <div className="flex min-w-0 flex-1 items-start gap-2.5">
             <FileText
-              className="mt-0.5 h-5 w-5 shrink-0 text-[#1D4ED8]"
+              className="mt-0.5 h-5 w-5 shrink-0 text-[var(--cobalt-start)]"
               aria-hidden="true"
             />
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <h3
                   id="document-review-modal-title"
-                  className="truncate text-sm font-semibold text-[#0F172A] sm:text-base"
+                  className="font-display truncate text-base font-bold text-[var(--ink-950)] sm:text-lg"
                 >
                   {modalTitle}
                 </h3>
@@ -810,7 +820,7 @@ function DocumentReviewModalContent({
                   <DocumentRequestStatusBadge status={request.status} />
                 )}
               </div>
-              <p className="mt-0.5 truncate text-xs text-[#64748B]">
+              <p className="mt-0.5 truncate text-[12.5px] text-[var(--ink-subtle)]">
                 {doc
                   ? `${doc.originalFilename} · ${formatFileSize(doc.sizeBytes)}`
                   : isDocumentLoading
@@ -898,7 +908,7 @@ function DocumentReviewModalContent({
             aria-label="Thông tin tài liệu"
             className="border-b border-[#E2E8F0] bg-white p-4 lg:w-80 lg:shrink-0 lg:overflow-y-auto lg:border-r lg:border-b-0"
           >
-            <h4 className="text-xs font-semibold uppercase tracking-wide text-[#475569]">
+            <h4 className="font-display text-xs font-semibold text-[#3B4D66]">
               Thông tin tài liệu
             </h4>
 
@@ -1257,22 +1267,22 @@ function DocumentReviewModalContent({
 
         {/* Footer */}
         {canReviewDecision ? (
-          <footer className="border-t border-[#E2E8F0] bg-white px-4 py-3 sm:px-5">
+          <footer className="border-t border-[var(--border-card-flat)] bg-[var(--surface-subtle)] px-6 py-4">
             {!isRejectFormOpen && decisionError && (
               <div
                 role="alert"
-                className="mb-3 rounded-lg border border-[#FECACA] bg-[#FEF2F2] px-3 py-2 text-xs text-[#B91C1C]"
+                className="mb-3 rounded-[var(--radius-sm)] border border-[var(--status-error-fg)]/35 bg-[var(--status-error-bg)] px-3.5 py-2 text-[13px] font-medium text-[var(--status-error-fg)]"
               >
                 {decisionError}
               </div>
             )}
 
             {isRejectFormOpen ? (
-              <form onSubmit={handleRejectSubmit} className="space-y-2.5">
+              <form onSubmit={handleRejectSubmit} className="space-y-3">
                 {activeRejectError && (
                   <div
                     role="alert"
-                    className="rounded-lg border border-[#FECACA] bg-[#FEF2F2] px-3 py-2 text-xs text-[#B91C1C]"
+                    className="rounded-[var(--radius-sm)] border border-[var(--status-error-fg)]/35 bg-[var(--status-error-bg)] px-3.5 py-2 text-[13px] font-medium text-[var(--status-error-fg)]"
                   >
                     {activeRejectError}
                   </div>
@@ -1281,9 +1291,9 @@ function DocumentReviewModalContent({
                 <div>
                   <label
                     htmlFor="document-reject-reason"
-                    className="mb-1 block text-xs font-medium text-[#0F172A]"
+                    className="mb-1.5 block text-[13px] font-semibold text-[var(--ink-950)]"
                   >
-                    Lý do từ chối <span className="text-[#B91C1C]">*</span>
+                    Lý do từ chối <span className="text-[var(--status-error-fg)]">*</span>
                   </label>
                   <textarea
                     id="document-reject-reason"
@@ -1297,68 +1307,61 @@ function DocumentReviewModalContent({
                       onClearDecisionError?.();
                     }}
                     placeholder="Nhập lý do để Tư vấn viên nắm rõ và điều chỉnh..."
-                    className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-xs text-[#0F172A] placeholder:text-[#94A3B8] focus:border-[#1D4ED8] focus:outline-none disabled:opacity-50"
+                    className={DOC_MODAL_TEXTAREA}
                   />
                 </div>
 
                 <div className="flex flex-wrap items-center justify-end gap-2">
-                  <Button
+                  <button
                     type="button"
-                    variant="outline"
-                    size="sm"
                     disabled={isSubmitting}
                     onClick={() => {
                       setIsRejectFormOpen(false);
                       setLocalRejectError(null);
                       onClearDecisionError?.();
                     }}
+                    className={DOC_BTN_MODAL_SECONDARY}
                   >
                     Quay lại
-                  </Button>
-                  <Button
+                  </button>
+                  <button
                     type="submit"
-                    variant="destructive"
-                    size="sm"
                     disabled={isSubmitting}
-                    className="gap-1.5"
+                    className={DOC_BTN_MODAL_DANGER}
                   >
                     {submittingAction === "REJECT" && (
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
                     )}
                     <span>Xác nhận từ chối</span>
-                  </Button>
+                  </button>
                 </div>
               </form>
             ) : (
               <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
-                <p className="text-[11px] text-[#64748B]">{approvalFooterHint}</p>
+                <p className="text-[12.5px] text-[var(--ink-subtle)]">{approvalFooterHint}</p>
                 <div className="flex flex-wrap items-center justify-end gap-2 shrink-0">
-                  <Button
+                  <button
                     type="button"
-                    variant="outline"
-                    size="sm"
                     disabled={isSubmitting}
                     onClick={handleRequestClose}
+                    className={DOC_BTN_MODAL_SECONDARY}
                   >
                     Đóng
-                  </Button>
-                  <Button
+                  </button>
+                  <button
                     type="button"
-                    variant="outline"
-                    size="sm"
                     disabled={isSubmitting || isDocumentLoading}
                     onClick={handleOpenRejectForm}
-                    className="gap-1.5 border-[#FCA5A5] text-[#B91C1C] hover:bg-[#FEF2F2]"
+                    className={DOC_BTN_MODAL_REJECT_OUTLINE}
                   >
                     <X className="h-3.5 w-3.5" />
                     <span>Từ chối</span>
-                  </Button>
-                  <Button
+                  </button>
+                  <button
                     type="button"
-                    size="sm"
                     disabled={!canApprove}
                     onClick={handleApproveClick}
-                    className="gap-1.5 bg-[#15803D] text-white hover:bg-[#166534]"
+                    className={DOC_BTN_MODAL_PRIMARY}
                   >
                     {submittingAction === "APPROVE" ? (
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -1366,21 +1369,29 @@ function DocumentReviewModalContent({
                       <Check className="h-3.5 w-3.5" />
                     )}
                     <span>Phê duyệt</span>
-                  </Button>
+                  </button>
                 </div>
               </div>
             )}
           </footer>
         ) : (
-          <footer className="flex justify-end border-t border-[#E2E8F0] bg-white px-4 py-3 sm:px-5">
-            <Button
+          <footer className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-[var(--border-card-flat)] bg-[var(--surface-subtle)] px-6 py-4">
+            {onRequestDiscontinuation && (
+              <button
+                type="button"
+                onClick={onRequestDiscontinuation}
+                className={DOC_BTN_MODAL_REJECT_OUTLINE}
+              >
+                Đề nghị ngừng sử dụng
+              </button>
+            )}
+            <button
               type="button"
-              variant="outline"
-              size="sm"
               onClick={handleRequestClose}
+              className={DOC_BTN_MODAL_SECONDARY}
             >
               Đóng
-            </Button>
+            </button>
           </footer>
         )}
       </div>

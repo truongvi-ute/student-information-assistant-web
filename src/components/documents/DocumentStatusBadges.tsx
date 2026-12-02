@@ -7,7 +7,7 @@ import {
   FileClock,
   Loader2,
   XCircle,
-} from "lucide-react";
+} from "@/components/icons/hugeicons";
 import type {
   DocumentLifecycleStatus,
   DocumentRagRequestResponse,
@@ -207,6 +207,89 @@ export function isPdfDocument(
   return false;
 }
 
+/**
+ * Badge 5 trạng thái vận hành hợp nhất khớp 1:1 với DocumentPipelineBar.
+ */
+export function DocumentUnifiedStatusBadge({
+  lifecycleStatus,
+  ragStatus,
+  tooltip,
+}: {
+  lifecycleStatus: DocumentLifecycleStatus;
+  ragStatus: DocumentRagStatus;
+  tooltip?: string;
+}) {
+  if (lifecycleStatus === "ARCHIVED" || ragStatus === "DISABLED") {
+    return (
+      <span
+        title={tooltip}
+        className="inline-flex items-center gap-1.5 rounded-[var(--radius-xs)] bg-[var(--status-archived-bg)] px-2 py-0.5 text-[12px] font-semibold text-[var(--status-archived-fg)] whitespace-nowrap"
+      >
+        <Archive className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+        <span>Ngừng sử dụng</span>
+      </span>
+    );
+  }
+
+  if (lifecycleStatus === "ACTIVE" && ragStatus === "READY") {
+    return (
+      <span
+        title={tooltip}
+        className="inline-flex items-center gap-1.5 rounded-[var(--radius-xs)] bg-[var(--status-active-bg)] px-2 py-0.5 text-[12px] font-semibold text-[var(--status-active-fg)] whitespace-nowrap"
+      >
+        <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+        <span>Đang hoạt động</span>
+      </span>
+    );
+  }
+
+  if (lifecycleStatus === "DRAFT" && ragStatus === "PROCESSING") {
+    return (
+      <span
+        title={tooltip}
+        className="inline-flex items-center gap-1.5 rounded-[var(--radius-xs)] bg-[var(--status-processing-bg)] px-2 py-0.5 text-[12px] font-semibold text-[var(--status-processing-fg)] whitespace-nowrap"
+      >
+        <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" aria-hidden="true" />
+        <span>Đang nạp RAG</span>
+      </span>
+    );
+  }
+
+  if (lifecycleStatus === "DRAFT" && ragStatus === "FAILED") {
+    return (
+      <span
+        title={tooltip}
+        className="inline-flex items-center gap-1.5 rounded-[var(--radius-xs)] bg-[var(--status-error-bg)] px-2 py-0.5 text-[12px] font-semibold text-[var(--status-error-fg)] whitespace-nowrap"
+      >
+        <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+        <span>Lỗi nạp RAG</span>
+      </span>
+    );
+  }
+
+  if (lifecycleStatus === "DRAFT" && ragStatus === "NOT_INDEXED") {
+    return (
+      <span
+        title={tooltip}
+        className="inline-flex items-center gap-1.5 rounded-[var(--radius-xs)] bg-[var(--status-draft-bg)] px-2 py-0.5 text-[12px] font-semibold text-[var(--status-draft-fg)] whitespace-nowrap"
+      >
+        <FileClock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+        <span>Bản nháp</span>
+      </span>
+    );
+  }
+
+  return (
+    <span
+      title={tooltip}
+      className="inline-flex items-center gap-1 text-[12px] font-medium text-[var(--ink-subtle)] whitespace-nowrap"
+    >
+      <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+      <span>Chưa sẵn sàng</span>
+    </span>
+  );
+}
+
 export function DocumentLifecycleBadge({
   status,
 }: {
@@ -215,22 +298,22 @@ export function DocumentLifecycleBadge({
   switch (status) {
     case "ACTIVE":
       return (
-        <span className="inline-flex items-center gap-1 rounded border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700 whitespace-nowrap">
-          <CheckCircle2 className="h-3 w-3 shrink-0" aria-hidden="true" />
+        <span className="inline-flex items-center gap-1.5 rounded-[var(--radius-xs)] bg-[var(--status-active-bg)] px-2 py-0.5 text-[12px] font-semibold text-[var(--status-active-fg)] whitespace-nowrap">
+          <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           <span>Hoạt động</span>
         </span>
       );
     case "DRAFT":
       return (
-        <span className="inline-flex items-center gap-1 rounded border border-amber-200 bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800 whitespace-nowrap">
-          <FileClock className="h-3 w-3 shrink-0" aria-hidden="true" />
+        <span className="inline-flex items-center gap-1.5 rounded-[var(--radius-xs)] bg-[var(--status-draft-bg)] px-2 py-0.5 text-[12px] font-semibold text-[var(--status-draft-fg)] whitespace-nowrap">
+          <FileClock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           <span>Bản nháp</span>
         </span>
       );
     case "ARCHIVED":
       return (
-        <span className="inline-flex items-center gap-1 rounded border border-slate-200 bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700 whitespace-nowrap">
-          <Archive className="h-3 w-3 shrink-0" aria-hidden="true" />
+        <span className="inline-flex items-center gap-1.5 rounded-[var(--radius-xs)] bg-[var(--status-archived-bg)] px-2 py-0.5 text-[12px] font-semibold text-[var(--status-archived-fg)] whitespace-nowrap">
+          <Archive className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           <span>Lưu trữ</span>
         </span>
       );
@@ -249,44 +332,44 @@ export function DocumentProcessingBadge({
   switch (info.code) {
     case "READY":
       return (
-        <span className="inline-flex items-center gap-1 rounded border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700 whitespace-nowrap">
-          <CheckCircle2 className="h-3 w-3 shrink-0" aria-hidden="true" />
+        <span className="inline-flex items-center gap-1 text-[12px] font-medium text-[var(--status-active-fg)] whitespace-nowrap">
+          <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           <span>{info.label}</span>
         </span>
       );
     case "PROCESSING":
       return (
-        <span className="inline-flex items-center gap-1 rounded border border-blue-200 bg-blue-50 px-2 py-0.5 text-xs font-medium text-blue-700 whitespace-nowrap">
-          <Loader2 className="h-3 w-3 shrink-0 animate-spin" aria-hidden="true" />
+        <span className="inline-flex items-center gap-1.5 rounded-[var(--radius-xs)] bg-[var(--status-processing-bg)] px-2 py-0.5 text-[12px] font-semibold text-[var(--status-processing-fg)] whitespace-nowrap">
+          <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" aria-hidden="true" />
           <span>{info.label}</span>
         </span>
       );
     case "FAILED":
       return (
-        <span className="inline-flex items-center gap-1 rounded border border-red-200 bg-red-50 px-2 py-0.5 text-xs font-medium text-red-700 whitespace-nowrap">
-          <AlertCircle className="h-3 w-3 shrink-0" aria-hidden="true" />
+        <span className="inline-flex items-center gap-1.5 rounded-[var(--radius-xs)] bg-[var(--status-error-bg)] px-2 py-0.5 text-[12px] font-semibold text-[var(--status-error-fg)] whitespace-nowrap">
+          <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           <span>{info.label}</span>
         </span>
       );
     case "STOPPED":
       return (
-        <span className="inline-flex items-center gap-1 rounded border border-slate-200 bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600 whitespace-nowrap">
-          <Ban className="h-3 w-3 shrink-0" aria-hidden="true" />
+        <span className="inline-flex items-center gap-1 text-[12px] font-medium text-[var(--status-archived-fg)] whitespace-nowrap">
+          <Ban className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           <span>{info.label}</span>
         </span>
       );
     case "UNCONFIRMED":
       return (
-        <span className="inline-flex items-center gap-1 rounded border border-amber-200 bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800 whitespace-nowrap">
-          <AlertCircle className="h-3 w-3 shrink-0" aria-hidden="true" />
+        <span className="inline-flex items-center gap-1 text-[12px] font-medium text-[var(--ink-subtle)] whitespace-nowrap">
+          <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           <span>{info.label}</span>
         </span>
       );
     case "NOT_INDEXED":
     default:
       return (
-        <span className="inline-flex items-center gap-1 rounded border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs font-medium text-slate-700 whitespace-nowrap">
-          <Clock className="h-3 w-3 shrink-0" aria-hidden="true" />
+        <span className="inline-flex items-center gap-1 text-[12px] font-medium text-[var(--ink-subtle)] whitespace-nowrap">
+          <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           <span>{info.label}</span>
         </span>
       );
@@ -301,22 +384,22 @@ export function DocumentRequestStatusBadge({
   switch (status) {
     case "PENDING":
       return (
-        <span className="inline-flex items-center gap-1 rounded border border-amber-200 bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800 whitespace-nowrap">
-          <Clock className="h-3 w-3 shrink-0" aria-hidden="true" />
+        <span className="inline-flex items-center gap-1.5 rounded-[var(--radius-xs)] bg-[var(--status-pending-bg)] px-2 py-0.5 text-[12px] font-semibold text-[var(--status-pending-fg)] whitespace-nowrap">
+          <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           <span>Chờ duyệt</span>
         </span>
       );
     case "APPROVED":
       return (
-        <span className="inline-flex items-center gap-1 rounded border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700 whitespace-nowrap">
-          <CheckCircle2 className="h-3 w-3 shrink-0" aria-hidden="true" />
+        <span className="inline-flex items-center gap-1 text-[12px] font-medium text-[var(--status-active-fg)] whitespace-nowrap">
+          <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           <span>Đã duyệt</span>
         </span>
       );
     case "REJECTED":
       return (
-        <span className="inline-flex items-center gap-1 rounded border border-red-200 bg-red-50 px-2 py-0.5 text-xs font-medium text-red-700 whitespace-nowrap">
-          <XCircle className="h-3 w-3 shrink-0" aria-hidden="true" />
+        <span className="inline-flex items-center gap-1.5 rounded-[var(--radius-xs)] bg-[var(--status-error-bg)] px-2 py-0.5 text-[12px] font-semibold text-[var(--status-error-fg)] whitespace-nowrap">
+          <XCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           <span>Đã từ chối</span>
         </span>
       );
@@ -331,19 +414,19 @@ export function DocumentRequestTypeBadge({
   switch (type) {
     case "ADD":
       return (
-        <span className="inline-flex items-center rounded border border-slate-200 bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700 whitespace-nowrap">
+        <span className="inline-flex items-center rounded-[var(--radius-xs)] border border-[var(--border-card-flat)] bg-[var(--surface-subtle)] px-2 py-0.5 text-[11.5px] font-medium text-[var(--ink-muted-hero)] whitespace-nowrap">
           Thêm mới
         </span>
       );
     case "UPDATE":
       return (
-        <span className="inline-flex items-center rounded border border-slate-200 bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700 whitespace-nowrap">
+        <span className="inline-flex items-center rounded-[var(--radius-xs)] border border-[var(--border-card-flat)] bg-[var(--surface-subtle)] px-2 py-0.5 text-[11.5px] font-medium text-[var(--ink-muted-hero)] whitespace-nowrap">
           Cập nhật
         </span>
       );
     case "DELETE":
       return (
-        <span className="inline-flex items-center rounded border border-slate-200 bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700 whitespace-nowrap">
+        <span className="inline-flex items-center rounded-[var(--radius-xs)] bg-[var(--status-error-bg)] px-2 py-0.5 text-[11.5px] font-semibold text-[var(--status-error-fg)] whitespace-nowrap">
           Ngừng sử dụng
         </span>
       );

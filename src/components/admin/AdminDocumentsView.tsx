@@ -1,5 +1,6 @@
 import { useState, useMemo, useEffect, useCallback, useRef } from "react";
 import { useRouter } from "next/router";
+import { motion, useReducedMotion } from "framer-motion";
 import {
   Search,
   X,
@@ -9,11 +10,15 @@ import {
   Loader2,
   Eye,
   RefreshCw,
-} from "lucide-react";
+} from "@/components/icons/hugeicons";
 import { useAuth } from "@/contexts/AuthContext";
 import { DocumentReviewModal } from "@/components/documents/DocumentReviewModal";
 import { DocumentChangeReviewModal } from "@/components/documents/DocumentChangeReviewModal";
-import { DocumentUpdateRequestModal } from "@/components/documents/DocumentUpdateRequestModal";
+import {
+  DocumentPipelineBar,
+  matchesDocumentStageFilter,
+  type DocumentStageFilter,
+} from "@/components/documents/DocumentPipelineBar";
 import {
   DocumentLifecycleBadge,
   DocumentProcessingBadge,
@@ -23,12 +28,26 @@ import {
 import { documentService } from "@/services/document.service";
 import { ApiClientError } from "@/lib/api/api-error";
 import type {
-  CreateDocumentUpdateRequestPayload,
   DocumentItem,
   DocumentRagRequestResponse,
-  DocumentLifecycleStatus,
 } from "@/types/document";
 import { formatFileSize } from "@/validations/document.validation";
+import {
+  DOC_BTN_HEADER_SECONDARY,
+  DOC_BTN_MOBILE_MODIFIER,
+  DOC_BTN_ROW_NEUTRAL,
+  DOC_BTN_ROW_PRIMARY,
+  DOC_CARD_SURFACE,
+  DOC_EMPTY_STATE_CARD,
+  DOC_ERROR_STATE_CARD,
+  DOC_MOBILE_CARD,
+  DOC_SEARCH_INPUT,
+  DOC_TABLE_BODY,
+  DOC_TABLE_CELL,
+  DOC_TABLE_HEAD,
+  DOC_TABLE_HEAD_CELL,
+  DOC_TABLE_ROW,
+} from "@/components/documents/documentTableStyles";
 
 type AdminDocTab = "REPOSITORY" | "PENDING_REQUESTS";
 
@@ -39,6 +58,7 @@ type ReviewTarget =
 export function AdminDocumentsView() {
   const { user } = useAuth();
   const router = useRouter();
+  const shouldReduceMotion = useReducedMotion();
   const activeTab: AdminDocTab =
     router.query.tab === "requests" ? "PENDING_REQUESTS" : "REPOSITORY";
 
@@ -61,17 +81,11 @@ export function AdminDocumentsView() {
   const [isRequestsLoading, setIsRequestsLoading] = useState(true);
   const [requestsError, setRequestsError] = useState<string | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
-  const [draftToEdit, setDraftToEdit] = useState<DocumentItem | null>(null);
-  const [isSavingDraft, setIsSavingDraft] = useState(false);
-  const [draftError, setDraftError] = useState<string | null>(null);
-  const savingDraftRef = useRef(false);
   const retryingRef = useRef(false);
   const [isRetrying, setIsRetrying] = useState(false);
 
   const [searchQuery, setSearchQuery] = useState("");
-  const [lifecycleFilter, setLifecycleFilter] = useState<
-    "ALL" | DocumentLifecycleStatus
-  >("ALL");
+  const [stageFilter, setStageFilter] = useState<DocumentStageFilter>("ALL");
 
   const [bannerMessage, setBannerMessage] = useState<{
     text: string;
@@ -254,11 +268,9 @@ export function AdminDocumentsView() {
         !q ||
         doc.title.toLowerCase().includes(q) ||
         doc.originalFilename.toLowerCase().includes(q);
-      const matchStatus =
-        lifecycleFilter === "ALL" || doc.lifecycleStatus === lifecycleFilter;
-      return matchSearch && matchStatus;
+      return matchSearch && matchesDocumentStageFilter(doc, stageFilter);
     });
-  }, [documents, searchQuery, lifecycleFilter]);
+  }, [documents, searchQuery, stageFilter]);
 
   if (user && user.role !== "ADMIN") {
     return (
@@ -290,49 +302,7 @@ export function AdminDocumentsView() {
     await reloadAfterConflict();
   };
 
-  const handleSaveDraft = async (payload: CreateDocumentUpdateRequestPayload) => {
-    if (!draftToEdit || savingDraftRef.current) return;
-    savingDraftRef.current = true;
-    setIsSavingDraft(true);
-    setDraftError(null);
-    try {
-      await documentService.updateDraft(draftToEdit.documentId, payload);
-      setDraftToEdit(null);
-      await fetchDocuments();
-    } catch (error) {
-      if (error instanceof ApiClientError && error.status === 409) {
-        setDraftToEdit(null);
-        await reloadAfterConflict();
-      } else {
-        setDraftError("Không thể lưu bản nháp. Vui lòng thử lại.");
-      }
-    } finally {
-      savingDraftRef.current = false;
-      setIsSavingDraft(false);
-    }
-  };
-
-  const renderEditDraft = (doc: DocumentItem) => {
-    if (doc.lifecycleStatus !== "DRAFT" || doc.ragStatus !== "NOT_INDEXED" ||
-        isRequestsLoading || requestsError ||
-        requests.some((request) => request.documentId === doc.documentId && request.status === "PENDING")) {
-      return null;
-    }
-    return (
-      <button
-        type="button"
-        onClick={() => {
-          setDraftError(null);
-          setDraftToEdit(doc);
-        }}
-        className="mr-2 rounded border border-slate-200 px-2.5 py-1 text-xs font-medium hover:bg-slate-50"
-      >
-        Sửa bản nháp
-      </button>
-    );
-  };
-
-  const renderRetryRag = (doc: DocumentItem) => {
+  const renderRetryRag = (doc: DocumentItem, fullWidth = false) => {
     if (doc.lifecycleStatus !== "DRAFT" || doc.ragStatus !== "FAILED") return null;
 
     return (
@@ -358,7 +328,7 @@ export function AdminDocumentsView() {
             setIsRetrying(false);
           }
         }}
-        className="mr-2 rounded border border-slate-200 px-2.5 py-1 text-xs font-medium hover:bg-slate-50 disabled:opacity-50"
+        className={`${DOC_BTN_ROW_NEUTRAL} ${fullWidth ? DOC_BTN_MOBILE_MODIFIER : ""}`}
       >
         Xử lý lại
       </button>
@@ -495,23 +465,26 @@ export function AdminDocumentsView() {
     if (doc) {
       return (
         <p
-          className="mt-0.5 max-w-[280px] truncate font-mono text-[11px] text-slate-500"
+          className="mt-1 truncate text-[12.5px] font-medium text-[var(--ink-muted-hero)]"
           title={doc.originalFilename}
         >
-          {doc.originalFilename} · {formatFileSize(doc.sizeBytes)} ·{" "}
-          {doc.allowDownload ? "Cho phép tải" : "Không tải"}
+          {doc.originalFilename}{" "}
+          <span className="whitespace-nowrap text-[var(--ink-subtle)]">
+            · {formatFileSize(doc.sizeBytes)} ·{" "}
+            {doc.allowDownload ? "Cho phép tải" : "Không tải"}
+          </span>
         </p>
       );
     }
     if (isDocumentsLoading) {
       return (
-        <p className="mt-0.5 text-[11px] text-slate-400">
+        <p className="mt-0.5 text-[12px] text-[var(--ink-subtle)]">
           Đang tải thông tin tệp...
         </p>
       );
     }
     return (
-      <p className="mt-0.5 text-[11px] text-red-600">Chưa có thông tin tệp</p>
+      <p className="mt-0.5 text-[12px] text-[var(--status-error-fg)]">Chưa có thông tin tệp</p>
     );
   };
 
@@ -545,10 +518,10 @@ export function AdminDocumentsView() {
         {/* Header */}
         <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
           <div>
-            <h2 className="text-lg font-semibold text-slate-900 sm:text-xl">
+            <h2 className="font-display text-[22px] font-bold tracking-[-0.015em] text-[var(--ink-950)] sm:text-2xl">
               Kho tài liệu đào tạo
             </h2>
-            <p className="mt-0.5 text-xs text-slate-500">
+            <p className="mt-1 text-[13px] text-[var(--ink-muted-hero)]">
               Quản lý tài liệu và xét duyệt các yêu cầu từ Tư vấn viên.
             </p>
           </div>
@@ -556,7 +529,7 @@ export function AdminDocumentsView() {
             type="button"
             disabled={isRefreshing || isDocumentsLoading || isRequestsLoading}
             onClick={() => void handleRefresh()}
-            className="inline-flex self-start items-center justify-center gap-1.5 rounded border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 shadow-xs transition-colors hover:bg-slate-50 disabled:opacity-50 sm:self-auto"
+            className={`self-start sm:self-auto ${DOC_BTN_HEADER_SECONDARY}`}
           >
             <RefreshCw
               className={`h-3.5 w-3.5 ${isRefreshing ? "animate-spin" : ""}`}
@@ -568,32 +541,30 @@ export function AdminDocumentsView() {
         {bannerMessage && (
           <div
             role={bannerMessage.type === "error" ? "alert" : "status"}
-            className={`flex items-center justify-between gap-2 rounded border px-3.5 py-2 text-xs ${
+            className={`flex items-center justify-between gap-2 rounded-[var(--radius-sm)] border px-4 py-2.5 text-[13px] ${
               bannerMessage.type === "success"
-                ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                ? "border-[var(--status-active-fg)]/30 bg-[var(--status-active-bg)] text-[var(--status-active-fg)]"
                 : bannerMessage.type === "info"
-                  ? "border-amber-200 bg-amber-50 text-amber-800"
-                  : "border-red-200 bg-red-50 text-red-700"
+                  ? "border-[var(--citation-amber-border)] bg-[var(--citation-amber-bg)] text-[var(--citation-amber-text)]"
+                  : "border-[var(--status-error-fg)]/35 bg-[var(--status-error-bg)] text-[var(--status-error-fg)]"
             }`}
           >
             <div className="flex items-center gap-2">
               {bannerMessage.loading ? (
-                <Loader2 className="h-4 w-4 shrink-0 animate-spin text-amber-700" />
+                <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
               ) : bannerMessage.type === "success" ? (
-                <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
-              ) : bannerMessage.type === "info" ? (
-                <AlertCircle className="h-4 w-4 shrink-0 text-amber-700" />
+                <CheckCircle2 className="h-4 w-4 shrink-0" />
               ) : (
-                <AlertCircle className="h-4 w-4 shrink-0 text-red-600" />
+                <AlertCircle className="h-4 w-4 shrink-0" />
               )}
-              <span>{bannerMessage.text}</span>
+              <span className="font-medium">{bannerMessage.text}</span>
             </div>
             <div className="flex shrink-0 items-center gap-2.5">
               {bannerMessage.retryConflict && (
                 <button
                   type="button"
                   onClick={() => void reloadAfterConflict()}
-                  className="font-medium text-red-700 underline hover:text-red-800"
+                  className="font-semibold underline hover:brightness-90 cursor-pointer"
                 >
                   Thử lại
                 </button>
@@ -605,7 +576,7 @@ export function AdminDocumentsView() {
                   setBannerMessage(null);
                 }}
                 aria-label="Đóng thông báo"
-                className="text-slate-400 hover:text-slate-600"
+                className="rounded-md p-1 text-current/70 hover:text-current cursor-pointer"
               >
                 <X className="h-3.5 w-3.5" />
               </button>
@@ -614,83 +585,106 @@ export function AdminDocumentsView() {
         )}
 
         {/* Tabs */}
-        <div className="flex border-b border-slate-200">
+        <div className="flex border-b border-[var(--border-card-flat)]">
           <button
             type="button"
             onClick={() => setActiveTab("REPOSITORY")}
-            className={`border-b-2 px-4 py-2 text-xs font-medium transition-colors ${
+            className={`relative px-4 py-2.5 text-[13.5px] font-semibold transition-colors duration-[120ms] cursor-pointer ${
               activeTab === "REPOSITORY"
-                ? "border-blue-600 text-blue-600"
-                : "border-transparent text-slate-500 hover:text-slate-700"
+                ? "text-[var(--cobalt-start)]"
+                : "text-[var(--ink-muted-hero)] hover:text-[var(--ink-950)]"
             }`}
           >
-            Kho tài liệu ({documents.length})
+            <span>
+              Kho tài liệu (<span className="tabular-nums">{documents.length}</span>)
+            </span>
+            {activeTab === "REPOSITORY" && (
+              <motion.span
+                layoutId="admin-docs-tab-indicator"
+                transition={{
+                  duration: shouldReduceMotion ? 0 : 0.16,
+                  ease: [0.22, 1, 0.36, 1],
+                }}
+                aria-hidden="true"
+                className="absolute inset-x-0 bottom-0 h-[2px] bg-[var(--cobalt-start)]"
+              />
+            )}
           </button>
           <button
             type="button"
             onClick={() => setActiveTab("PENDING_REQUESTS")}
-            className={`border-b-2 px-4 py-2 text-xs font-medium transition-colors ${
+            className={`relative inline-flex items-center gap-1.5 px-4 py-2.5 text-[13.5px] font-semibold transition-colors duration-[120ms] cursor-pointer ${
               activeTab === "PENDING_REQUESTS"
-                ? "border-blue-600 text-blue-600"
-                : "border-transparent text-slate-500 hover:text-slate-700"
+                ? "text-[var(--cobalt-start)]"
+                : "text-[var(--ink-muted-hero)] hover:text-[var(--ink-950)]"
             }`}
           >
-            Yêu cầu chờ duyệt ({requests.length})
+            <span>Yêu cầu chờ duyệt</span>
+            <span
+              className={`inline-flex h-5 min-w-5 items-center justify-center rounded-[var(--radius-xs)] px-1.5 text-[11px] font-semibold tabular-nums ${
+                requests.length > 0
+                  ? "bg-[var(--cobalt-start)] text-white"
+                  : "bg-[var(--surface-subtle)] text-[var(--ink-subtle)]"
+              }`}
+            >
+              {requests.length}
+            </span>
+            {activeTab === "PENDING_REQUESTS" && (
+              <motion.span
+                layoutId="admin-docs-tab-indicator"
+                transition={{
+                  duration: shouldReduceMotion ? 0 : 0.16,
+                  ease: [0.22, 1, 0.36, 1],
+                }}
+                aria-hidden="true"
+                className="absolute inset-x-0 bottom-0 h-[2px] bg-[var(--cobalt-start)]"
+              />
+            )}
           </button>
         </div>
 
         {activeTab === "REPOSITORY" ? (
           <>
-            {/* Bộ lọc & Tìm kiếm */}
-            <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
-              <div className="relative flex-1">
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+            {/* Thanh vòng đời 5 trạng thái & Tìm kiếm */}
+            <div className="space-y-3">
+              <DocumentPipelineBar
+                documents={documents}
+                activeFilter={stageFilter}
+                onSelectFilter={setStageFilter}
+                layoutIdPrefix="admin-docs"
+              />
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--ink-subtle)]" />
                 <input
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Tìm theo tên tài liệu hoặc tên tệp..."
-                  className="w-full rounded border border-slate-200 bg-white py-1.5 pl-8 pr-3 text-xs text-slate-800 placeholder-slate-400 focus:border-blue-500 focus:outline-none"
+                  className={DOC_SEARCH_INPUT}
                 />
               </div>
-
-              <select
-                aria-label="Lọc theo vòng đời tài liệu"
-                value={lifecycleFilter}
-                onChange={(e) =>
-                  setLifecycleFilter(
-                    e.target.value as "ALL" | DocumentLifecycleStatus
-                  )
-                }
-                className="rounded border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700 focus:border-blue-500 focus:outline-none"
-              >
-                <option value="ALL">Tất cả vòng đời</option>
-                <option value="DRAFT">Bản nháp</option>
-                <option value="ACTIVE">Hoạt động</option>
-                <option value="ARCHIVED">Lưu trữ</option>
-              </select>
             </div>
 
             {isDocumentsLoading ? (
-              <div className="rounded border border-slate-200 bg-white px-4 py-8 text-center text-xs text-slate-500">
+              <div className={DOC_EMPTY_STATE_CARD}>
                 <div className="inline-flex items-center gap-2">
-                  <Loader2 className="h-4 w-4 animate-spin text-blue-600" />
+                  <Loader2 className="h-4 w-4 animate-spin text-[var(--cobalt-start)]" />
                   <span>Đang tải kho tài liệu...</span>
                 </div>
               </div>
             ) : documentsError ? (
-              <div className="rounded border border-red-200 bg-red-50 px-4 py-6 text-center text-xs text-red-600">
+              <div className={DOC_ERROR_STATE_CARD}>
                 <p>{documentsError}</p>
                 <button
                   type="button"
                   onClick={() => void fetchDocuments()}
-                  className="mt-2 text-xs font-medium text-blue-600 hover:underline"
+                  className="mt-2 font-semibold text-[var(--cobalt-start)] hover:underline cursor-pointer"
                 >
                   Thử lại
                 </button>
               </div>
             ) : filteredDocuments.length === 0 ? (
-              <div className="rounded border border-slate-200 bg-white px-4 py-8 text-center text-xs text-slate-500">
+              <div className={DOC_EMPTY_STATE_CARD}>
                 {documents.length === 0
                   ? "Kho tài liệu hiện đang trống."
                   : "Không tìm thấy tài liệu phù hợp."}
@@ -698,112 +692,120 @@ export function AdminDocumentsView() {
             ) : (
               <>
                 {/* Mobile Card List */}
-                <div className="space-y-3 md:hidden">
-                  {filteredDocuments.map((doc) => (
-                    <div
-                      key={doc.documentId}
-                      className="space-y-3 rounded border border-slate-200 bg-white p-4"
-                    >
-                      <div>
-                        <p className="text-sm font-medium text-slate-900 break-words">
-                          {doc.title}
-                        </p>
-                        <p className="mt-0.5 font-mono text-[11px] text-slate-500 break-all">
-                          {doc.originalFilename} ·{" "}
-                          {formatFileSize(doc.sizeBytes)}
-                        </p>
-                        {doc.description && (
-                          <p className="mt-1 line-clamp-2 text-xs text-slate-500">
-                            {doc.description}
+                <div className="space-y-3 @4xl:hidden">
+                  {filteredDocuments.map((doc) => {
+                    const retryButton = renderRetryRag(doc, true);
+                    return (
+                      <div
+                        key={doc.documentId}
+                        className={DOC_MOBILE_CARD}
+                      >
+                        <div>
+                          <p className="text-[14px] font-semibold text-[var(--ink-950)] [overflow-wrap:anywhere]">
+                            {doc.title}
                           </p>
-                        )}
-                      </div>
+                          <p className="mt-1 text-[12.5px] font-medium text-[var(--ink-muted-hero)] [overflow-wrap:anywhere]">
+                            {doc.originalFilename}{" "}
+                            <span className="whitespace-nowrap text-[var(--ink-subtle)]">
+                              · {formatFileSize(doc.sizeBytes)}
+                            </span>
+                          </p>
+                          {doc.description && (
+                            <p className="mt-1 line-clamp-2 text-[13px] text-[var(--ink-muted-hero)]">
+                              {doc.description}
+                            </p>
+                          )}
+                        </div>
 
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <DocumentLifecycleBadge status={doc.lifecycleStatus} />
-                        <DocumentProcessingBadge
-                          lifecycleStatus={doc.lifecycleStatus}
-                          ragStatus={doc.ragStatus}
-                        />
-                        <span className="inline-flex rounded border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] text-slate-600">
-                          {doc.allowDownload
-                            ? "Cho phép tải"
-                            : "Không cho phép tải"}
-                        </span>
-                      </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <DocumentLifecycleBadge status={doc.lifecycleStatus} />
+                          <DocumentProcessingBadge
+                            lifecycleStatus={doc.lifecycleStatus}
+                            ragStatus={doc.ragStatus}
+                          />
+                          <span className="inline-flex rounded-[var(--radius-xs)] border border-[var(--border-card-flat)] bg-[var(--surface-subtle)] px-2 py-0.5 text-[12px] font-medium text-[var(--ink-subtle)]">
+                            {doc.allowDownload
+                              ? "Cho phép tải"
+                              : "Không cho phép tải"}
+                          </span>
+                        </div>
 
-                      <div className="flex items-center justify-between border-t border-slate-100 pt-2.5 text-xs">
-                        <span className="text-slate-500">
-                          Người tải: {doc.uploadedByName || "—"}
-                        </span>
-                        {renderEditDraft(doc)}
-                        {renderRetryRag(doc)}
-                        <button
-                          type="button"
-                          onClick={() => handleOpenDocumentView(doc)}
-                          className="inline-flex items-center gap-1 rounded border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
-                        >
-                          <Eye className="h-3.5 w-3.5" />
-                          <span>Xem</span>
-                        </button>
+                        <div className="space-y-2.5 border-t border-[var(--border-row)] pt-2.5">
+                          <p className="text-[12px] text-[var(--ink-subtle)]">
+                            Người tải: {doc.uploadedByName || "—"}
+                          </p>
+                          <div className={retryButton ? "grid grid-cols-2 gap-2" : ""}>
+                            {retryButton}
+                            <button
+                              type="button"
+                              onClick={() => handleOpenDocumentView(doc)}
+                              className={`${DOC_BTN_ROW_NEUTRAL} ${DOC_BTN_MOBILE_MODIFIER}`}
+                            >
+                              <Eye className="h-3.5 w-3.5" />
+                              <span>Xem</span>
+                            </button>
+                          </div>
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
 
                 {/* Desktop Table */}
-                <div className="hidden overflow-hidden rounded border border-slate-200 bg-white md:block">
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left text-xs">
-                      <thead className="border-b border-slate-100 bg-slate-50 font-medium uppercase tracking-wider text-slate-500">
+                <div className={`hidden ${DOC_CARD_SURFACE} @4xl:block`}>
+                  <div className="doc-thin-scrollbar overflow-x-auto">
+                    <table className="w-full table-fixed text-left text-[13px]">
+                      <thead className={DOC_TABLE_HEAD}>
                         <tr>
-                          <th className="px-3.5 py-3">Tài liệu</th>
-                          <th className="px-3.5 py-3 whitespace-nowrap">
+                          <th className={DOC_TABLE_HEAD_CELL}>Tài liệu</th>
+                          <th className={`w-[122px] ${DOC_TABLE_HEAD_CELL} whitespace-nowrap`}>
                             Tải xuống
                           </th>
-                          <th className="px-3.5 py-3 whitespace-nowrap">
+                          <th className={`w-[126px] ${DOC_TABLE_HEAD_CELL} whitespace-nowrap`}>
                             Trạng thái tài liệu
                           </th>
-                          <th className="px-3.5 py-3 whitespace-nowrap">
+                          <th className={`w-[152px] ${DOC_TABLE_HEAD_CELL} whitespace-nowrap`}>
                             Trạng thái xử lý
                           </th>
-                          <th className="px-3.5 py-3 whitespace-nowrap">
+                          <th className={`w-[122px] ${DOC_TABLE_HEAD_CELL} whitespace-nowrap`}>
                             Người tải lên
                           </th>
-                          <th className="px-3.5 py-3 text-right whitespace-nowrap">
+                          <th className={`w-[178px] ${DOC_TABLE_HEAD_CELL} text-right whitespace-nowrap`}>
                             Chi tiết
                           </th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-slate-100">
+                      <tbody className={DOC_TABLE_BODY}>
                         {filteredDocuments.map((doc) => (
                           <tr
                             key={doc.documentId}
-                            className="transition-colors hover:bg-slate-50/70"
+                            className={DOC_TABLE_ROW}
                           >
-                            <td className="px-3.5 py-3">
-                              <p className="font-medium text-slate-900">
+                            <td className={`${DOC_TABLE_CELL} min-w-0 align-top`}>
+                              <p className="text-[14px] font-semibold leading-snug text-[var(--ink-950)] [overflow-wrap:anywhere]">
                                 {doc.title}
                               </p>
                               <p
-                                className="mt-0.5 max-w-[280px] truncate font-mono text-[11px] text-slate-500"
+                                className="mt-1 truncate text-[12.5px] font-medium text-[var(--ink-muted-hero)]"
                                 title={doc.originalFilename}
                               >
-                                {doc.originalFilename} ·{" "}
-                                {formatFileSize(doc.sizeBytes)}
+                                {doc.originalFilename}{" "}
+                                <span className="whitespace-nowrap font-normal text-[var(--ink-subtle)]">
+                                  · {formatFileSize(doc.sizeBytes)}
+                                </span>
                               </p>
                               {doc.description && (
-                                <p className="mt-0.5 line-clamp-1 max-w-[300px] text-[11px] text-slate-500">
+                                <p className="mt-0.5 line-clamp-1 text-[13px] text-[var(--ink-muted-hero)]">
                                   {doc.description}
                                 </p>
                               )}
                             </td>
-                            <td className="px-3.5 py-3 whitespace-nowrap">
+                            <td className={`${DOC_TABLE_CELL} align-top whitespace-nowrap`}>
                               <span
-                                className={`inline-flex rounded border px-2 py-0.5 text-[11px] font-medium ${
+                                className={`inline-flex rounded-[var(--radius-xs)] border px-2 py-0.5 text-[12px] font-medium ${
                                   doc.allowDownload
-                                    ? "border-slate-200 bg-slate-50 text-slate-700"
-                                    : "border-slate-100 bg-slate-50 text-slate-400"
+                                    ? "border-[var(--border-card-flat)] bg-[var(--surface-subtle)] text-[var(--ink-950)]"
+                                    : "border-[var(--border-card-flat)] bg-[var(--surface-subtle)] text-[var(--ink-subtle)]"
                                 }`}
                               >
                                 {doc.allowDownload
@@ -811,31 +813,32 @@ export function AdminDocumentsView() {
                                   : "Không cho phép"}
                               </span>
                             </td>
-                            <td className="px-3.5 py-3 whitespace-nowrap">
+                            <td className={`${DOC_TABLE_CELL} align-top whitespace-nowrap`}>
                               <DocumentLifecycleBadge
                                 status={doc.lifecycleStatus}
                               />
                             </td>
-                            <td className="px-3.5 py-3 whitespace-nowrap">
+                            <td className={`${DOC_TABLE_CELL} align-top whitespace-nowrap`}>
                               <DocumentProcessingBadge
                                 lifecycleStatus={doc.lifecycleStatus}
                                 ragStatus={doc.ragStatus}
                               />
                             </td>
-                            <td className="px-3.5 py-3 text-slate-600 whitespace-nowrap">
+                            <td className={`${DOC_TABLE_CELL} align-top text-[12px] text-[var(--ink-subtle)] truncate`}>
                               {doc.uploadedByName || "—"}
                             </td>
-                            <td className="px-3.5 py-3 text-right whitespace-nowrap">
-                              {renderEditDraft(doc)}
-                              {renderRetryRag(doc)}
-                              <button
-                                type="button"
-                                onClick={() => handleOpenDocumentView(doc)}
-                                className="inline-flex items-center gap-1 rounded border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
-                              >
-                                <Eye className="h-3.5 w-3.5" />
-                                <span>Xem</span>
-                              </button>
+                            <td className={`${DOC_TABLE_CELL} align-top text-right whitespace-nowrap`}>
+                              <div className="inline-flex items-center justify-end gap-1.5">
+                                {renderRetryRag(doc)}
+                                <button
+                                  type="button"
+                                  onClick={() => handleOpenDocumentView(doc)}
+                                  className={DOC_BTN_ROW_NEUTRAL}
+                                >
+                                  <Eye className="h-3.5 w-3.5" />
+                                  <span>Xem</span>
+                                </button>
+                              </div>
                             </td>
                           </tr>
                         ))}
@@ -852,7 +855,7 @@ export function AdminDocumentsView() {
             {documentsError && !isDocumentsLoading && (
               <div
                 role="alert"
-                className="flex flex-wrap items-center justify-between gap-2 rounded border border-red-200 bg-red-50 px-3.5 py-2 text-xs text-red-700"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-sm)] border border-[var(--status-error-fg)]/35 bg-[var(--status-error-bg)] px-4 py-2.5 text-[13px] text-[var(--status-error-fg)]"
               >
                 <span>
                   Không thể tải thông tin chi tiết tài liệu ({documentsError}).
@@ -860,7 +863,7 @@ export function AdminDocumentsView() {
                 <button
                   type="button"
                   onClick={() => void fetchDocuments()}
-                  className="font-medium text-blue-600 hover:underline"
+                  className="font-semibold text-[var(--cobalt-start)] hover:underline cursor-pointer"
                 >
                   Thử lại
                 </button>
@@ -868,41 +871,41 @@ export function AdminDocumentsView() {
             )}
 
             {isRequestsLoading ? (
-              <div className="rounded border border-slate-200 bg-white px-4 py-8 text-center text-xs text-slate-500">
+              <div className={DOC_EMPTY_STATE_CARD}>
                 <div className="inline-flex items-center gap-2">
-                  <Loader2 className="h-4 w-4 animate-spin text-blue-600" />
+                  <Loader2 className="h-4 w-4 animate-spin text-[var(--cobalt-start)]" />
                   <span>Đang tải danh sách yêu cầu chờ duyệt...</span>
                 </div>
               </div>
             ) : requestsError ? (
-              <div className="rounded border border-red-200 bg-red-50 px-4 py-6 text-center text-xs text-red-600">
+              <div className={DOC_ERROR_STATE_CARD}>
                 <p>{requestsError}</p>
                 <button
                   type="button"
                   onClick={() => void fetchPendingRequests()}
-                  className="mt-2 text-xs font-medium text-blue-600 hover:underline"
+                  className="mt-2 font-semibold text-[var(--cobalt-start)] hover:underline cursor-pointer"
                 >
                   Thử lại
                 </button>
               </div>
             ) : requests.length === 0 ? (
-              <div className="rounded border border-slate-200 bg-white px-4 py-8 text-center text-xs text-slate-500">
+              <div className={DOC_EMPTY_STATE_CARD}>
                 Không có yêu cầu nào đang chờ xét duyệt.
               </div>
             ) : (
               <>
                 {/* Mobile Card List */}
-                <div className="space-y-3 md:hidden">
+                <div className="space-y-3 @4xl:hidden">
                   {requests.map((req) => {
                     const doc = documentMap.get(req.documentId);
                     return (
                       <div
                         key={req.id}
-                        className="space-y-3 rounded border border-slate-200 bg-white p-4"
+                        className={DOC_MOBILE_CARD}
                       >
                         <div className="flex items-start justify-between gap-2">
-                          <div className="min-w-0">
-                            <p className="text-sm font-medium text-slate-900 break-words">
+                          <div className="min-w-0 flex-1">
+                            <p className="text-[14px] font-semibold text-[var(--ink-950)] [overflow-wrap:anywhere]">
                               {req.documentTitle}
                             </p>
                             {renderPendingDocMeta(doc)}
@@ -910,15 +913,15 @@ export function AdminDocumentsView() {
                           <DocumentRequestTypeBadge type={req.requestType} />
                         </div>
 
-                        <div className="flex flex-wrap justify-between gap-2 text-xs text-slate-500">
+                        <div className="flex flex-wrap justify-between gap-2 text-[12px] text-[var(--ink-subtle)]">
                           <span>Người gửi: {req.requestedByName}</span>
-                          <span>{formatDateVi(req.createdAt)}</span>
+                          <span className="tabular-nums">{formatDateVi(req.createdAt)}</span>
                         </div>
 
                         <button
                           type="button"
                           onClick={() => handleOpenRequestReview(req)}
-                          className="inline-flex w-full items-center justify-center gap-1.5 rounded bg-blue-600 px-3 py-2 text-xs font-medium text-white transition-colors hover:bg-blue-700"
+                          className={`${DOC_BTN_ROW_PRIMARY} ${DOC_BTN_MOBILE_MODIFIER}`}
                         >
                           <Eye className="h-3.5 w-3.5" />
                           <span>Xem xét</span>
@@ -929,56 +932,56 @@ export function AdminDocumentsView() {
                 </div>
 
                 {/* Desktop Table */}
-                <div className="hidden overflow-hidden rounded border border-slate-200 bg-white md:block">
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left text-xs">
-                      <thead className="border-b border-slate-100 bg-slate-50 font-medium uppercase tracking-wider text-slate-500">
+                <div className={`hidden ${DOC_CARD_SURFACE} @4xl:block`}>
+                  <div className="doc-thin-scrollbar overflow-x-auto">
+                    <table className="w-full table-fixed text-left text-[13px]">
+                      <thead className={DOC_TABLE_HEAD}>
                         <tr>
-                          <th className="px-3.5 py-3 whitespace-nowrap">
+                          <th className={`w-[132px] ${DOC_TABLE_HEAD_CELL} whitespace-nowrap`}>
                             Loại yêu cầu
                           </th>
-                          <th className="px-3.5 py-3">Tài liệu</th>
-                          <th className="px-3.5 py-3 whitespace-nowrap">
+                          <th className={DOC_TABLE_HEAD_CELL}>Tài liệu</th>
+                          <th className={`w-[140px] ${DOC_TABLE_HEAD_CELL} whitespace-nowrap`}>
                             Người gửi
                           </th>
-                          <th className="px-3.5 py-3 whitespace-nowrap">
+                          <th className={`w-[116px] ${DOC_TABLE_HEAD_CELL} whitespace-nowrap`}>
                             Ngày gửi
                           </th>
-                          <th className="px-3.5 py-3 text-right whitespace-nowrap">
+                          <th className={`w-[126px] ${DOC_TABLE_HEAD_CELL} text-right whitespace-nowrap`}>
                             Xét duyệt
                           </th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-slate-100">
+                      <tbody className={DOC_TABLE_BODY}>
                         {requests.map((req) => {
                           const doc = documentMap.get(req.documentId);
                           return (
                             <tr
                               key={req.id}
-                              className="transition-colors hover:bg-slate-50/70"
+                              className={DOC_TABLE_ROW}
                             >
-                              <td className="px-3.5 py-3 whitespace-nowrap">
+                              <td className={`${DOC_TABLE_CELL} align-top whitespace-nowrap`}>
                                 <DocumentRequestTypeBadge
                                   type={req.requestType}
                                 />
                               </td>
-                              <td className="px-3.5 py-3">
-                                <p className="max-w-md font-medium text-slate-900 break-words">
+                              <td className={`${DOC_TABLE_CELL} min-w-0 align-top`}>
+                                <p className="text-[14px] font-semibold leading-snug text-[var(--ink-950)] [overflow-wrap:anywhere]">
                                   {req.documentTitle}
                                 </p>
                                 {renderPendingDocMeta(doc)}
                               </td>
-                              <td className="px-3.5 py-3 text-slate-600 whitespace-nowrap">
+                              <td className={`${DOC_TABLE_CELL} align-top text-[12px] text-[var(--ink-subtle)] truncate`}>
                                 {req.requestedByName}
                               </td>
-                              <td className="px-3.5 py-3 text-slate-500 whitespace-nowrap">
+                              <td className={`${DOC_TABLE_CELL} align-top text-[12.5px] text-[var(--ink-muted-hero)] tabular-nums whitespace-nowrap`}>
                                 {formatDateVi(req.createdAt)}
                               </td>
-                              <td className="px-3.5 py-3 text-right whitespace-nowrap">
+                              <td className={`${DOC_TABLE_CELL} align-top text-right whitespace-nowrap`}>
                                 <button
                                   type="button"
                                   onClick={() => handleOpenRequestReview(req)}
-                                  className="inline-flex items-center gap-1.5 rounded bg-blue-600 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-blue-700"
+                                  className={DOC_BTN_ROW_PRIMARY}
                                 >
                                   <Eye className="h-3.5 w-3.5" />
                                   <span>Xem xét</span>
@@ -998,16 +1001,6 @@ export function AdminDocumentsView() {
       </div>
 
       {/* Modal Xem trước & Xét duyệt tài liệu ADD / Xem chi tiết */}
-      <DocumentUpdateRequestModal
-        open={draftToEdit !== null}
-        document={draftToEdit}
-        isSubmitting={isSavingDraft}
-        errorMessage={draftError}
-        onClose={() => {
-          if (!isSavingDraft) setDraftToEdit(null);
-        }}
-        onSubmit={handleSaveDraft}
-      />
       <DocumentReviewModal
         open={reviewTarget !== null && !isChangeRequestReview}
         request={activeReviewRequest}

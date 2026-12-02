@@ -12,7 +12,7 @@ import {
   Loader2,
   RefreshCw,
   X,
-} from "lucide-react";
+} from "@/components/icons/hugeicons";
 import { Button } from "@/components/ui/button";
 import type {
   DocumentItem,
@@ -26,6 +26,14 @@ import {
   DocumentRequestStatusBadge,
   formatDateTimeVi,
 } from "./DocumentStatusBadges";
+import {
+  DOC_BTN_MODAL_DANGER,
+  DOC_BTN_MODAL_PRIMARY,
+  DOC_BTN_MODAL_REJECT_OUTLINE,
+  DOC_BTN_MODAL_SECONDARY,
+  DOC_MODAL_OVERLAY,
+  DOC_MODAL_TEXTAREA,
+} from "./documentTableStyles";
 
 export interface DocumentChangeReviewModalProps {
   open: boolean;
@@ -297,7 +305,7 @@ function DocumentChangeReviewModalContent({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/50 p-2 sm:p-4 backdrop-blur-[1px]"
+      className={`${DOC_MODAL_OVERLAY} p-2 sm:p-4`}
       onClick={handleRequestClose}
       role="dialog"
       aria-modal="true"
@@ -306,18 +314,18 @@ function DocumentChangeReviewModalContent({
       <div
         ref={modalRef}
         onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-xl sm:rounded-2xl border border-[#E2E8F0] bg-white shadow-xl"
+        className="doc-modal-panel flex max-h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-[var(--radius-md)] border border-[var(--border-card-flat)] border-t-2 border-t-[var(--navy-950)] bg-white [box-shadow:var(--shadow-floating)]"
       >
-        <header className="flex shrink-0 items-start justify-between gap-2 border-b border-[#E2E8F0] bg-[#F8FAFC] px-4 py-3 sm:px-5">
+        <header className="flex shrink-0 items-start justify-between gap-2 border-b border-[var(--border-card-flat)] bg-[var(--surface-subtle)] px-6 py-4">
           <div className="flex min-w-0 flex-1 items-start gap-2.5">
             {isDeleteRequest ? (
               <Archive
-                className="mt-0.5 h-5 w-5 shrink-0 text-[#B91C1C]"
+                className="mt-0.5 h-5 w-5 shrink-0 text-[var(--status-error-fg)]"
                 aria-hidden="true"
               />
             ) : (
               <FileEdit
-                className="mt-0.5 h-5 w-5 shrink-0 text-[#1D4ED8]"
+                className="mt-0.5 h-5 w-5 shrink-0 text-[var(--cobalt-start)]"
                 aria-hidden="true"
               />
             )}
@@ -325,7 +333,7 @@ function DocumentChangeReviewModalContent({
               <div className="flex flex-wrap items-center gap-2">
                 <h3
                   id="document-change-review-modal-title"
-                  className="text-sm font-semibold text-[#0F172A] sm:text-base"
+                  className="font-display text-base font-bold text-[var(--ink-950)] sm:text-lg"
                 >
                   {isDeleteRequest
                     ? "Xét duyệt yêu cầu ngừng sử dụng"
@@ -334,10 +342,15 @@ function DocumentChangeReviewModalContent({
                 <DocumentRequestStatusBadge status={request.status} />
               </div>
               {(doc || isDocumentLoading) && (
-                <p className="mt-0.5 truncate text-xs text-[#64748B]">
-                  {doc
-                    ? `${doc.originalFilename} · ${formatFileSize(doc.sizeBytes)}`
-                    : "Đang tải thông tin tài liệu..."}
+                <p className="mt-0.5 truncate text-[12.5px] text-[var(--ink-subtle)]">
+                  {doc ? (
+                    <>
+                      {doc.originalFilename}{" "}
+                      <span className="whitespace-nowrap">· {formatFileSize(doc.sizeBytes)}</span>
+                    </>
+                  ) : (
+                    "Đang tải thông tin tài liệu..."
+                  )}
                 </p>
               )}
             </div>
@@ -427,33 +440,33 @@ function DocumentChangeReviewModalContent({
             </div>
           ) : (
             <div className="space-y-3">
-              <h4 className="text-xs font-semibold uppercase tracking-wide text-[#475569]">
+              <h4 className="font-display text-xs font-semibold text-[#3B4D66]">
                 Nội dung thay đổi ({changedCount})
               </h4>
 
               {titleChanged && (
-                <div className="rounded-lg border border-[#BFDBFE] bg-[#EFF6FF]/40 p-3">
-                  <p className="mb-2 text-xs font-semibold text-[#0F172A]">
+                <div className="rounded-xl border border-[#BFD6F6] bg-[#E7EFFB]/45 p-3">
+                  <p className="mb-2 text-xs font-semibold text-[#0B1A33]">
                     Tên tài liệu
                   </p>
                   <div className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_auto_1fr] sm:items-stretch">
-                    <div className="rounded border border-[#E2E8F0] bg-white p-2.5 text-xs">
-                      <p className="text-[10px] font-semibold uppercase text-[#64748B]">
+                    <div className="rounded-lg border border-[#DCE4F0] bg-white p-2.5 text-xs">
+                      <p className="text-[11px] font-semibold text-[#4E617D]">
                         Hiện tại
                       </p>
-                      <p className="mt-1 text-[#334155] break-words">
+                      <p className="mt-1 text-[#3B4D66] [overflow-wrap:anywhere]">
                         {currentTitle}
                       </p>
                     </div>
-                    <div className="flex items-center justify-center text-[#64748B]">
+                    <div className="flex items-center justify-center text-[#5B6E8A]">
                       <ArrowDown className="h-4 w-4 sm:hidden" />
                       <ArrowRight className="hidden h-4 w-4 sm:block" />
                     </div>
-                    <div className="rounded border border-[#93C5FD] bg-white p-2.5 text-xs">
-                      <p className="text-[10px] font-semibold uppercase text-[#1D4ED8]">
+                    <div className="rounded-lg border border-[#93B8EA] bg-white p-2.5 text-xs">
+                      <p className="text-[11px] font-semibold text-[#0E4DA4]">
                         Sau khi duyệt
                       </p>
-                      <p className="mt-1 font-medium text-[#0F172A] break-words">
+                      <p className="mt-1 font-medium text-[#0B1A33] [overflow-wrap:anywhere]">
                         {proposedTitle}
                       </p>
                     </div>
@@ -463,49 +476,49 @@ function DocumentChangeReviewModalContent({
 
               {descriptionChanged && (
                 <div
-                  className={`rounded-lg border p-3 ${
+                  className={`rounded-xl border p-3 ${
                     isDescriptionCleared
                       ? "border-[#FDE68A] bg-[#FFFBEB]/70"
-                      : "border-[#BFDBFE] bg-[#EFF6FF]/40"
+                      : "border-[#BFD6F6] bg-[#E7EFFB]/45"
                   }`}
                 >
-                  <p className="mb-2 text-xs font-semibold text-[#0F172A]">
+                  <p className="mb-2 text-xs font-semibold text-[#0B1A33]">
                     Mô tả
                   </p>
                   <div className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_auto_1fr] sm:items-stretch">
-                    <div className="rounded border border-[#E2E8F0] bg-white p-2.5 text-xs">
-                      <p className="text-[10px] font-semibold uppercase text-[#64748B]">
+                    <div className="rounded-lg border border-[#DCE4F0] bg-white p-2.5 text-xs">
+                      <p className="text-[11px] font-semibold text-[#4E617D]">
                         Hiện tại
                       </p>
-                      <p className="mt-1 whitespace-pre-wrap text-[#334155] break-words">
+                      <p className="mt-1 whitespace-pre-wrap text-[#3B4D66] [overflow-wrap:anywhere]">
                         {currentDescription ?? "Không có mô tả"}
                       </p>
                     </div>
-                    <div className="flex items-center justify-center text-[#64748B]">
+                    <div className="flex items-center justify-center text-[#5B6E8A]">
                       <ArrowDown className="h-4 w-4 sm:hidden" />
                       <ArrowRight className="hidden h-4 w-4 sm:block" />
                     </div>
                     <div
-                      className={`rounded border bg-white p-2.5 text-xs ${
+                      className={`rounded-lg border bg-white p-2.5 text-xs ${
                         isDescriptionCleared
                           ? "border-[#FCD34D]"
-                          : "border-[#93C5FD]"
+                          : "border-[#93B8EA]"
                       }`}
                     >
                       <p
-                        className={`text-[10px] font-semibold uppercase ${
+                        className={`text-[11px] font-semibold ${
                           isDescriptionCleared
                             ? "text-[#B45309]"
-                            : "text-[#1D4ED8]"
+                            : "text-[#0E4DA4]"
                         }`}
                       >
                         Sau khi duyệt
                       </p>
                       <p
-                        className={`mt-1 whitespace-pre-wrap break-words ${
+                        className={`mt-1 whitespace-pre-wrap [overflow-wrap:anywhere] ${
                           isDescriptionCleared
                             ? "font-semibold text-[#B45309]"
-                            : "font-medium text-[#0F172A]"
+                            : "font-medium text-[#0B1A33]"
                         }`}
                       >
                         {isDescriptionCleared
@@ -519,40 +532,40 @@ function DocumentChangeReviewModalContent({
 
               {allowDownloadChanged && (
                 <div
-                  className={`rounded-lg border p-3 ${
+                  className={`rounded-xl border p-3 ${
                     !proposedAllowDownload
                       ? "border-[#FDE68A] bg-[#FFFBEB]/70"
-                      : "border-[#BFDBFE] bg-[#EFF6FF]/40"
+                      : "border-[#BFD6F6] bg-[#E7EFFB]/45"
                   }`}
                 >
-                  <p className="mb-2 text-xs font-semibold text-[#0F172A]">
+                  <p className="mb-2 text-xs font-semibold text-[#0B1A33]">
                     Quyền tải xuống
                   </p>
                   <div className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_auto_1fr] sm:items-stretch">
-                    <div className="rounded border border-[#E2E8F0] bg-white p-2.5 text-xs">
-                      <p className="text-[10px] font-semibold uppercase text-[#64748B]">
+                    <div className="rounded-lg border border-[#DCE4F0] bg-white p-2.5 text-xs">
+                      <p className="text-[11px] font-semibold text-[#4E617D]">
                         Hiện tại
                       </p>
-                      <p className="mt-1 font-medium text-[#334155]">
+                      <p className="mt-1 font-medium text-[#3B4D66]">
                         {currentAllowDownload ? "Cho phép tải" : "Không cho phép tải"}
                       </p>
                     </div>
-                    <div className="flex items-center justify-center text-[#64748B]">
+                    <div className="flex items-center justify-center text-[#5B6E8A]">
                       <ArrowDown className="h-4 w-4 sm:hidden" />
                       <ArrowRight className="hidden h-4 w-4 sm:block" />
                     </div>
                     <div
-                      className={`rounded border bg-white p-2.5 text-xs ${
+                      className={`rounded-lg border bg-white p-2.5 text-xs ${
                         !proposedAllowDownload
                           ? "border-[#FCD34D]"
-                          : "border-[#93C5FD]"
+                          : "border-[#93B8EA]"
                       }`}
                     >
                       <p
-                        className={`text-[10px] font-semibold uppercase ${
+                        className={`text-[11px] font-semibold ${
                           !proposedAllowDownload
                             ? "text-[#B45309]"
-                            : "text-[#1D4ED8]"
+                            : "text-[#0E4DA4]"
                         }`}
                       >
                         Sau khi duyệt
@@ -561,7 +574,7 @@ function DocumentChangeReviewModalContent({
                         className={`mt-1 font-semibold ${
                           !proposedAllowDownload
                             ? "text-[#B45309]"
-                            : "text-[#0F172A]"
+                            : "text-[#0B1A33]"
                         }`}
                       >
                         {proposedAllowDownload ? "Cho phép tải" : "Không cho phép tải"}
@@ -625,22 +638,22 @@ function DocumentChangeReviewModalContent({
           )}
         </div>
 
-        <footer className="shrink-0 border-t border-[#E2E8F0] bg-white px-4 py-3 sm:px-5">
+        <footer className="shrink-0 border-t border-[var(--border-card-flat)] bg-[var(--surface-subtle)] px-6 py-4">
           {!isRejectFormOpen && decisionError && (
             <div
               role="alert"
-              className="mb-3 rounded-lg border border-[#FECACA] bg-[#FEF2F2] px-3 py-2 text-xs text-[#B91C1C]"
+              className="mb-3 rounded-[var(--radius-sm)] border border-[var(--status-error-fg)]/35 bg-[var(--status-error-bg)] px-3.5 py-2 text-[13px] font-medium text-[var(--status-error-fg)]"
             >
               {decisionError}
             </div>
           )}
 
           {isRejectFormOpen ? (
-            <form onSubmit={handleRejectSubmit} className="space-y-2.5">
+            <form onSubmit={handleRejectSubmit} className="space-y-3">
               {activeRejectError && (
                 <div
                   role="alert"
-                  className="rounded-lg border border-[#FECACA] bg-[#FEF2F2] px-3 py-2 text-xs text-[#B91C1C]"
+                  className="rounded-[var(--radius-sm)] border border-[var(--status-error-fg)]/35 bg-[var(--status-error-bg)] px-3.5 py-2 text-[13px] font-medium text-[var(--status-error-fg)]"
                 >
                   {activeRejectError}
                 </div>
@@ -649,9 +662,9 @@ function DocumentChangeReviewModalContent({
               <div>
                 <label
                   htmlFor="change-reject-reason"
-                  className="mb-1 block text-xs font-medium text-[#0F172A]"
+                  className="mb-1.5 block text-[13px] font-semibold text-[var(--ink-950)]"
                 >
-                  Lý do từ chối <span className="text-[#B91C1C]">*</span>
+                  Lý do từ chối <span className="text-[var(--status-error-fg)]">*</span>
                 </label>
                 <textarea
                   id="change-reject-reason"
@@ -665,36 +678,33 @@ function DocumentChangeReviewModalContent({
                     onClearDecisionError?.();
                   }}
                   placeholder="Nhập lý do để Tư vấn viên nắm rõ..."
-                  className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-xs text-[#0F172A] placeholder:text-[#94A3B8] focus:border-[#1D4ED8] focus:outline-none disabled:opacity-50"
+                  className={DOC_MODAL_TEXTAREA}
                 />
               </div>
 
               <div className="flex flex-wrap items-center justify-end gap-2">
-                <Button
+                <button
                   type="button"
-                  variant="outline"
-                  size="sm"
                   disabled={isSubmitting}
                   onClick={() => {
                     setIsRejectFormOpen(false);
                     setLocalRejectError(null);
                     onClearDecisionError?.();
                   }}
+                  className={DOC_BTN_MODAL_SECONDARY}
                 >
                   Quay lại
-                </Button>
-                <Button
+                </button>
+                <button
                   type="submit"
-                  variant="destructive"
-                  size="sm"
                   disabled={isSubmitting}
-                  className="gap-1.5"
+                  className={DOC_BTN_MODAL_DANGER}
                 >
                   {submittingAction === "REJECT" && (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
                   )}
                   <span>Xác nhận từ chối</span>
-                </Button>
+                </button>
               </div>
             </form>
           ) : (
@@ -704,39 +714,35 @@ function DocumentChangeReviewModalContent({
               }`}
             >
               {footerHint && (
-                <p className="text-[11px] text-[#64748B]">{footerHint}</p>
+                <p className="text-[12.5px] text-[var(--ink-subtle)]">{footerHint}</p>
               )}
               <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
-                <Button
+                <button
                   type="button"
-                  variant="outline"
-                  size="sm"
                   disabled={isSubmitting}
                   onClick={handleRequestClose}
+                  className={DOC_BTN_MODAL_SECONDARY}
                 >
                   Đóng
-                </Button>
-                <Button
+                </button>
+                <button
                   type="button"
-                  variant="outline"
-                  size="sm"
                   disabled={isSubmitting || (isDocumentLoading && !doc)}
                   onClick={handleOpenRejectForm}
-                  className="gap-1.5 text-[#334155]"
+                  className={DOC_BTN_MODAL_REJECT_OUTLINE}
                 >
                   <X className="h-3.5 w-3.5" />
                   <span>Từ chối</span>
-                </Button>
-                <Button
+                </button>
+                <button
                   type="button"
-                  size="sm"
                   disabled={!canApprove}
                   onClick={() => void onApprove(request)}
-                  className={`gap-1.5 text-white ${
+                  className={
                     isDeleteRequest
-                      ? "bg-[#B91C1C] hover:bg-[#991B1B]"
-                      : "bg-[#15803D] hover:bg-[#166534]"
-                  }`}
+                      ? DOC_BTN_MODAL_DANGER
+                      : DOC_BTN_MODAL_PRIMARY
+                  }
                 >
                   {submittingAction === "APPROVE" ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -750,7 +756,7 @@ function DocumentChangeReviewModalContent({
                       ? "Duyệt ngừng sử dụng"
                       : "Duyệt cập nhật"}
                   </span>
-                </Button>
+                </button>
               </div>
             </div>
           )}
