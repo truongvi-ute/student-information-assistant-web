@@ -208,7 +208,7 @@ export function ChatbotContainer() {
   };
 
   return (
-    <div className="relative flex min-h-0 min-w-0 flex-1 bg-[#EDF3FB]">
+    <div className="relative flex min-h-0 min-w-0 flex-1 bg-white">
       <main className="flex min-h-0 min-w-0 flex-1 flex-col chatbot-stage-bg">
         <header className="flex h-16 shrink-0 items-center gap-3 border-b border-[var(--border-card)] bg-white/90 backdrop-blur-md px-4 sm:px-6">
           {!isSidebarOpen && (
@@ -256,7 +256,7 @@ export function ChatbotContainer() {
               variant="outline"
               size="sm"
               onClick={toggleReferencePanel}
-              aria-label="Nguồn tài liệu tham khảo"
+              aria-label="Nguồn thông tin"
               aria-expanded={effectiveReferenceOpen}
               className={`relative h-9 gap-1.5 rounded-[var(--radius-sm)] border-[var(--border-card-flat)] px-3 text-[13px] font-medium shadow-none ${
                 effectiveReferenceOpen
@@ -265,7 +265,7 @@ export function ChatbotContainer() {
               }`}
             >
               <FileText className="h-4 w-4" />
-              <span className="hidden sm:inline">Tài liệu nguồn</span>
+              <span className="hidden sm:inline">Nguồn thông tin</span>
               {activeCitations.length > 0 && (
                 <span className="flex h-5 min-w-5 items-center justify-center rounded-[var(--radius-xs)] bg-[var(--cobalt-start)] px-1.5 text-[12px] font-semibold text-white tabular-nums">
                   {groupCitationsByDocument(activeCitations).length}
@@ -510,7 +510,7 @@ export function ChatbotContainer() {
                             </span>
                           )}
                         </div>
-                        <div className="w-full rounded-[var(--radius-bubble)] rounded-tl-[var(--radius-bubble-tail)] border border-[var(--border-card-flat)] bg-white px-4 py-3.5 sm:px-5 sm:py-4 text-[15px] leading-[1.55]">
+                        <div className="w-full pt-0.5 text-[15px] leading-[1.6] text-[var(--ink-950)]">
                         <MarkdownMessage content={message.content} />
                         {groupedSources.length > 0 && (
                           <div className="mt-3.5 flex flex-wrap items-center gap-2 border-t border-[var(--border-row)] pt-3">
@@ -555,7 +555,7 @@ export function ChatbotContainer() {
                               }}
                               className="px-2 py-1 text-[13px] font-semibold text-[#0E4DA4] hover:underline cursor-pointer"
                             >
-                              Mở bảng nguồn ({groupedSources.length})
+                              Nguồn thông tin ({groupedSources.length})
                             </button>
                           </div>
                         )}

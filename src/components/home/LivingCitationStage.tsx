@@ -171,7 +171,7 @@ export function LivingCitationStage({
                       onClick={handleReplayHighlight}
                       className="px-2 py-1 text-[12.5px] font-semibold text-[#0E4DA4] hover:underline cursor-pointer rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0E4DA4]"
                     >
-                      Mở bảng nguồn (1)
+                      Nguồn thông tin (1)
                     </button>
                   </div>
                 </div>

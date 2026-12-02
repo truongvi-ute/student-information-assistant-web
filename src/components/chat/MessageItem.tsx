@@ -67,7 +67,7 @@ export function MessageItem({
                 role={partnerRole}
                 avatarUrl={partnerAvatarUrl}
                 size="md"
-                ringGapSurface="mist"
+                ringGapSurface="white"
                 className="mt-0.5 h-8 w-8 text-[12px] sm:h-9 sm:w-9 sm:text-[14px]"
               />
             ) : (
@@ -103,7 +103,7 @@ export function MessageItem({
           <div className="flex w-full items-center gap-2">
             <div
               title={formattedTime || undefined}
-              className={`w-fit max-w-[82%] sm:max-w-[min(75%,560px)] px-3.5 py-2.5 text-[15px] leading-[1.5] whitespace-pre-wrap [overflow-wrap:anywhere] rounded-[var(--radius-bubble)] bg-white text-[var(--ink-950)] border border-[var(--border-card-flat)] ${
+              className={`w-fit max-w-[82%] sm:max-w-[min(75%,560px)] px-3.5 py-2.5 text-[15px] leading-[1.5] whitespace-pre-wrap [overflow-wrap:anywhere] rounded-[var(--radius-bubble)] bg-[#F4F7FB] text-[var(--ink-950)] border border-[#E2E8F0] ${
                 isGroupStart ? "rounded-tl-[var(--radius-bubble-tail)]" : "rounded-l-[var(--radius-xs)]"
               }`}
             >

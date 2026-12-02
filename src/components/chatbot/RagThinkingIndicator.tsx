@@ -25,7 +25,7 @@ export function RagThinkingIndicator() {
   return (
     <div className="flex items-start gap-2.5 sm:gap-3">
       <BotAvatar size={36} thinking className="mt-0.5 h-8 w-8 sm:h-9 sm:w-9" />
-      <div className="min-w-0 flex-1 max-w-md rounded-[var(--radius-bubble)] rounded-tl-[var(--radius-bubble-tail)] border border-[var(--border-card-flat)] bg-white px-4 py-3">
+      <div className="min-w-0 flex-1 max-w-md pt-1">
         <p className="text-[13px] font-medium text-[var(--ink-950)]">
           {RAG_STAGES[stageIndex]}
         </p>

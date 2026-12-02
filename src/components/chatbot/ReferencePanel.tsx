@@ -78,7 +78,7 @@ export function ReferencePanel({
       <div className="flex h-16 shrink-0 items-center justify-between border-b border-[#D3DFF0] bg-white/90 backdrop-blur-md px-4">
         <div className="flex min-w-0 items-center gap-2">
           <h2 className="font-display truncate text-sm font-semibold text-[#0B1A33]">
-            Nguồn tài liệu tham khảo
+            Nguồn thông tin
           </h2>
           {groupedDocuments.length > 0 && (
             <span className="shrink-0 text-[13px] font-semibold text-[#0E4DA4] tabular-nums">
@@ -91,7 +91,7 @@ export function ReferencePanel({
           variant="ghost"
           size="icon"
           onClick={onClose}
-          aria-label="Đóng tài liệu tham khảo"
+          aria-label="Đóng nguồn thông tin"
           className="h-8 w-8 shrink-0 text-[#4E617D] hover:bg-[#EEF3FA]"
         >
           <X className="h-4 w-4" />
