@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { ApiClientError } from "@/lib/api/api-error";
 import { chatService } from "@/services/chat.service";
 import type { ChatContact, ChatDepartment } from "@/types/chat";
 import type { ChatbotMessage } from "@/types/chatbot";
@@ -11,6 +12,27 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Bot, Check, Search, Send, X } from "@/components/icons/hugeicons";
 
 const MAX_NOTE_LENGTH = 500;
+
+function formatForwardError(err: unknown): string {
+  if (err instanceof ApiClientError) {
+    if (err.status === 0) {
+      return "Mất kết nối máy chủ. Vui lòng thử lại sau.";
+    }
+    if (err.status === 409) {
+      return "Câu trả lời AI này không thể chuyển tiếp (thiếu câu hỏi nguồn hoặc bản gửi trước đã bị thu hồi).";
+    }
+    if (err.status === 404) {
+      return "Không tìm thấy câu trả lời AI hoặc cố vấn đã chọn.";
+    }
+    if (err.status === 403) {
+      return "Bạn hoặc cố vấn hiện không khả dụng để chuyển tiếp tin nhắn.";
+    }
+    if (err.status === 400) {
+      return "Dữ liệu chuyển tiếp không hợp lệ. Vui lòng kiểm tra ghi chú và cố vấn.";
+    }
+  }
+  return "Không thể chuyển tiếp câu trả lời AI. Vui lòng thử lại.";
+}
 
 interface ForwardToAdvisorModalProps {
   open: boolean;
@@ -108,11 +130,7 @@ export function ForwardToAdvisorModal({
       delete clientIdsByTargetRef.current[targetKey];
       onSuccess(selectedAdvisor);
     } catch (err: unknown) {
-      setSubmitError(
-        err instanceof Error
-          ? err.message
-          : "Không thể chuyển tiếp câu trả lời AI. Vui lòng thử lại.",
-      );
+      setSubmitError(formatForwardError(err));
     } finally {
       setIsSubmitting(false);
     }

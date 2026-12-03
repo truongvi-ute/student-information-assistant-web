@@ -20,6 +20,7 @@ interface MessageItemProps {
   deliveryState?: MessageDisplayStatus;
   isGroupStart?: boolean;
   isGroupEnd?: boolean;
+  openMenuUpward?: boolean;
   onRetry?: (clientMessageId: string) => void;
   onDelete?: (clientMessageId: string) => void;
   onRequestHideForMe?: (message: ChatUiMessage) => void;
@@ -36,6 +37,7 @@ export function MessageItem({
   compact = false,
   deliveryState = null,
   isGroupStart = true,
+  openMenuUpward = true,
   onRetry,
   onDelete,
   onRequestHideForMe,
@@ -47,16 +49,14 @@ export function MessageItem({
   const menuContainerRef = useRef<HTMLDivElement>(null);
 
   const handleToggleMenu = () => {
-    setMenuOpen((prev) => {
-      const next = !prev;
-      if (next && onRequestRecall) {
-        const createdMs = message.createdAt ? Date.parse(message.createdAt) : Number.NaN;
-        setCanRecallInMenu(
-          !Number.isNaN(createdMs) && Date.now() - createdMs <= RECALL_WINDOW_MS,
-        );
-      }
-      return next;
-    });
+    const next = !menuOpen;
+    if (next && onRequestRecall) {
+      const createdMs = message.createdAt ? Date.parse(message.createdAt) : Number.NaN;
+      setCanRecallInMenu(
+        !Number.isNaN(createdMs) && Date.now() - createdMs <= RECALL_WINDOW_MS,
+      );
+    }
+    setMenuOpen(next);
   };
 
   useEffect(() => {
@@ -196,14 +196,17 @@ export function MessageItem({
         </div>
       )}
 
-      <div className="flex w-full items-center justify-end gap-1.5">
+      <div
+        ref={menuContainerRef}
+        className="relative flex w-full items-center justify-end gap-1.5"
+      >
         {!isGroupStart && formattedTime && (
           <span className="shrink-0 select-none text-[11.5px] text-[var(--ink-subtle)] tabular-nums opacity-0 transition-opacity duration-[120ms] group-hover/msg:opacity-100 group-focus-within/msg:opacity-100">
             {formattedTime}
           </span>
         )}
         {canOpenMessageMenu && (
-          <div ref={menuContainerRef} className="relative shrink-0">
+          <div className="shrink-0">
             <button
               type="button"
               onClick={handleToggleMenu}
@@ -222,7 +225,9 @@ export function MessageItem({
             {menuOpen && (
               <div
                 role="menu"
-                className="absolute right-0 top-full z-20 mt-1 min-w-[168px] rounded-[var(--radius-sm)] border border-[var(--border-card-flat)] bg-white py-1 [box-shadow:var(--shadow-floating)]"
+                className={`absolute right-0 z-20 min-w-[168px] rounded-[var(--radius-sm)] border border-[var(--border-card-flat)] bg-white py-1 [box-shadow:var(--shadow-floating)] ${
+                  openMenuUpward ? "bottom-full mb-1" : "top-full mt-1"
+                }`}
               >
                 {canRecallInMenu && onRequestRecall && (
                   <button

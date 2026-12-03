@@ -149,7 +149,7 @@ export function ChatbotContainer() {
     refreshConversations({ silent: true });
     if (isStudentDockEnabled) {
       setIsReferenceOpen(false);
-      openConsultationDock();
+      openConsultationDock("thread");
     } else {
       void router.push(ROUTES.PORTAL.CHAT);
     }

@@ -7,6 +7,26 @@ import { ChatEmptyState } from "./ChatEmptyState";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 
+function formatMessageActionError(err: unknown, mode: "hide" | "recall"): string {
+  if (err instanceof ApiClientError) {
+    if (err.status === 0) {
+      return "Mất kết nối máy chủ. Vui lòng kiểm tra lại mạng và thử lại.";
+    }
+    if (mode === "recall" && err.error?.code === "RECALL_WINDOW_EXPIRED") {
+      return "Đã quá 2 phút nên không thể thu hồi tin nhắn này.";
+    }
+    if (err.status === 404) {
+      return "Tin nhắn không còn tồn tại hoặc đã bị thu hồi trước đó.";
+    }
+    if (err.status === 403) {
+      return "Bạn không có quyền thực hiện thao tác trên tin nhắn này.";
+    }
+  }
+  return mode === "recall"
+    ? "Không thể thu hồi tin nhắn. Vui lòng thử lại."
+    : "Không thể xóa tin nhắn ở phía bạn. Vui lòng thử lại.";
+}
+
 const useIsomorphicLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect;
 const GROUP_TIME_WINDOW_MS = 5 * 60 * 1000;
 
@@ -142,16 +162,8 @@ export function MessageList({
         err.error?.code === "RECALL_WINDOW_EXPIRED"
       ) {
         setIsRecallExpiredError(true);
-        setActionError("Đã quá 2 phút nên không thể thu hồi tin nhắn này.");
-      } else {
-        setActionError(
-          err instanceof Error
-            ? err.message
-            : mode === "recall"
-              ? "Không thể thu hồi tin nhắn. Vui lòng thử lại."
-              : "Không thể xóa tin nhắn ở phía bạn. Vui lòng thử lại.",
-        );
       }
+      setActionError(formatMessageActionError(err, mode));
     } finally {
       setIsSubmittingAction(false);
     }
@@ -235,7 +247,11 @@ export function MessageList({
       if (container) {
         container.scrollTop = container.scrollHeight;
       }
-    } else if (lastMessageKey && lastMessageKey !== prevLastKey) {
+    } else if (
+      conversationMessages.length > prevCount &&
+      lastMessageKey &&
+      lastMessageKey !== prevLastKey
+    ) {
       endRef.current?.scrollIntoView({ behavior: "smooth" });
     }
 
@@ -422,6 +438,7 @@ export function MessageList({
                 deliveryState={deliveryState}
                 isGroupStart={isGroupStart}
                 isGroupEnd={isGroupEnd}
+                openMenuUpward={index > 0}
                 onRetry={onRetryMessage}
                 onDelete={onDeleteFailedMessage}
                 onRequestHideForMe={

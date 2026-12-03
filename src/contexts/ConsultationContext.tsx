@@ -68,7 +68,7 @@ interface ConsultationContextType {
   hasOpenedDockOnce: boolean;
   dockView: "list" | "thread";
   setDockView: Dispatch<SetStateAction<"list" | "thread">>;
-  openConsultationDock: () => void;
+  openConsultationDock: (preferredView?: "list" | "thread") => void;
   closeConsultationDock: () => void;
   toggleConsultationDock: () => void;
   draftByPartner: Record<string, string>;
@@ -170,12 +170,15 @@ export function ConsultationProvider({
     setIncomingToast(null);
   }, []);
 
-  const openConsultationDock = useCallback(() => {
-    dismissIncomingToast();
-    setHasOpenedDockOnce(true);
-    setDockView(selectedContactRef.current ? "thread" : "list");
-    setIsDockOpen(true);
-  }, [dismissIncomingToast]);
+  const openConsultationDock = useCallback(
+    (preferredView?: "list" | "thread") => {
+      dismissIncomingToast();
+      setHasOpenedDockOnce(true);
+      setDockView(preferredView ?? (selectedContactRef.current ? "thread" : "list"));
+      setIsDockOpen(true);
+    },
+    [dismissIncomingToast],
+  );
 
   const closeConsultationDock = useCallback(() => {
     setIsDockOpen(false);
@@ -344,6 +347,7 @@ export function ConsultationProvider({
       role: item.partnerRole,
       departmentName: item.partnerDepartment,
     };
+    selectedContactRef.current = contact;
     setSelectedContact(contact);
     setDockView("thread");
   }, []);
@@ -354,6 +358,7 @@ export function ConsultationProvider({
       if (existing) {
         handleSelectConversation(existing);
       } else {
+        selectedContactRef.current = advisor;
         setSelectedContact(advisor);
         setDockView("thread");
       }
@@ -372,7 +377,7 @@ export function ConsultationProvider({
         handleSelectConversation(existing);
         return;
       }
-      setSelectedContact({
+      const contact: ChatContact = {
         accountId: partnerId,
         fullName:
           fallbackName ||
@@ -380,7 +385,9 @@ export function ConsultationProvider({
         role:
           fallbackRole ||
           (currentUserRoleRef.current === "ADVISOR" ? "STUDENT" : "ADVISOR"),
-      });
+      };
+      selectedContactRef.current = contact;
+      setSelectedContact(contact);
       setDockView("thread");
     },
     [handleSelectConversation],
