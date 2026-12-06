@@ -356,6 +356,25 @@ export function MessageList({
       className="flex-1 overflow-y-auto px-4 py-5 sm:px-6"
     >
       <div className="max-w-4xl mx-auto w-full">
+        {historyError && (
+          <div
+            role="alert"
+            className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-sm)] border border-[#FCA5A5] bg-[#FEF2F2] px-3 py-2 text-xs text-[#B91C1C]"
+          >
+            <span>{historyError}</span>
+            {onRetryHistory && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={onRetryHistory}
+                className="h-7 rounded-[var(--radius-sm)] border-[#FCA5A5] bg-white px-2.5 text-xs text-[#B91C1C] hover:bg-[#FEE2E2]"
+              >
+                Thử lại
+              </Button>
+            )}
+          </div>
+        )}
         {hasOlder && (
           <div className="flex justify-center my-3">
             <Button

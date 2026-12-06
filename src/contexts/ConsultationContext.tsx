@@ -80,6 +80,7 @@ interface ConsultationContextType {
   sendSocketMessage: (message: SendChatMessageRequest) => boolean;
   reconnectSocket: () => void;
   subscribeSocketEvents: (listener: ChatViewSocketListener) => () => void;
+  removedMessageIds: Set<string>;
   handleSelectConversation: (item: ChatConversationItem) => void;
   handleSelectAdvisorFromDialog: (advisor: ChatContact) => void;
   openConversationByPartner: (
@@ -123,6 +124,7 @@ export function ConsultationProvider({
   );
   const [socketError, setSocketError] = useState<string | null>(null);
   const [incomingToast, setIncomingToast] = useState<IncomingChatToastData | null>(null);
+  const [removedMessageIds] = useState(() => new Set<string>());
 
   const isTabVisible = useSyncExternalStore(
     subscribeToVisibility,
@@ -208,6 +210,7 @@ export function ConsultationProvider({
     return {
       onMessage: (incoming) => {
         if (incoming.type && incoming.type !== "CHAT") return;
+        if (removedMessageIds.has(incoming.messageId)) return;
 
         const uid = currentUserIdRef.current;
         const activeViewingContact = isConsultationVisibleRef.current
@@ -263,6 +266,12 @@ export function ConsultationProvider({
       },
       onMessageChange: (changeEvent) => {
         if (
+          changeEvent.eventType === "MESSAGE_RECALLED" ||
+          changeEvent.actorId === currentUserIdRef.current
+        ) {
+          removedMessageIds.add(changeEvent.messageId);
+        }
+        if (
           changeEvent.eventType === "MESSAGE_RECALLED" &&
           incomingToastRef.current?.messageId === changeEvent.messageId
         ) {
@@ -301,7 +310,7 @@ export function ConsultationProvider({
         setSocketError(err instanceof Error ? err.message : "Lỗi kết nối máy chủ");
       },
     };
-  }, [applyReadReceipt, dismissIncomingToast, refreshConversations, updateOnNewMessage]);
+  }, [applyReadReceipt, dismissIncomingToast, refreshConversations, removedMessageIds, updateOnNewMessage]);
 
   useEffect(() => {
     if (!enabled || !currentUserId) return;
@@ -434,6 +443,7 @@ export function ConsultationProvider({
       sendSocketMessage,
       reconnectSocket,
       subscribeSocketEvents,
+      removedMessageIds,
       handleSelectConversation,
       handleSelectAdvisorFromDialog,
       openConversationByPartner,
@@ -460,6 +470,7 @@ export function ConsultationProvider({
       openConversationByPartner,
       reconnectSocket,
       refreshConversations,
+      removedMessageIds,
       searchTerm,
       selectedContact,
       sendSocketMessage,

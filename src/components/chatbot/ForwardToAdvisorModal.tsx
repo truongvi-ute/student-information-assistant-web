@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { ApiClientError } from "@/lib/api/api-error";
 import { chatService } from "@/services/chat.service";
 import type { ChatContact, ChatDepartment } from "@/types/chat";
@@ -61,7 +61,7 @@ export function ForwardToAdvisorModal({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [reloadNonce, setReloadNonce] = useState(0);
 
-  const clientIdsByTargetRef = useRef<Record<string, string>>({});
+  const [clientIdsByPayload, setClientIdsByPayload] = useState<Record<string, string>>({});
 
   useEffect(() => {
     if (!open) return;
@@ -108,28 +108,33 @@ export function ForwardToAdvisorModal({
     return matchesName && matchesDept;
   });
 
+  const trimmedNote = note.trim();
+  const payloadKey = JSON.stringify([sourceAiMessage.id, selectedAdvisor?.accountId, trimmedNote]);
+  const retryClientId = clientIdsByPayload[payloadKey];
+
   const handleSubmit = async () => {
     if (!selectedAdvisor || !sourceAiMessage.id || isSubmitting) return;
 
-    const targetKey = `${sourceAiMessage.id}:${selectedAdvisor.accountId}`;
-    const clientMessageId =
-      clientIdsByTargetRef.current[targetKey] ?? generateClientMessageId();
-    clientIdsByTargetRef.current[targetKey] = clientMessageId;
+    const clientMessageId = retryClientId ?? generateClientMessageId();
 
     setIsSubmitting(true);
     setSubmitError(null);
 
     try {
-      const trimmedNote = note.trim();
       await chatService.forwardAiMessage({
         advisorId: selectedAdvisor.accountId,
         sourceAiMessageId: sourceAiMessage.id,
         note: trimmedNote || undefined,
         clientMessageId,
       });
-      delete clientIdsByTargetRef.current[targetKey];
+      setClientIdsByPayload((previous) => {
+        const next = { ...previous };
+        delete next[payloadKey];
+        return next;
+      });
       onSuccess(selectedAdvisor);
     } catch (err: unknown) {
+      setClientIdsByPayload((previous) => ({ ...previous, [payloadKey]: clientMessageId }));
       setSubmitError(formatForwardError(err));
     } finally {
       setIsSubmitting(false);
@@ -368,7 +373,7 @@ export function ForwardToAdvisorModal({
             className="gap-1.5"
           >
             <Send className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>{isSubmitting ? "Đang gửi..." : "Gửi chuyển tiếp"}</span>
+            <span>{isSubmitting ? "Đang gửi..." : retryClientId ? "Thử lại" : "Gửi chuyển tiếp"}</span>
           </Button>
         </div>
       </div>

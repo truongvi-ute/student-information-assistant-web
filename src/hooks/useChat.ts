@@ -4,15 +4,19 @@ import {
   useRef,
   useState,
 } from "react";
-import type { ChatViewSocketListener } from "@/contexts/ConsultationContext";
+import { useConsultation, type ChatViewSocketListener } from "@/contexts/ConsultationContext";
 import { chatService } from "@/services/chat.service";
 import type {
   ChatConnectionStatus,
-  ChatHistoryResponse,
   ChatUiMessage,
   SendChatMessageRequest,
 } from "@/types/chat";
 import { generateClientMessageId, maxIsoTimestamp } from "@/utils/client-message-id";
+import {
+  ChatHistorySyncCoordinator,
+  mergeMessages,
+  type ChatHistorySyncState,
+} from "./chat-history-sync";
 
 const ACK_TIMEOUT_MS = 10_000;
 
@@ -31,50 +35,6 @@ export type UseChatOptions = {
   onConversationsChanged?: () => void;
 };
 
-function isConversationBetween(msg: ChatUiMessage, userA: string, userB: string): boolean {
-  return (
-    (msg.senderId === userA && msg.recipientId === userB) ||
-    (msg.senderId === userB && msg.recipientId === userA)
-  );
-}
-
-function mergeMessages(current: ChatUiMessage[], incoming: ChatUiMessage[]): ChatUiMessage[] {
-  const merged = [...current];
-
-  for (const msg of incoming) {
-    const normalized: ChatUiMessage = {
-      ...msg,
-      deliveryStatus: msg.deliveryStatus ?? "sent",
-      errorMessage: msg.errorMessage ?? null,
-    };
-
-    const existingIdx = merged.findIndex(
-      (item) =>
-        item.messageId === normalized.messageId ||
-        (Boolean(normalized.clientMessageId) &&
-          item.clientMessageId === normalized.clientMessageId &&
-          item.senderId === normalized.senderId),
-    );
-
-    if (existingIdx >= 0) {
-      merged[existingIdx] = normalized;
-    } else {
-      merged.push(normalized);
-    }
-  }
-
-  return merged
-    .map((item, idx) => ({ item, idx, ts: Date.parse(item.createdAt) }))
-    .sort((a, b) => {
-      const timeDiff = a.ts - b.ts;
-      if (!Number.isNaN(timeDiff) && timeDiff !== 0) {
-        return timeDiff;
-      }
-      return a.idx - b.idx;
-    })
-    .map(({ item }) => item);
-}
-
 export function useChat({
   currentUserId,
   contactId,
@@ -89,23 +49,22 @@ export function useChat({
   onMarkedRead,
   onConversationsChanged,
 }: UseChatOptions) {
+  const { removedMessageIds } = useConsultation();
   const [messages, setMessages] = useState<ChatUiMessage[]>([]);
   const [localError, setLocalError] = useState<string | null>(null);
-
-  const [loadedContactId, setLoadedContactId] = useState<string | null>(null);
-  const [page, setPage] = useState(0);
-  const [hasNext, setHasNext] = useState(false);
-  const [isFetchingHistory, setIsFetchingHistory] = useState(false);
-  const [historyErrorState, setHistoryErrorState] = useState<{
-    contactId: string;
-    message: string;
-  } | null>(null);
+  const [syncState, setSyncState] = useState<ChatHistorySyncState>({
+    page: 0,
+    hasNext: false,
+    isFetchingHistory: false,
+    loadedContactId: null,
+    historyErrorState: null,
+  });
   const [partnerReadAtByContact, setPartnerReadAtByContact] = useState<
     Record<string, string | null>
   >({});
 
   const pendingTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
-  const historyRequestSeqRef = useRef(0);
+  const coordinatorRef = useRef<ChatHistorySyncCoordinator | null>(null);
 
   const currentUserIdRef = useRef(currentUserId);
   const activeContactIdRef = useRef(contactId);
@@ -153,155 +112,62 @@ export function useChat({
     [clearAckTimer],
   );
 
-  const applyHistoryResult = useCallback(
-    (targetContactId: string, data: ChatHistoryResponse, silent: boolean) => {
-      const formatted: ChatUiMessage[] = data.messages.map((m) => ({
-        ...m,
-        conversationId: m.conversationId ?? data.conversationId ?? null,
-        type: "CHAT",
-        messageType: m.messageType ?? "TEXT",
-        forwardedContext: m.forwardedContext ?? null,
-        deliveryStatus: "sent",
-        errorMessage: null,
-      }));
-
-      let oldestFormattedTs = Number.POSITIVE_INFINITY;
-      for (const item of formatted) {
-        const ts = item.createdAt ? Date.parse(item.createdAt) : Number.NaN;
-        if (!Number.isNaN(ts) && ts < oldestFormattedTs) {
-          oldestFormattedTs = ts;
-        }
-      }
-
-      const me = currentUserIdRef.current;
-      setMessages((prev) => {
-        const otherMessages = prev.filter(
-          (m) =>
-            !isConversationBetween(m, me, targetContactId) &&
-            m.deliveryStatus &&
-            m.deliveryStatus !== "sent",
-        );
-        const existingForContact = prev.filter((m) => {
-          if (!isConversationBetween(m, me, targetContactId)) return false;
-          if (m.deliveryStatus && m.deliveryStatus !== "sent") return true;
-          if (!silent || formatted.length === 0) return false;
-          const ts = m.createdAt ? Date.parse(m.createdAt) : Number.NaN;
-          return !Number.isNaN(ts) && ts < oldestFormattedTs;
-        });
-        const mergedContact = mergeMessages(existingForContact, formatted);
-        return mergeMessages(otherMessages, mergedContact);
-      });
-
-      for (const msg of formatted) {
-        if (msg.clientMessageId) {
-          clearAckTimer(msg.clientMessageId);
-        }
-      }
-
-      if (data.partnerLastReadAt) {
-        setPartnerReadAtByContact((prev) => {
-          const nextReadAt = maxIsoTimestamp(prev[targetContactId], data.partnerLastReadAt);
-          if (nextReadAt === (prev[targetContactId] ?? null)) {
-            return prev;
+  const getCoordinator = useCallback(() => {
+    if (!coordinatorRef.current) {
+      coordinatorRef.current = new ChatHistorySyncCoordinator({
+        currentUserId: currentUserIdRef.current,
+        contactId: activeContactIdRef.current,
+        removedMessageIds,
+        fetchHistory: (targetContactId, targetPage) =>
+          chatService.getHistory(targetContactId, targetPage),
+        updateMessages: setMessages,
+        onStateChange: setSyncState,
+        onHistoryApplied: (targetContactId, data, formatted) => {
+          for (const msg of formatted) {
+            if (msg.clientMessageId) {
+              clearAckTimer(msg.clientMessageId);
+            }
           }
-          return {
-            ...prev,
-            [targetContactId]: nextReadAt,
-          };
-        });
-      }
 
-      if (data.myLastReadAt) {
-        myLastReadAtByContactRef.current.set(
-          targetContactId,
-          maxIsoTimestamp(
-            myLastReadAtByContactRef.current.get(targetContactId),
-            data.myLastReadAt,
-          ),
-        );
-      }
-
-      setHistoryErrorState((prev) => (prev?.contactId === targetContactId ? null : prev));
-
-      if (!silent) {
-        setPage(0);
-        setHasNext(data.hasNext);
-        setLoadedContactId(targetContactId);
-      } else {
-        setHasNext((prevHasNext) => prevHasNext || data.hasNext);
-      }
-    },
-    [clearAckTimer],
-  );
-
-  const loadHistoryForContact = useCallback(
-    (targetContactId: string, options?: { silent?: boolean }) => {
-      const silent = options?.silent ?? false;
-      const requestSeq = ++historyRequestSeqRef.current;
-
-      if (!silent) {
-        setIsFetchingHistory(true);
-        setHistoryErrorState(null);
-        setPage(0);
-      }
-
-      chatService
-        .getHistory(targetContactId, 0)
-        .then((data) => {
-          if (
-            activeContactIdRef.current !== targetContactId ||
-            requestSeq !== historyRequestSeqRef.current
-          ) {
-            return;
-          }
-          applyHistoryResult(targetContactId, data, silent);
-        })
-        .catch((err: unknown) => {
-          if (
-            activeContactIdRef.current !== targetContactId ||
-            requestSeq !== historyRequestSeqRef.current
-          ) {
-            return;
-          }
-          if (!silent) {
-            setHistoryErrorState({
-              contactId: targetContactId,
-              message: err instanceof Error ? err.message : "Không thể tải lịch sử tin nhắn",
+          if (data.partnerLastReadAt) {
+            setPartnerReadAtByContact((prev) => {
+              const nextReadAt = maxIsoTimestamp(prev[targetContactId], data.partnerLastReadAt);
+              if (nextReadAt === (prev[targetContactId] ?? null)) {
+                return prev;
+              }
+              return {
+                ...prev,
+                [targetContactId]: nextReadAt,
+              };
             });
-            setLoadedContactId(targetContactId);
           }
-        })
-        .finally(() => {
-          if (
-            !silent &&
-            activeContactIdRef.current === targetContactId &&
-            requestSeq === historyRequestSeqRef.current
-          ) {
-            setIsFetchingHistory(false);
+
+          if (data.myLastReadAt) {
+            myLastReadAtByContactRef.current.set(
+              targetContactId,
+              maxIsoTimestamp(
+                myLastReadAtByContactRef.current.get(targetContactId),
+                data.myLastReadAt,
+              ),
+            );
           }
-        });
-    },
-    [applyHistoryResult],
-  );
+        },
+      });
+    }
+    return coordinatorRef.current;
+  }, [clearAckTimer, removedMessageIds]);
 
   useEffect(() => {
     const timers = pendingTimersRef.current;
     const unsubscribe = subscribeSocketEvents({
       onMessage: (incoming) => {
-        if (incoming.type && incoming.type !== "CHAT") return;
-
-        clearAckTimer(incoming.clientMessageId);
-        const confirmed: ChatUiMessage = {
-          ...incoming,
-          messageType: incoming.messageType ?? "TEXT",
-          forwardedContext: incoming.forwardedContext ?? null,
-          deliveryStatus: "sent",
-          errorMessage: null,
-        };
-        setMessages((prev) => mergeMessages(prev, [confirmed]));
+        const confirmed = getCoordinator().handleIncomingMessage(incoming);
+        if (confirmed) {
+          clearAckTimer(incoming.clientMessageId);
+        }
       },
       onMessageChange: (changeEvent) => {
-        setMessages((prev) => prev.filter((m) => m.messageId !== changeEvent.messageId));
+        void getCoordinator().handleMessageChange(changeEvent);
       },
       onReadReceipt: (receipt) => {
         const me = currentUserIdRef.current;
@@ -351,7 +217,9 @@ export function useChat({
         if (connected) {
           setLocalError(null);
           if (info?.isReconnect && activeContactIdRef.current) {
-            loadHistoryForContact(activeContactIdRef.current, { silent: true });
+            void getCoordinator().refreshHistory(activeContactIdRef.current, {
+              mode: "reconnect",
+            });
           }
           return;
         }
@@ -378,51 +246,29 @@ export function useChat({
       timers.forEach((timer) => clearTimeout(timer));
       timers.clear();
     };
-  }, [clearAckTimer, loadHistoryForContact, subscribeSocketEvents]);
+  }, [clearAckTimer, getCoordinator, subscribeSocketEvents]);
 
   useEffect(() => {
-    if (!contactId) return;
-    let isCancelled = false;
-    const requestSeq = ++historyRequestSeqRef.current;
+    const coordinator = getCoordinator();
+    coordinator.setCurrentUserId(currentUserId);
+    coordinator.setActiveContact(contactId);
 
-    chatService
-      .getHistory(contactId, 0)
-      .then((data) => {
-        if (
-          isCancelled ||
-          activeContactIdRef.current !== contactId ||
-          requestSeq !== historyRequestSeqRef.current
-        ) {
-          return;
-        }
-        applyHistoryResult(contactId, data, false);
-      })
-      .catch((err: unknown) => {
-        if (
-          isCancelled ||
-          activeContactIdRef.current !== contactId ||
-          requestSeq !== historyRequestSeqRef.current
-        ) {
-          return;
-        }
-        setHistoryErrorState({
-          contactId,
-          message: err instanceof Error ? err.message : "Không thể tải lịch sử tin nhắn",
-        });
-        setLoadedContactId(contactId);
-      });
+    if (contactId) {
+      void coordinator.refreshHistory(contactId, { mode: "initial" });
+    }
 
     return () => {
-      isCancelled = true;
+      coordinator.setActiveContact(null);
     };
-  }, [applyHistoryResult, contactId]);
+  }, [contactId, currentUserId, getCoordinator]);
 
   const effectiveHistoryLoading =
-    Boolean(contactId) && (isFetchingHistory || loadedContactId !== contactId);
+    Boolean(contactId) &&
+    (syncState.isFetchingHistory || syncState.loadedContactId !== contactId);
 
   const historyError =
-    contactId && historyErrorState?.contactId === contactId
-      ? historyErrorState.message
+    contactId && syncState.historyErrorState?.contactId === contactId
+      ? syncState.historyErrorState.message
       : null;
 
   useEffect(() => {
@@ -494,38 +340,8 @@ export function useChat({
   }, [contactId, currentUserId, effectiveHistoryLoading, hasUnread, isTabVisible, messages]);
 
   const loadOlder = useCallback(async () => {
-    if (!contactId || !hasNext || effectiveHistoryLoading) return;
-
-    setIsFetchingHistory(true);
-    try {
-      const nextPage = page + 1;
-      const data = await chatService.getHistory(contactId, nextPage);
-      if (activeContactIdRef.current !== contactId) return;
-
-      const formatted: ChatUiMessage[] = data.messages.map((m) => ({
-        ...m,
-        conversationId: m.conversationId ?? data.conversationId ?? null,
-        type: "CHAT",
-        deliveryStatus: "sent",
-        errorMessage: null,
-      }));
-
-      setMessages((prev) => mergeMessages(prev, formatted));
-      setPage(nextPage);
-      setHasNext(data.hasNext);
-    } catch (err) {
-      if (activeContactIdRef.current === contactId) {
-        setHistoryErrorState({
-          contactId,
-          message: err instanceof Error ? err.message : "Không thể tải thêm tin nhắn",
-        });
-      }
-    } finally {
-      if (activeContactIdRef.current === contactId) {
-        setIsFetchingHistory(false);
-      }
-    }
-  }, [contactId, effectiveHistoryLoading, hasNext, page]);
+    await getCoordinator().loadOlder();
+  }, [getCoordinator]);
 
   const sendMessage = useCallback(
     (text: string, recipientId: string): boolean => {
@@ -618,24 +434,45 @@ export function useChat({
     [clearAckTimer],
   );
 
-  const hideMessageForMe = useCallback(async (messageId: string): Promise<void> => {
-    if (!messageId) return;
-    await chatService.hideMessageForMe(messageId);
-    setMessages((prev) => prev.filter((m) => m.messageId !== messageId));
-    onConversationsChangedRef.current?.();
-  }, []);
+  const hideMessageForMe = useCallback(
+    async (messageId: string): Promise<void> => {
+      if (!messageId) return;
+      const targetContactId = activeContactIdRef.current;
+      await chatService.hideMessageForMe(messageId);
+      void getCoordinator().handleLocalMutationSuccess(
+        "hide",
+        messageId,
+        targetContactId,
+      );
+      onConversationsChangedRef.current?.();
+    },
+    [getCoordinator],
+  );
 
-  const recallMessage = useCallback(async (messageId: string): Promise<void> => {
-    if (!messageId) return;
-    await chatService.recallMessage(messageId);
-    setMessages((prev) => prev.filter((m) => m.messageId !== messageId));
-    onConversationsChangedRef.current?.();
-  }, []);
+  const recallMessage = useCallback(
+    async (messageId: string): Promise<void> => {
+      if (!messageId) return;
+      const targetContactId = activeContactIdRef.current;
+      await chatService.recallMessage(messageId);
+      void getCoordinator().handleLocalMutationSuccess(
+        "recall",
+        messageId,
+        targetContactId,
+      );
+      onConversationsChangedRef.current?.();
+    },
+    [getCoordinator],
+  );
 
   const reconnect = useCallback(() => {
     setLocalError(null);
     reconnectSocket();
   }, [reconnectSocket]);
+
+  const retryHistory = useCallback(() => {
+    if (!contactId) return;
+    void getCoordinator().refreshHistory(contactId, { mode: "initial" });
+  }, [contactId, getCoordinator]);
 
   const partnerLastReadAt = contactId
     ? maxIsoTimestamp(initialPartnerLastReadAt, partnerReadAtByContact[contactId] ?? null)
@@ -656,7 +493,7 @@ export function useChat({
     loadOlder,
     isHistoryLoading: effectiveHistoryLoading,
     historyError,
-    hasOlder: hasNext,
-    retryHistory: () => contactId && loadHistoryForContact(contactId),
+    hasOlder: syncState.hasNext,
+    retryHistory,
   };
 }
