@@ -21,6 +21,27 @@ export type SendChatMessageRequest = {
   clientMessageId: string;
 };
 
+export type ChatMessageType = "TEXT" | "FORWARDED_AI";
+
+export type ForwardedAiContext = {
+  sourceConversationId: string;
+  sourceQuestionMessageId: string;
+  sourceAiMessageId: string;
+  question: string;
+  answer: string;
+};
+
+export type ChatMessageChangeEventType = "MESSAGE_HIDDEN" | "MESSAGE_RECALLED";
+
+export type ChatMessageChangeEvent = {
+  eventType: ChatMessageChangeEventType;
+  messageId: string;
+  conversationId: string;
+  actorId: string;
+  partnerId: string;
+  occurredAt: string;
+};
+
 export type ChatMessageEvent = {
   messageId: string;
   conversationId?: string | null;
@@ -30,6 +51,8 @@ export type ChatMessageEvent = {
   recipientId: string;
   message: string;
   type: "CHAT";
+  messageType?: ChatMessageType;
+  forwardedContext?: ForwardedAiContext | null;
 };
 
 export type ChatReadReceiptEvent = {
@@ -56,6 +79,7 @@ export type ChatUiMessage = ChatMessageEvent & {
 export type ChatSocketHandlers = {
   onMessage: (message: ChatMessageEvent) => void;
   onReadReceipt?: (receipt: ChatReadReceiptEvent) => void;
+  onMessageChange?: (event: ChatMessageChangeEvent) => void;
   onServerError?: (errorEvent: ChatErrorEvent) => void;
   onConnectionChange: (
     connected: boolean,
@@ -92,9 +116,18 @@ export type ChatConversationItem = {
   partnerLastReadAt?: string | null;
 };
 
+export type ChatMessageResponse = Omit<ChatMessageEvent, "type">;
+
+export type ForwardAiMessageRequest = {
+  advisorId: string;
+  sourceAiMessageId: string;
+  note?: string;
+  clientMessageId: string;
+};
+
 export type ChatHistoryResponse = {
   conversationId?: string | null;
-  messages: Omit<ChatMessageEvent, "type">[];
+  messages: ChatMessageResponse[];
   hasNext: boolean;
   partnerLastReadAt?: string | null;
   myLastReadAt?: string | null;

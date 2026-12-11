@@ -71,6 +71,8 @@ export function ConsultationDock({ isWideDesktop }: ConsultationDockProps) {
     sendMessage,
     retryMessage,
     deleteFailedMessage,
+    hideMessageForMe,
+    recallMessage,
     connectionStatus,
     reconnect,
     error: chatError,
@@ -93,6 +95,9 @@ export function ConsultationDock({ isWideDesktop }: ConsultationDockProps) {
     subscribeSocketEvents,
     onMarkedRead: (partnerId) => {
       markLocalConversationRead(partnerId);
+    },
+    onConversationsChanged: () => {
+      refreshConversations({ silent: true });
     },
   });
 
@@ -276,6 +281,8 @@ export function ConsultationDock({ isWideDesktop }: ConsultationDockProps) {
             onLoadOlder={() => void loadOlder()}
             onRetryMessage={retryMessage}
             onDeleteFailedMessage={deleteFailedMessage}
+            onHideMessage={hideMessageForMe}
+            onRecallMessage={recallMessage}
           />
 
           <ChatInput

@@ -76,6 +76,7 @@ function mapApiMessage(message: AiMessageResponse): ChatbotMessage {
     content: message.content,
     citations: message.citations ?? [],
     sentAt: message.sentAt,
+    replyToMessageId: message.replyToMessageId ?? null,
   };
 }
 
