@@ -9,7 +9,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 import { UserAvatar } from "@/components/shared/UserAvatar";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Bot, Check, Search, Send, X } from "@/components/icons/hugeicons";
+import { Bot, Check, ChevronDown, Search, Send, X } from "@/components/icons/hugeicons";
 
 const MAX_NOTE_LENGTH = 500;
 
@@ -145,7 +145,7 @@ export function ForwardToAdvisorModal({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Chuyển tiếp tới cố vấn học tập"
+      aria-label="Chuyển tiếp hỏi đáp"
       onClick={() => {
         if (!isSubmitting) onClose();
       }}
@@ -153,15 +153,15 @@ export function ForwardToAdvisorModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="doc-modal-panel flex max-h-[88vh] w-full max-w-xl flex-col overflow-hidden rounded-[var(--radius-md)] border border-[var(--border-card-flat)] border-t-2 border-t-[var(--navy-950)] bg-white [box-shadow:var(--shadow-floating)]"
+        className="doc-modal-panel flex max-h-[88dvh] w-full max-w-lg flex-col overflow-hidden rounded-[var(--radius-md)] border border-[var(--border-card-flat)] bg-white [box-shadow:var(--shadow-floating)]"
       >
-        <div className="flex items-center justify-between border-b border-[var(--border-card-flat)] bg-white px-5 py-4">
+        <div className="flex shrink-0 items-start justify-between gap-3 bg-white px-5 pt-5 pb-4">
           <div>
             <h3 className="font-display text-base font-bold text-[var(--ink-950)]">
-              Chuyển tiếp tới cố vấn học tập
+              Chuyển tiếp hỏi đáp
             </h3>
-            <p className="mt-0.5 text-xs text-[var(--ink-muted-hero)]">
-              Gửi kèm cặp câu hỏi và câu trả lời của Trợ lý AI để được tư vấn trực tiếp
+            <p className="mt-1 text-[13px] leading-5 text-[var(--ink-muted-hero)]">
+              Gửi câu hỏi và trả lời AI tới tư vấn viên.
             </p>
           </div>
           <Button
@@ -173,23 +173,24 @@ export function ForwardToAdvisorModal({
             }}
             disabled={isSubmitting}
             aria-label="Đóng"
-            className="h-8 w-8 rounded-[var(--radius-sm)] text-[var(--ink-subtle)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink-950)]"
+            className="h-10 w-10 shrink-0 rounded-[var(--radius-sm)] text-[var(--ink-subtle)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink-950)]"
           >
             <X className="h-4 w-4" />
           </Button>
         </div>
 
-        <div className="flex-1 overflow-y-auto space-y-4 p-5">
+        <div className="min-h-0 flex-1 overflow-y-auto space-y-4 px-5 pb-5">
           {/* Preview Q&A Pair */}
-          <div className="rounded-[var(--radius-sm)] border border-[#DCE4F0] bg-[#F8FAFD] p-3.5 space-y-2.5">
-            <div className="flex items-center gap-1.5 text-[12px] font-semibold text-[#0E4DA4]">
-              <Bot className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span>Nội dung sẽ chuyển tiếp</span>
-            </div>
+          <details className="group rounded-[var(--radius-sm)] bg-[var(--surface-subtle)]">
+            <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-[var(--radius-sm)] px-3 text-[13px] font-medium text-[var(--ink-950)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] [&::-webkit-details-marker]:hidden">
+              <Bot className="h-4 w-4 shrink-0 text-[var(--cobalt-start)]" aria-hidden="true" />
+              <span>Nội dung đính kèm</span>
+              <ChevronDown className="ml-auto h-4 w-4 shrink-0 text-[var(--ink-subtle)] group-open:rotate-180" aria-hidden="true" />
+            </summary>
 
-            <div className="rounded-[var(--radius-xs)] bg-white px-3 py-2 border border-[#E2E8F0]">
-              <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--ink-subtle)]">
-                Câu hỏi của bạn
+            <div className="px-3 pb-3">
+              <p className="text-[13px] font-semibold text-[var(--ink-subtle)]">
+                Câu hỏi
               </p>
               <p className="mt-0.5 text-[13px] leading-[1.45] text-[var(--ink-950)] whitespace-pre-wrap [overflow-wrap:anywhere]">
                 {sourceQuestionContent ??
@@ -197,15 +198,15 @@ export function ForwardToAdvisorModal({
               </p>
             </div>
 
-            <div className="rounded-[var(--radius-xs)] bg-white px-3 py-2 border border-[#E2E8F0]">
-              <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--ink-subtle)]">
-                Trả lời từ Trợ lý AI
+            <div className="mx-3 border-t border-[var(--border-card-flat)] pt-3 pb-3">
+              <p className="text-[13px] font-semibold text-[var(--ink-subtle)]">
+                Trả lời AI
               </p>
-              <p className="mt-0.5 max-h-28 overflow-y-auto text-[13px] leading-[1.45] text-[var(--ink-950)] whitespace-pre-wrap [overflow-wrap:anywhere]">
+              <p className="mt-0.5 text-[13px] leading-[1.45] text-[var(--ink-950)] whitespace-pre-wrap [overflow-wrap:anywhere]">
                 {sourceAiMessage.content}
               </p>
             </div>
-          </div>
+          </details>
 
           {/* Optional Note */}
           <div>
@@ -214,7 +215,7 @@ export function ForwardToAdvisorModal({
                 htmlFor="forward-note-input"
                 className="text-[13px] font-semibold text-[var(--ink-950)]"
               >
-                Ghi chú gửi cố vấn (không bắt buộc)
+                Lời nhắn <span className="font-normal text-[var(--ink-subtle)]">(tùy chọn)</span>
               </label>
               <span className="text-[12px] text-[var(--ink-subtle)] tabular-nums">
                 {note.length}/{MAX_NOTE_LENGTH}
@@ -227,15 +228,15 @@ export function ForwardToAdvisorModal({
               maxLength={MAX_NOTE_LENGTH}
               rows={2}
               disabled={isSubmitting}
-              placeholder="Ví dụ: Em nhờ thầy/cô xác nhận giúp trường hợp học phần này..."
-              className="resize-none rounded-[var(--radius-sm)] border-[var(--border-input)] text-[13.5px] focus:border-[var(--cobalt-start)]"
+              placeholder="Bạn cần tư vấn thêm điều gì?"
+              className="resize-none rounded-[var(--radius-sm)] border-[var(--border-input)] text-sm focus:border-[var(--cobalt-start)]"
             />
           </div>
 
           {/* Advisor Picker */}
           <div className="space-y-2.5">
             <p className="text-[13px] font-semibold text-[var(--ink-950)]">
-              Chọn cố vấn nhận
+              Người nhận
             </p>
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               <div className="relative">
@@ -245,8 +246,9 @@ export function ForwardToAdvisorModal({
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
                   disabled={isSubmitting}
-                  placeholder="Tìm theo tên cố vấn..."
-                  className="h-9 rounded-[var(--radius-sm)] border-[var(--border-input)] bg-white pl-9 text-[13px]"
+                  aria-label="Tìm tư vấn viên"
+                  placeholder="Tìm tư vấn viên"
+                  className="h-10 rounded-[var(--radius-sm)] border-[var(--border-input)] bg-white pl-9 text-[13px]"
                 />
               </div>
               {departments.length > 0 && (
@@ -255,7 +257,7 @@ export function ForwardToAdvisorModal({
                   onChange={(e) => setSelectedDepartmentId(e.target.value)}
                   disabled={isSubmitting}
                   aria-label="Lọc theo phòng ban"
-                  className="h-9 w-full rounded-[var(--radius-sm)] border border-[var(--border-input)] bg-white px-3 text-[13px] text-[var(--ink-950)] focus:border-[var(--cobalt-start)] focus:outline-none"
+                  className="h-10 w-full rounded-[var(--radius-sm)] border border-[var(--border-input)] bg-white px-3 text-[13px] text-[var(--ink-950)] focus:border-[var(--cobalt-start)] focus:outline-none"
                 >
                   <option value="ALL">Tất cả phòng ban</option>
                   {departments.map((dept) => (
@@ -267,7 +269,7 @@ export function ForwardToAdvisorModal({
               )}
             </div>
 
-            <div className="max-h-48 overflow-y-auto space-y-1.5 rounded-[var(--radius-sm)] border border-[var(--border-card-flat)] p-2">
+            <div className="max-h-40 overflow-y-auto space-y-1 p-1">
               {isLoading ? (
                 <div className="space-y-2 p-1">
                   <Skeleton className="h-12 w-full bg-[#F1F5F9]" />
@@ -292,7 +294,7 @@ export function ForwardToAdvisorModal({
                 </div>
               ) : filteredAdvisors.length === 0 ? (
                 <p className="py-6 text-center text-xs text-[var(--ink-subtle)]">
-                  Không tìm thấy cố vấn phù hợp
+                  Không tìm thấy tư vấn viên
                 </p>
               ) : (
                 filteredAdvisors.map((advisor) => {
@@ -302,11 +304,12 @@ export function ForwardToAdvisorModal({
                       key={advisor.accountId}
                       type="button"
                       disabled={isSubmitting}
+                      aria-pressed={isSelected}
                       onClick={() => {
                         setSelectedAdvisor(advisor);
                         setSubmitError(null);
                       }}
-                      className={`flex w-full items-center justify-between gap-3 rounded-[var(--radius-sm)] border p-2.5 text-left transition-colors cursor-pointer ${
+                      className={`flex w-full items-center justify-between gap-3 rounded-[var(--radius-sm)] border p-2.5 text-left transition-colors duration-150 motion-reduce:transition-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] ${
                         isSelected
                           ? "border-[var(--cobalt-start)] bg-[#E7EFFB]/70"
                           : "border-transparent bg-white hover:border-[#DCE4F0] hover:bg-[var(--surface-subtle)]"
@@ -355,25 +358,26 @@ export function ForwardToAdvisorModal({
           )}
         </div>
 
-        <div className="flex items-center justify-end gap-2 border-t border-[var(--border-card-flat)] bg-white px-5 py-3.5">
+        <div className="flex shrink-0 items-center justify-end gap-2 border-t border-[var(--border-card-flat)] bg-white px-5 py-3">
           <Button
             type="button"
-            variant="outline"
-            size="sm"
+            variant="ghost"
+            size="default"
             onClick={onClose}
             disabled={isSubmitting}
+            className="h-11 sm:h-9"
           >
             Hủy
           </Button>
           <Button
             type="button"
-            size="sm"
+            size="default"
             onClick={() => void handleSubmit()}
             disabled={!selectedAdvisor || isSubmitting}
-            className="gap-1.5"
+            className="h-11 gap-1.5 sm:h-9"
           >
             <Send className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>{isSubmitting ? "Đang gửi..." : retryClientId ? "Thử lại" : "Gửi chuyển tiếp"}</span>
+            <span>{isSubmitting ? "Đang gửi..." : retryClientId ? "Thử lại" : "Chuyển tiếp"}</span>
           </Button>
         </div>
       </div>
