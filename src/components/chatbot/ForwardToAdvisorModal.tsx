@@ -19,7 +19,7 @@ function formatForwardError(err: unknown): string {
       return "Mất kết nối máy chủ. Vui lòng thử lại sau.";
     }
     if (err.status === 409) {
-      return "Câu trả lời AI này không thể chuyển tiếp (thiếu câu hỏi nguồn hoặc bản gửi trước đã bị thu hồi).";
+      return "Không thể gửi lại yêu cầu này. Câu hỏi nguồn có thể không còn khả dụng hoặc bản gửi trước đã bị xóa hay thu hồi. Vui lòng đóng và mở lại hộp thoại để kiểm tra.";
     }
     if (err.status === 404) {
       return "Không tìm thấy câu trả lời AI hoặc cố vấn đã chọn.";
