@@ -623,18 +623,6 @@ export function ChatbotContainer() {
                 })}
 
                 {isSending && <RagThinkingIndicator />}
-
-                {authPromptReason !== "guest" && (
-                  <div className="pt-2">
-                    <Link
-                      href={ROUTES.PORTAL.CHAT}
-                      onClick={handleOpenConsultation}
-                      className="inline-block text-[13px] font-medium text-[#0E4DA4] hover:underline"
-                    >
-                      Cần hỗ trợ thêm? Liên hệ Cố vấn
-                    </Link>
-                  </div>
-                )}
               </div>
             )}
 
