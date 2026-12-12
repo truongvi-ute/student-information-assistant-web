@@ -10,13 +10,32 @@ export interface ManagedUser {
   mustChangePassword: boolean;
   createdAt: string;
   // Hồ sơ Sinh viên (Bảng student_profiles)
-  majorName?: string;
-  educationSystemName?: string;
-  cohortName?: string;
+  majorName?: string | null;
+  educationSystemName?: string | null;
+  cohortName?: string | null;
   // Hồ sơ Tư vấn viên (Bảng advisor_profiles)
-  departmentName?: string;
-  phoneNumber?: string;
-  note?: string;
+  departmentName?: string | null;
+  phoneNumber?: string | null;
+  note?: string | null;
+}
+
+export interface ManagedUserPage {
+  content: ManagedUser[];
+  page: {
+    number: number;
+    size: number;
+    totalElements: number;
+    totalPages: number;
+  };
+}
+
+export interface CreateAdvisorRequest {
+  fullName: string;
+  email: string;
+  departmentId: string;
+  initialPassword: string;
+  phoneNumber: string | null;
+  note: string | null;
 }
 
 export type CategoryTabKey =
