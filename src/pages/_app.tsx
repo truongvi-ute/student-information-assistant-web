@@ -37,7 +37,7 @@ export default function NextApp({ Component, pageProps }: AppProps) {
             {isChatPage || isDashboardPage ? (
               <AppWorkspace>
                 {isDashboardPage && !isChatPage ? (
-                  <DashboardLayout title={routeConfig?.title}>
+                  <DashboardLayout title={routeConfig?.title} plain={router.pathname === ROUTES.ADMIN.USERS}>
                     <Component {...pageProps} />
                   </DashboardLayout>
                 ) : (
