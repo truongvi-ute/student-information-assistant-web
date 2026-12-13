@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { Eraser, FileText, Loader2, X } from "@/components/icons/hugeicons";
+import { FileText, Loader2, X } from "@/components/icons/hugeicons";
 import type {
   CreateDocumentUpdateRequestPayload,
   DocumentItem,
@@ -7,9 +7,10 @@ import type {
 import {
   formatFileSize,
   hasDocumentMetadataChanges,
-  normalizeOptionalDescription,
+  validateDocumentDescription,
   validateDocumentUpdateForm,
 } from "@/validations/document.validation";
+import { DocumentDescriptionField } from "./DocumentDescriptionField";
 import {
   DOC_BTN_MODAL_DANGER,
   DOC_BTN_MODAL_PRIMARY,
@@ -21,7 +22,6 @@ import {
   DOC_MODAL_INPUT,
   DOC_MODAL_OVERLAY,
   DOC_MODAL_PANEL,
-  DOC_MODAL_TEXTAREA,
 } from "./documentTableStyles";
 
 export interface DocumentUpdateRequestModalProps {
@@ -93,18 +93,15 @@ function DocumentUpdateRequestModalContent({
 
   const currentSnapshot = {
     title: doc.title,
-    description: normalizeOptionalDescription(doc.description),
+    description: doc.description,
     allowDownload: doc.allowDownload,
   };
 
-  const normalizedProposedDescription = normalizeOptionalDescription(description);
   const hasChanges = hasDocumentMetadataChanges(currentSnapshot, {
     title,
-    description: normalizedProposedDescription,
+    description,
     allowDownload,
   });
-  const isClearingDescription =
-    currentSnapshot.description !== null && normalizedProposedDescription === null;
   const isChangingAllowDownload = allowDownload !== currentSnapshot.allowDownload;
   const isDiscardConfirmVisible =
     showDiscardConfirm && hasChanges && !isSubmitting;
@@ -202,7 +199,7 @@ function DocumentUpdateRequestModalContent({
     setValidationError(null);
     await onSubmit({
       title: title.trim(),
-      description: normalizedProposedDescription,
+      description,
       allowDownload,
     });
   };
@@ -300,44 +297,17 @@ function DocumentUpdateRequestModalContent({
               />
             </div>
 
-            <div>
-              <div className="mb-1.5 flex items-center justify-between gap-2">
-                <label
-                  htmlFor="update-doc-description"
-                  className="block text-[13px] font-semibold text-[var(--ink-950)]"
-                >
-                  Mô tả
-                </label>
-                {description.trim().length > 0 && (
-                  <button
-                    type="button"
-                    disabled={isSubmitting}
-                    onClick={() => {
-                      setDescription("");
-                      if (validationError) setValidationError(null);
-                      if (showDiscardConfirm) setShowDiscardConfirm(false);
-                    }}
-                    className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[12px] font-medium text-[var(--citation-amber-text)] hover:underline disabled:opacity-50 cursor-pointer"
-                  >
-                    <Eraser className="h-3.5 w-3.5" />
-                    <span>Xóa mô tả</span>
-                  </button>
-                )}
-              </div>
-              <textarea
-                id="update-doc-description"
-                rows={3}
-                disabled={isSubmitting}
-                value={description}
-                onChange={(e) => {
-                  setDescription(e.target.value);
-                  if (validationError) setValidationError(null);
-                  if (showDiscardConfirm) setShowDiscardConfirm(false);
-                }}
-                placeholder="Để trống nếu muốn xóa mô tả hiện tại..."
-                className={DOC_MODAL_TEXTAREA}
-              />
-            </div>
+            <DocumentDescriptionField
+              id="update-doc-description"
+              rows={3}
+              value={description}
+              disabled={isSubmitting}
+              onChange={(value) => {
+                setDescription(value);
+                if (validationError) setValidationError(null);
+                if (showDiscardConfirm) setShowDiscardConfirm(false);
+              }}
+            />
 
             <div className={DOC_MODAL_CHECKBOX_ROW}>
               <input
@@ -360,26 +330,19 @@ function DocumentUpdateRequestModalContent({
               </label>
             </div>
 
-            {(isClearingDescription || isChangingAllowDownload) && (
+            {isChangingAllowDownload && (
               <div className="space-y-1.5 rounded-[var(--radius-sm)] border border-[var(--citation-amber-border)] bg-[var(--citation-amber-bg)]/75 p-3 text-[13px] text-[var(--citation-amber-text)]">
-                {isClearingDescription && (
-                  <p>
-                    <span className="font-semibold">Xóa mô tả:</span> Mô tả hiện tại sẽ được xóa khi lưu.
-                  </p>
-                )}
-                {isChangingAllowDownload && (
-                  <p>
-                    <span className="font-semibold">Quyền tải xuống:</span>{" "}
-                    {currentSnapshot.allowDownload ? "Cho phép tải" : "Không cho phép tải"} →{" "}
-                    {allowDownload ? "Cho phép tải" : "Không cho phép tải"}
-                  </p>
-                )}
+                <span className="font-semibold">Quyền tải xuống:</span>{" "}
+                {currentSnapshot.allowDownload ? "Cho phép tải" : "Không cho phép tải"} →{" "}
+                {allowDownload ? "Cho phép tải" : "Không cho phép tải"}
               </div>
             )}
 
             {!hasChanges && !activeError && (
               <p className="text-[13px] text-[var(--ink-muted-hero)]">
-                Thay đổi ít nhất một thông tin (tên tài liệu, mô tả hoặc quyền tải) để lưu.
+                {validateDocumentDescription(doc.description)
+                  ? "Cập nhật mô tả và lưu bản nháp trước khi gửi duyệt."
+                  : "Thay đổi ít nhất một thông tin (tên tài liệu, mô tả hoặc quyền tải) để lưu."}
               </p>
             )}
           </div>
@@ -422,7 +385,7 @@ function DocumentUpdateRequestModalContent({
               </button>
               <button
                 type="submit"
-                disabled={isSubmitting || !title.trim() || !hasChanges}
+                disabled={isSubmitting || !title.trim() || !hasChanges || Boolean(validateDocumentDescription(description))}
                 className={DOC_BTN_MODAL_PRIMARY}
               >
                 {isSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}

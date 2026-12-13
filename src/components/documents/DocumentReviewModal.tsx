@@ -26,7 +26,11 @@ import type {
   DocumentItem,
   DocumentRagRequestResponse,
 } from "@/types/document";
-import { formatFileSize } from "@/validations/document.validation";
+import {
+  formatFileSize,
+  normalizeDocumentDescription,
+  validateDocumentDescription,
+} from "@/validations/document.validation";
 import {
   DocumentLifecycleBadge,
   DocumentProcessingBadge,
@@ -281,6 +285,8 @@ function DocumentReviewModalContent({
   const isEligiblePendingAddReview = Boolean(
     isPendingAddReview && isEligibleForAdd
   );
+  const invalidDescription =
+    isEligiblePendingAddReview && Boolean(validateDocumentDescription(doc?.description));
   const isPdfPendingReview = Boolean(isPdf && isEligiblePendingAddReview);
   const isDocxPendingReview = Boolean(!isPdf && isEligiblePendingAddReview);
   const isArchivedDoc = doc?.lifecycleStatus === "ARCHIVED";
@@ -735,6 +741,7 @@ function DocumentReviewModalContent({
   const canApprove = Boolean(
     isPendingAddReview &&
       isEligibleForAdd &&
+      !invalidDescription &&
       !isSubmitting &&
       !isDocumentLoading &&
       !documentLoadError &&
@@ -768,6 +775,12 @@ function DocumentReviewModalContent({
     }
     if (!isEligibleForAdd) {
       return "Chỉ tài liệu bản nháp chưa xử lý mới có thể phê duyệt yêu cầu thêm mới.";
+    }
+    if (invalidDescription) {
+      const reason = normalizeDocumentDescription(doc.description)
+        ? "Mô tả vượt quá 2.000 ký tự."
+        : "Tài liệu chưa có mô tả.";
+      return `${reason} Hãy từ chối kèm lý do để Tư vấn viên cập nhật.`;
     }
     if (isPdf) {
       if (!isPdfPreviewReady) {
@@ -951,7 +964,7 @@ function DocumentReviewModalContent({
                 <div>
                   <dt className="text-[#64748B]">Mô tả</dt>
                   <dd className="mt-0.5 whitespace-pre-wrap text-[#334155] break-words">
-                    {doc.description || "Không có mô tả."}
+                    {normalizeDocumentDescription(doc.description) || "Không có mô tả."}
                   </dd>
                 </div>
 
@@ -1156,7 +1169,7 @@ function DocumentReviewModalContent({
                   <label
                     htmlFor="confirm-docx-content-reviewed"
                     className={`mt-4 flex items-start gap-2.5 rounded-lg border p-3 text-left text-xs transition-colors ${
-                      hasDownloadedReviewFile && !isDownloadingReviewFile && !isSubmitting
+                      !invalidDescription && hasDownloadedReviewFile && !isDownloadingReviewFile && !isSubmitting
                         ? "cursor-pointer border-[#CBD5E1] bg-[#F8FAFC] text-[#0F172A]"
                         : "cursor-not-allowed border-[#E2E8F0] bg-[#F8FAFC]/60 text-[#94A3B8]"
                     }`}
@@ -1166,6 +1179,7 @@ function DocumentReviewModalContent({
                       type="checkbox"
                       checked={hasConfirmedDocxReview}
                       disabled={
+                        invalidDescription ||
                         !hasDownloadedReviewFile ||
                         isDownloadingReviewFile ||
                         isSubmitting
@@ -1180,7 +1194,9 @@ function DocumentReviewModalContent({
                         Tôi đã mở và kiểm tra nội dung tệp Word này
                       </span>
                       <span className="text-[11px] text-[#64748B]">
-                        {hasDownloadedReviewFile
+                        {invalidDescription
+                          ? "Chưa thể phê duyệt do mô tả không hợp lệ."
+                          : hasDownloadedReviewFile
                           ? "Tích xác nhận sau khi đã kiểm tra để bật nút Phê duyệt."
                           : "Cần tải tệp kiểm tra về máy trước khi tích xác nhận."}
                       </span>
@@ -1338,7 +1354,7 @@ function DocumentReviewModalContent({
               </form>
             ) : (
               <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
-                <p className="text-[12.5px] text-[var(--ink-subtle)]">{approvalFooterHint}</p>
+                <p className={`text-[12.5px] ${invalidDescription ? "text-[var(--status-error-fg)]" : "text-[var(--ink-subtle)]"}`}>{approvalFooterHint}</p>
                 <div className="flex flex-wrap items-center justify-end gap-2 shrink-0">
                   <button
                     type="button"

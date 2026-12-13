@@ -52,6 +52,7 @@ import type {
 import {
   formatFileSize,
   normalizeOptionalDescription,
+  validateDocumentDescription,
 } from "@/validations/document.validation";
 import {
   DOC_BTN_HEADER_PRIMARY,
@@ -100,7 +101,7 @@ function DraftActionsMenu({
 }: {
   title: string;
   secondaryLabel: string;
-  onSecondaryAction: () => void;
+  onSecondaryAction?: () => void;
   onDelete: () => void;
 }) {
   const menuId = useId();
@@ -136,7 +137,7 @@ function DraftActionsMenu({
         role="menu"
         aria-label={`Thao tác bản nháp ${title}`}
         onToggle={(event) => {
-          if (event.newState === "open") firstItemRef.current?.focus();
+          if (event.newState === "open") (firstItemRef.current ?? lastItemRef.current)?.focus();
         }}
         onKeyDown={(event) => {
           switch (event.key) {
@@ -158,17 +159,21 @@ function DraftActionsMenu({
         }}
         className="fixed inset-auto m-0 mt-1.5 w-max max-w-[calc(100vw-1rem)] rounded-[var(--radius-sm)] border border-[var(--border-card-flat)] bg-white p-1 text-[var(--ink-950)] [box-shadow:var(--shadow-floating)] [position-area:bottom_span-left] [position-try-fallbacks:flip-block,flip-inline,flip-block_flip-inline]"
       >
-        <button
-          ref={firstItemRef}
-          type="button"
-          role="menuitem"
-          tabIndex={-1}
-          className={`${itemClass} rounded-[var(--radius-xs)]`}
-          onClick={() => selectAction(onSecondaryAction)}
-        >
-          {secondaryLabel}
-        </button>
-        <div role="separator" className="my-1 border-t border-[var(--border-row)]" />
+        {onSecondaryAction && (
+          <>
+            <button
+              ref={firstItemRef}
+              type="button"
+              role="menuitem"
+              tabIndex={-1}
+              className={`${itemClass} rounded-[var(--radius-xs)]`}
+              onClick={() => selectAction(onSecondaryAction)}
+            >
+              {secondaryLabel}
+            </button>
+            <div role="separator" className="my-1 border-t border-[var(--border-row)]" />
+          </>
+        )}
         <button
           ref={lastItemRef}
           type="button"
@@ -747,6 +752,11 @@ export function AdvisorDocumentsView() {
       return;
     }
 
+    if (validateDocumentDescription(targetDoc.description)) {
+      setAddModalError("Vui lòng cập nhật mô tả bản nháp trước khi gửi duyệt.");
+      return;
+    }
+
     submittingAddRef.current = true;
     setIsSubmittingAdd(true);
     setAddModalError(null);
@@ -1009,6 +1019,9 @@ export function AdvisorDocumentsView() {
     if (summary.hasPendingRequest || summary.hasApprovedAddRequest) return null;
 
     const previousRejectedRequest = summary.latestRejectedAddRequest;
+    const needsDescription = Boolean(validateDocumentDescription(doc.description));
+    const editFirst = needsDescription || Boolean(previousRejectedRequest);
+    const editLabel = normalizeOptionalDescription(doc.description) ? "Sửa bản nháp" : "Bổ sung mô tả";
     const openEdit = () => {
       setUpdateModalError(null);
       setEditingUpdateDoc(doc);
@@ -1022,15 +1035,15 @@ export function AdvisorDocumentsView() {
       <div className="inline-flex items-center justify-end gap-1.5">
         <button
           type="button"
-          onClick={previousRejectedRequest ? openEdit : openSubmit}
+          onClick={editFirst ? openEdit : openSubmit}
           className={`${DOC_BTN_ROW_NEUTRAL} min-h-10 font-semibold text-[var(--cobalt-start)] @4xl:min-h-8`}
         >
-          {previousRejectedRequest ? "Sửa bản nháp" : "Gửi duyệt"}
+          {editFirst ? editLabel : "Gửi duyệt"}
         </button>
         <DraftActionsMenu
           title={doc.title}
           secondaryLabel={previousRejectedRequest ? "Gửi lại yêu cầu" : "Sửa bản nháp"}
-          onSecondaryAction={previousRejectedRequest ? openSubmit : openEdit}
+          onSecondaryAction={needsDescription ? undefined : previousRejectedRequest ? openSubmit : openEdit}
           onDelete={() => {
             setDeleteModalError(null);
             setConfirmingDeleteDoc(doc);
