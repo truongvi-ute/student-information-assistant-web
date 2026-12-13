@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { UserAvatar } from "@/components/shared/UserAvatar";
 import { Skeleton } from "@/components/ui/skeleton";
+import { ConversationMenu } from "./ConversationMenu";
 
 type ConversationFilterMode = "ALL" | "UNREAD";
 
@@ -416,12 +417,12 @@ export function AdvisorConversationList({
             const isUnread = unreadCount > 0;
 
             return (
+              <div key={conv.conversationId || conv.partnerId} className="relative">
               <button
-                key={conv.conversationId || conv.partnerId}
                 type="button"
                 onClick={() => onSelectConversation(conv)}
                 aria-current={isSelected ? "true" : undefined}
-                className={`group relative w-full text-left px-3 py-2.5 rounded-[var(--radius-md)] flex items-start gap-3 transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 ${
+                className={`group relative w-full text-left pl-3 pr-11 py-2.5 rounded-[var(--radius-md)] flex items-start gap-3 transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 ${
                   isNavy
                     ? `focus-visible:ring-[#38BDF8] ${
                         isSelected
@@ -536,6 +537,8 @@ export function AdvisorConversationList({
                   </div>
                 </div>
               </button>
+              <ConversationMenu conversation={conv} isNavy={isNavy} />
+              </div>
             );
           })
         )}
