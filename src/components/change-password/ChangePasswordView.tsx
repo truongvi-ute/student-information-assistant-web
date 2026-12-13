@@ -14,7 +14,7 @@ import { PasswordField } from "@/components/registration/PasswordField";
 import { useAuth } from "@/contexts/AuthContext";
 import { authService } from "@/services/auth.service";
 import { ApiClientError } from "@/lib/api/api-error";
-import { validatePasswordPolicy } from "@/validations/auth.validation";
+import { hasPasswordLetterAndDigit, hasValidPasswordLength, validatePasswordPolicy } from "@/validations/auth.validation";
 import { buildLoginUrl, getDefaultHomeByRole } from "@/routes";
 
 export function ChangePasswordView() {
@@ -181,17 +181,17 @@ export function ChangePasswordView() {
               <span className="flex items-center gap-1.5">
                 <Check
                   className={`w-3.5 h-3.5 ${
-                    newPassword.length >= 6 && newPassword.length <= 72
+                    hasValidPasswordLength(newPassword)
                       ? "text-emerald-600"
                       : "text-slate-400"
                   }`}
                 />
-                Từ 6 đến 72 ký tự
+                Ít nhất 6 ký tự, tối đa 72 byte UTF-8
               </span>
               <span className="flex items-center gap-1.5">
                 <Check
                   className={`w-3.5 h-3.5 ${
-                    /[a-zA-Z]/.test(newPassword) && /\d/.test(newPassword)
+                    hasPasswordLetterAndDigit(newPassword)
                       ? "text-emerald-600"
                       : "text-slate-400"
                   }`}

@@ -19,6 +19,7 @@ import { OtpInput } from "@/components/otp/OtpInput";
 import { FormField } from "@/components/registration/FormField";
 import { PasswordField } from "@/components/registration/PasswordField";
 import { useForgotPassword } from "@/hooks/useForgotPassword";
+import { hasPasswordLetterAndDigit, hasValidPasswordLength } from "@/validations/auth.validation";
 import { ROUTES } from "@/routes";
 import { buildLoginUrl } from "@/routes/paths";
 
@@ -318,16 +319,16 @@ export const ForgotPasswordCard: React.FC = () => {
                 <span className="flex items-center gap-1.5">
                   <Check
                     className={`w-3.5 h-3.5 ${
-                      newPassword.length >= 6 && newPassword.length <= 72 ? "text-emerald-600" : "text-slate-500"
+                      hasValidPasswordLength(newPassword) ? "text-emerald-600" : "text-slate-500"
                     }`}
                     aria-hidden="true"
                   />
-                  Từ 6 đến 72 ký tự
+                  Ít nhất 6 ký tự, tối đa 72 byte UTF-8
                 </span>
                 <span className="flex items-center gap-1.5">
                   <Check
                     className={`w-3.5 h-3.5 ${
-                      /[a-zA-Z]/.test(newPassword) && /\d/.test(newPassword) ? "text-emerald-600" : "text-slate-500"
+                      hasPasswordLetterAndDigit(newPassword) ? "text-emerald-600" : "text-slate-500"
                     }`}
                     aria-hidden="true"
                   />

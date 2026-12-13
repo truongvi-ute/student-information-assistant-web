@@ -1,639 +1,349 @@
-import { useState, useMemo, type FormEvent } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
-  Search,
-  UserPlus,
-  Eye,
+  ChevronLeft,
+  ChevronRight,
   Lock,
+  MoreHorizontal,
+  Plus,
+  Search,
   Unlock,
-  ShieldAlert,
+  User,
   X,
-  CheckCircle2,
-  Ban,
 } from "@/components/icons/hugeicons";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useAuth } from "@/contexts/AuthContext";
-import type {
-  ManagedUser,
-  UserRoleType,
-  AccountStatusType,
-} from "@/types/admin";
+import { ApiClientError } from "@/lib/api/api-error";
+import { adminUserService } from "@/services/admin-user.service";
+import type { AccountStatusType, ManagedUser, ManagedUserPage, UserRoleType } from "@/types/admin";
+import { UserProfileDrawer, UserStatusDialog } from "./AdminUserDialog";
+import { CreateAdvisorModal } from "./CreateAdvisorModal";
 
-const INITIAL_USERS: ManagedUser[] = [];
-
-const ACTIVE_DEPARTMENTS: string[] = [];
+const roles = [
+  { value: "", label: "Tất cả" },
+  { value: "STUDENT", label: "Sinh viên" },
+  { value: "ADVISOR", label: "Tư vấn viên" },
+] as const;
 
 export function AdminUsersView() {
   const { user } = useAuth();
-  const [users, setUsers] = useState<ManagedUser[]>(INITIAL_USERS);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [roleFilter, setRoleFilter] = useState<"ALL" | UserRoleType>("ALL");
-  const [statusFilter, setStatusFilter] = useState<"ALL" | AccountStatusType>("ALL");
-
-  const [selectedUser, setSelectedUser] = useState<ManagedUser | null>(null);
-  const [confirmToggleUser, setConfirmToggleUser] = useState<ManagedUser | null>(null);
-  const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
-
-  const [newAdvisor, setNewAdvisor] = useState({
-    fullName: "",
-    email: "",
-    initialPassword: "",
-    departmentName: "",
-    phoneNumber: "",
-    note: "",
-  });
-  const [formError, setFormError] = useState("");
-
-  const filteredUsers = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    return users.filter((u) => {
-      const matchSearch =
-        !q ||
-        u.fullName.toLowerCase().includes(q) ||
-        u.email.toLowerCase().includes(q);
-      const matchRole = roleFilter === "ALL" || u.role === roleFilter;
-      const matchStatus = statusFilter === "ALL" || u.status === statusFilter;
-      return matchSearch && matchRole && matchStatus;
-    });
-  }, [users, searchQuery, roleFilter, statusFilter]);
-
-  if (user && user.role !== "ADMIN") {
-    return (
-      <div className="rounded-xl border border-[#FCA5A5] bg-[#FEF2F2] p-6 text-center">
-        <ShieldAlert className="mx-auto h-12 w-12 text-[#B91C1C]" />
-        <h2 className="mt-3 text-lg font-semibold text-[#B91C1C]">
-          Không có quyền truy cập
-        </h2>
-        <p className="mt-1 text-sm text-[#7F1D1D]">
-          Chức năng quản lý người dùng chỉ dành cho Quản trị viên (ADMIN).
-        </p>
-      </div>
-    );
+  if (user?.role !== "ADMIN") {
+    return <p role="alert">Bạn không có quyền quản lý người dùng.</p>;
   }
 
-  const handleConfirmToggleStatus = () => {
-    if (!confirmToggleUser) return;
-    setUsers((prev) =>
-      prev.map((item) =>
-        item.id === confirmToggleUser.id
-          ? {
-              ...item,
-              status: item.status === "ACTIVE" ? "BLOCKED" : "ACTIVE",
-            }
-          : item
-      )
-    );
-    setConfirmToggleUser(null);
-  };
+  return <UserList />;
+}
 
-  const handleCreateAdvisor = (e: FormEvent) => {
-    e.preventDefault();
-    setFormError("");
+function UserList() {
+  const [search, setSearch] = useState("");
+  const [keyword, setKeyword] = useState("");
+  const [role, setRole] = useState<UserRoleType | "">("");
+  const [status, setStatus] = useState<AccountStatusType | "">("");
+  const [page, setPage] = useState(0);
+  const [result, setResult] = useState<ManagedUserPage | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [revision, setRevision] = useState(0);
+  const [notice, setNotice] = useState<{ message: string; warning: boolean } | null>(null);
+  const [profileId, setProfileId] = useState<string | null>(null);
+  const [confirmUser, setConfirmUser] = useState<ManagedUser | null>(null);
+  const [isCreating, setIsCreating] = useState(false);
+  const returnToUser = useRef<string | null>(null);
+  const searchInput = useRef<HTMLInputElement>(null);
 
-    const cleanName = newAdvisor.fullName.trim();
-    const cleanEmail = newAdvisor.email.trim().toLowerCase();
-    const password = newAdvisor.initialPassword;
+  useEffect(() => {
+    if (search.trim() === keyword) return;
+    const timer = window.setTimeout(() => {
+      setKeyword(search.trim());
+      setPage(0);
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [search, keyword]);
 
-    if (!cleanName || !cleanEmail || !password) {
-      setFormError("Vui lòng nhập đầy đủ họ tên, email và mật khẩu khởi tạo.");
-      return;
-    }
-
-    const hasLetterAndNumber = /^(?=.*[A-Za-z])(?=.*\d).{6,}$/.test(password);
-    if (!hasLetterAndNumber) {
-      setFormError(
-        "Mật khẩu khởi tạo phải tối thiểu 6 ký tự và chứa cả chữ lẫn số (QĐ02)."
-      );
-      return;
-    }
-
-    if (users.some((u) => u.email.toLowerCase() === cleanEmail)) {
-      setFormError("Email này đã tồn tại trong hệ thống (QĐ01).");
-      return;
-    }
-
-    const created: ManagedUser = {
-      id: `USR-00${users.length + 1}`,
-      fullName: cleanName,
-      email: cleanEmail,
-      role: "ADVISOR",
-      status: "ACTIVE",
-      mustChangePassword: true,
-      createdAt: new Date().toLocaleDateString("vi-VN"),
-      departmentName: newAdvisor.departmentName,
-      phoneNumber: newAdvisor.phoneNumber.trim() || undefined,
-      note: newAdvisor.note.trim() || undefined,
+  useEffect(() => {
+    let ignore = false;
+    const loadUsers = async () => {
+      setLoading(true);
+      setError("");
+      try {
+        const data = await adminUserService.searchUsers(keyword, role, status, page);
+        if (ignore) return;
+        if (page > 0 && page >= data.page.totalPages) {
+          setPage(Math.max(0, data.page.totalPages - 1));
+          return;
+        }
+        setResult(data);
+      } catch (err) {
+        if (ignore) return;
+        if (err instanceof ApiClientError && err.status === 403) {
+          setResult(null);
+          setError("Bạn không có quyền xem danh sách người dùng.");
+        } else {
+          setError("Không tải được danh sách tài khoản.");
+        }
+      } finally {
+        if (!ignore) setLoading(false);
+      }
     };
+    void loadUsers();
+    return () => { ignore = true; };
+  }, [keyword, role, status, page, revision]);
 
-    setUsers((prev) => [created, ...prev]);
-    setIsCreateModalOpen(false);
-    setNewAdvisor({
-      fullName: "",
-      email: "",
-      initialPassword: "",
-      departmentName: "",
-      phoneNumber: "",
-      note: "",
-    });
+  useEffect(() => {
+    if (!returnToUser.current || loading) return;
+    const trigger = document.getElementById(`user-actions-${returnToUser.current}`);
+    if (document.activeElement === document.body) {
+      (trigger ?? searchInput.current)?.focus();
+    }
+    returnToUser.current = null;
+  }, [loading, result, error]);
+
+  const handleRefresh = (message: string, warning = false) => {
+    returnToUser.current = confirmUser?.id ?? null;
+    setIsCreating(false);
+    setConfirmUser(null);
+    setNotice({ message, warning });
+    setRevision((value) => value + 1);
   };
+
+  const pagination = result?.page;
+  const first = pagination ? pagination.number * pagination.size : 0;
+  const start = pagination ? Math.max(0, Math.min(page - 1, pagination.totalPages - 4)) : 0;
+  const filtered = !!(keyword || role || status);
 
   return (
-    <>
-      <div className="space-y-6">
-        {/* Header trang */}
-        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-          <div>
-            <h2 className="text-xl font-bold tracking-tight text-[#0F172A] sm:text-2xl">
-              Quản lý người dùng
-            </h2>
-            <p className="mt-1 text-sm text-[#64748B]">
-              Tra cứu hồ sơ Sinh viên, Tư vấn viên, quản lý trạng thái truy cập và khởi tạo tài khoản Tư vấn viên (UC11).
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => {
-              setFormError("");
-              setIsCreateModalOpen(true);
-            }}
-            className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#1D4ED8] px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-[#1E40AF]"
-          >
-            <UserPlus className="h-4 w-4" />
-            Khởi tạo Tư vấn viên
-          </button>
-        </div>
+    <section className="@container text-[var(--ink-950)]">
+      <div className="mb-5 flex items-center justify-between gap-3">
+        <h2 className="hidden font-display text-[22px] font-semibold tracking-tight @lg:block">
+          Danh sách tài khoản
+        </h2>
+        <Button
+          className="h-10 w-full bg-[var(--ink-950)] px-3.5 text-[15px] hover:bg-[var(--ink-800)] active:bg-[var(--navy-950)] @lg:h-9 @lg:w-auto"
+          onClick={() => setIsCreating(true)}
+        >
+          <Plus /> Thêm tư vấn viên
+        </Button>
+      </div>
 
-        {/* Thanh công cụ tìm kiếm & bộ lọc */}
-        <div className="flex flex-col gap-3 rounded-2xl border border-[#DCE4F0] bg-white p-4 shadow-[0_1px_3px_rgba(11,26,51,0.03)] sm:flex-row sm:items-center">
-          <div className="relative flex-1">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5B6E8A]" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Tìm kiếm theo họ tên hoặc email..."
-              className="w-full rounded-xl border border-[#C5D2E6] py-2 pl-9 pr-3 text-sm text-[#0B1A33] placeholder-[#5B6E8A] focus:border-[#0E4DA4] focus:outline-none"
+      <div className="mb-3 flex flex-col-reverse justify-between gap-3 @2xl:flex-row">
+        <div role="group" aria-label="Vai trò" className="flex rounded-lg bg-slate-100 p-1 text-sm">
+          {roles.map((item) => (
+            <button
+              key={item.value}
+              type="button"
+              aria-pressed={role === item.value}
+              onClick={() => {
+                setRole(item.value);
+                setPage(0);
+              }}
+              className="min-h-8 flex-1 whitespace-nowrap rounded-md px-1 font-medium text-[var(--ink-600)] transition-colors hover:text-[var(--ink-950)] aria-pressed:bg-white aria-pressed:text-[var(--ink-950)] aria-pressed:shadow-sm @sm:px-4"
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+        <div className="flex min-w-0 gap-2">
+          <div className="relative min-w-0 flex-1 @2xl:w-60">
+            <Search className="absolute left-2.5 top-3 size-4 text-[var(--ink-600)]" />
+            <Input
+              ref={searchInput}
+              type="search"
+              value={search}
+              placeholder="Tìm họ tên hoặc email"
+              aria-label="Tìm họ tên hoặc email"
+              onChange={(event) => setSearch(event.target.value)}
+              className="h-10 pl-8 pr-1 text-sm @sm:text-[15px]"
             />
           </div>
-
-          <div className="flex flex-wrap gap-2">
-            <select
-              value={roleFilter}
-              onChange={(e) =>
-                setRoleFilter(e.target.value as "ALL" | UserRoleType)
-              }
-              aria-label="Lọc theo vai trò"
-              className="rounded-xl border border-[#C5D2E6] bg-white px-3 py-2 text-sm text-[#0B1A33] focus:border-[#0E4DA4] focus:outline-none"
-            >
-              <option value="ALL">Tất cả vai trò</option>
-              <option value="STUDENT">Sinh viên (STUDENT)</option>
-              <option value="ADVISOR">Tư vấn viên (ADVISOR)</option>
-            </select>
-
-            <select
-              value={statusFilter}
-              onChange={(e) =>
-                setStatusFilter(e.target.value as "ALL" | AccountStatusType)
-              }
-              aria-label="Lọc theo trạng thái"
-              className="rounded-xl border border-[#C5D2E6] bg-white px-3 py-2 text-sm text-[#0B1A33] focus:border-[#0E4DA4] focus:outline-none"
-            >
-              <option value="ALL">Tất cả trạng thái</option>
-              <option value="ACTIVE">Đang hoạt động (ACTIVE)</option>
-              <option value="BLOCKED">Đã khóa (BLOCKED)</option>
-            </select>
-          </div>
-        </div>
-
-        {/* Bảng danh sách người dùng */}
-        <div className="overflow-hidden rounded-2xl border border-[#DCE4F0] bg-white shadow-[0_1px_3px_rgba(11,26,51,0.03)]">
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-left text-sm">
-              <thead>
-                <tr className="border-b border-[#DCE4F0] bg-[#F6F8FC] text-[13px] font-semibold text-[#4E617D]">
-                  <th className="px-4 py-3.5">Người dùng</th>
-                  <th className="px-4 py-3.5">Vai trò</th>
-                  <th className="px-4 py-3.5">Đơn vị / Ngành học</th>
-                  <th className="px-4 py-3.5">Trạng thái</th>
-                  <th className="px-4 py-3.5">Ngày tạo</th>
-                  <th className="px-4 py-3.5 text-right">Thao tác</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#DCE4F0]">
-                {filteredUsers.length === 0 ? (
-                  <tr>
-                    <td
-                      colSpan={6}
-                      className="px-4 py-8 text-center text-sm text-[#4E617D]"
-                    >
-                      Không tìm thấy người dùng nào phù hợp với bộ lọc.
-                    </td>
-                  </tr>
-                ) : (
-                  filteredUsers.map((item) => (
-                    <tr
-                      key={item.id}
-                      className="transition-colors duration-150 hover:bg-[#F6F8FC]"
-                    >
-                      <td className="px-4 py-3.5">
-                        <p className="font-semibold text-[#0B1A33]">
-                          {item.fullName}
-                        </p>
-                        <p className="text-xs text-[#4E617D]">{item.email}</p>
-                      </td>
-                      <td className="px-4 py-3.5">
-                        <span
-                          className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                            item.role === "ADVISOR"
-                              ? "bg-[#E7EFFB] text-[#0E4DA4]"
-                              : "bg-[#EEF3FA] text-[#3B4D66]"
-                          }`}
-                        >
-                          {item.role === "ADVISOR" ? "Tư vấn viên" : "Sinh viên"}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3.5 text-[#3B4D66]">
-                        {item.role === "ADVISOR"
-                          ? item.departmentName || "—"
-                          : item.majorName || "Chưa cập nhật"}
-                      </td>
-                      <td className="px-4 py-3.5">
-                        {item.status === "ACTIVE" ? (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-[#DCFCE7] px-2.5 py-0.5 text-xs font-semibold text-[#15803D]">
-                            <CheckCircle2 className="h-3.5 w-3.5" />
-                            ACTIVE
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-[#FEE2E2] px-2.5 py-0.5 text-xs font-semibold text-[#B91C1C]">
-                            <Ban className="h-3.5 w-3.5" />
-                            BLOCKED
-                          </span>
-                        )}
-                      </td>
-                      <td className="px-4 py-3.5 text-xs text-[#64748B]">
-                        {item.createdAt}
-                      </td>
-                      <td className="px-4 py-3.5 text-right">
-                        <div className="inline-flex items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => setSelectedUser(item)}
-                            className="inline-flex items-center gap-1 rounded-lg border border-[#CBD5E1] px-2.5 py-1.5 text-xs font-medium text-[#334155] transition-colors hover:bg-[#F1F5F9]"
-                          >
-                            <Eye className="h-3.5 w-3.5" />
-                            Xem
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setConfirmToggleUser(item)}
-                            className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors ${
-                              item.status === "ACTIVE"
-                                ? "border border-[#FCA5A5] text-[#B91C1C] hover:bg-[#FEF2F2]"
-                                : "border border-[#86EFAC] text-[#15803D] hover:bg-[#F0FDF4]"
-                            }`}
-                          >
-                            {item.status === "ACTIVE" ? (
-                              <>
-                                <Lock className="h-3.5 w-3.5" />
-                                Khóa
-                              </>
-                            ) : (
-                              <>
-                                <Unlock className="h-3.5 w-3.5" />
-                                Mở khóa
-                              </>
-                            )}
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
+          <select
+            aria-label="Trạng thái"
+            value={status}
+            onChange={(event) => {
+              setStatus(event.target.value as AccountStatusType | "");
+              setPage(0);
+            }}
+            className="h-10 rounded-lg border border-[var(--border-strong)] bg-white px-1.5 text-sm @sm:px-3 @sm:text-[15px]"
+          >
+            <option value="">Trạng thái</option>
+            <option value="ACTIVE">Hoạt động</option>
+            <option value="BLOCKED">Đã khóa</option>
+          </select>
         </div>
       </div>
 
-      {/* Modal 1: Xem chi tiết hồ sơ (Chỉ đọc theo QĐ04 & UC11) */}
-      {selectedUser && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-lg rounded-xl bg-white p-6 shadow-xl">
-            <div className="flex items-center justify-between border-b border-[#E2E8F0] pb-3">
-              <h3 className="text-base font-bold text-[#0F172A]">
-                Chi tiết hồ sơ người dùng
-              </h3>
-              <button
-                type="button"
-                onClick={() => setSelectedUser(null)}
-                className="rounded-lg p-1 text-[#64748B] hover:bg-[#F1F5F9]"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            <div className="mt-4 space-y-3 text-sm">
-              <div className="grid grid-cols-3 gap-2 border-b border-[#F1F5F9] pb-2">
-                <span className="text-[#64748B]">Họ và tên:</span>
-                <span className="col-span-2 font-semibold text-[#0F172A]">
-                  {selectedUser.fullName}
-                </span>
-              </div>
-              <div className="grid grid-cols-3 gap-2 border-b border-[#F1F5F9] pb-2">
-                <span className="text-[#64748B]">Email:</span>
-                <span className="col-span-2 font-mono text-[#0F172A]">
-                  {selectedUser.email}
-                </span>
-              </div>
-              <div className="grid grid-cols-3 gap-2 border-b border-[#F1F5F9] pb-2">
-                <span className="text-[#64748B]">Vai trò:</span>
-                <span className="col-span-2 font-medium text-[#0F172A]">
-                  {selectedUser.role === "ADVISOR"
-                    ? "Tư vấn viên (ADVISOR)"
-                    : "Sinh viên (STUDENT)"}
-                </span>
-              </div>
-              <div className="grid grid-cols-3 gap-2 border-b border-[#F1F5F9] pb-2">
-                <span className="text-[#64748B]">Trạng thái:</span>
-                <span className="col-span-2 font-semibold">
-                  {selectedUser.status}
-                </span>
-              </div>
-
-              {selectedUser.role === "STUDENT" ? (
-                <>
-                  <div className="grid grid-cols-3 gap-2 border-b border-[#F1F5F9] pb-2">
-                    <span className="text-[#64748B]">Ngành đào tạo:</span>
-                    <span className="col-span-2 text-[#0F172A]">
-                      {selectedUser.majorName || "Chưa khai báo"}
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-3 gap-2 border-b border-[#F1F5F9] pb-2">
-                    <span className="text-[#64748B]">Hệ đào tạo:</span>
-                    <span className="col-span-2 text-[#0F172A]">
-                      {selectedUser.educationSystemName || "Chưa khai báo"}
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-3 gap-2 border-b border-[#F1F5F9] pb-2">
-                    <span className="text-[#64748B]">Khóa đào tạo:</span>
-                    <span className="col-span-2 text-[#0F172A]">
-                      {selectedUser.cohortName || "Chưa khai báo"}
-                    </span>
-                  </div>
-                </>
-              ) : (
-                <>
-                  <div className="grid grid-cols-3 gap-2 border-b border-[#F1F5F9] pb-2">
-                    <span className="text-[#64748B]">Phòng ban / Đơn vị:</span>
-                    <span className="col-span-2 text-[#0F172A]">
-                      {selectedUser.departmentName || "—"}
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-3 gap-2 border-b border-[#F1F5F9] pb-2">
-                    <span className="text-[#64748B]">Số điện thoại:</span>
-                    <span className="col-span-2 text-[#0F172A]">
-                      {selectedUser.phoneNumber || "Chưa cập nhật"}
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-3 gap-2 border-b border-[#F1F5F9] pb-2">
-                    <span className="text-[#64748B]">Đổi MK lần đầu:</span>
-                    <span className="col-span-2 text-[#0F172A]">
-                      {selectedUser.mustChangePassword
-                        ? "Bắt buộc đổi khi đăng nhập (Chưa đổi)"
-                        : "Đã hoàn tất"}
-                    </span>
-                  </div>
-                </>
-              )}
-
-              <div className="grid grid-cols-3 gap-2">
-                <span className="text-[#64748B]">Ghi chú:</span>
-                <span className="col-span-2 text-[#334155]">
-                  {selectedUser.note || "Không có ghi chú"}
-                </span>
-              </div>
-            </div>
-
-            <div className="mt-4 rounded-lg bg-[#F8FAFC] p-3 text-xs text-[#64748B]">
-              Lưu ý nghiệp vụ (UC11): Quản trị viên chỉ được quyền tra cứu hồ sơ và thay đổi trạng thái truy cập, không chỉnh sửa thông tin cá nhân của Sinh viên và Tư vấn viên.
-            </div>
-
-            <div className="mt-5 flex justify-end">
-              <button
-                type="button"
-                onClick={() => setSelectedUser(null)}
-                className="rounded-lg bg-[#0F172A] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1E293B]"
-              >
-                Đóng
-              </button>
-            </div>
-          </div>
+      {notice && (
+        <div
+          role={notice.warning ? "alert" : "status"}
+          className={`mb-3 flex items-center justify-between gap-2 rounded-lg px-3 py-1 text-[15px] ${
+            notice.warning ? "bg-amber-50 text-amber-900" : "bg-emerald-50 text-emerald-800"
+          }`}
+        >
+          <span className="[overflow-wrap:anywhere]">{notice.message}</span>
+          <Button variant="ghost" size="icon" aria-label="Đóng thông báo" onClick={() => setNotice(null)}>
+            <X />
+          </Button>
         </div>
       )}
 
-      {/* Modal 2: Xác nhận Khóa / Mở khóa quyền truy cập */}
-      {confirmToggleUser && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl">
-            <h3 className="text-base font-bold text-[#0F172A]">
-              {confirmToggleUser.status === "ACTIVE"
-                ? "Xác nhận chặn quyền truy cập"
-                : "Xác nhận mở lại quyền truy cập"}
-            </h3>
-            <p className="mt-2 text-sm text-[#475569]">
-              Bạn có chắc chắn muốn chuyển trạng thái tài khoản{" "}
-              <span className="font-semibold text-[#0F172A]">
-                {confirmToggleUser.email}
-              </span>{" "}
-              sang{" "}
-              <span className="font-bold">
-                {confirmToggleUser.status === "ACTIVE" ? "BLOCKED" : "ACTIVE"}
-              </span>{" "}
-              không?
-            </p>
-            <div className="mt-5 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setConfirmToggleUser(null)}
-                className="rounded-lg border border-[#CBD5E1] px-4 py-2 text-xs font-semibold text-[#475569] hover:bg-[#F1F5F9]"
-              >
-                Hủy
-              </button>
-              <button
-                type="button"
-                onClick={handleConfirmToggleStatus}
-                className={`rounded-lg px-4 py-2 text-xs font-semibold text-white ${
-                  confirmToggleUser.status === "ACTIVE"
-                    ? "bg-[#B91C1C] hover:bg-[#991B1B]"
-                    : "bg-[#15803D] hover:bg-[#166534]"
-                }`}
-              >
-                Xác nhận
-              </button>
-            </div>
-          </div>
+      {loading ? (
+        <div role="status" aria-label="Đang tải danh sách" className="space-y-3 py-5">
+          {[1, 2, 3, 4, 5].map((row) => <Skeleton key={row} className="h-12 motion-reduce:animate-none" />)}
         </div>
-      )}
-
-      {/* Modal 3: Khởi tạo tài khoản Tư vấn viên */}
-      {isCreateModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-lg rounded-xl bg-white p-6 shadow-xl">
-            <div className="flex items-center justify-between border-b border-[#E2E8F0] pb-3">
-              <h3 className="text-base font-bold text-[#0F172A]">
-                Khởi tạo tài khoản Tư vấn viên
-              </h3>
-              <button
-                type="button"
-                onClick={() => setIsCreateModalOpen(false)}
-                className="rounded-lg p-1 text-[#64748B] hover:bg-[#F1F5F9]"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            <form onSubmit={handleCreateAdvisor} className="mt-4 space-y-4">
-              {formError && (
-                <div className="rounded-lg border border-[#FCA5A5] bg-[#FEF2F2] p-3 text-xs font-medium text-[#B91C1C]">
-                  {formError}
-                </div>
-              )}
-
-              <div>
-                <label className="block text-xs font-semibold text-[#334155]">
-                  Họ và tên Tư vấn viên *
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={newAdvisor.fullName}
-                  onChange={(e) =>
-                    setNewAdvisor({ ...newAdvisor, fullName: e.target.value })
-                  }
-                  placeholder="VD: ThS. Nguyễn Văn A"
-                  className="mt-1 w-full rounded-lg border border-[#CBD5E1] px-3 py-2 text-sm text-[#0F172A] focus:border-[#1D4ED8] focus:outline-none"
-                />
-              </div>
-
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div>
-                  <label className="block text-xs font-semibold text-[#334155]">
-                    Email đăng nhập *
-                  </label>
-                  <input
-                    type="email"
-                    required
-                    value={newAdvisor.email}
-                    onChange={(e) =>
-                      setNewAdvisor({ ...newAdvisor, email: e.target.value })
-                    }
-                    placeholder="advisor@hcmute.edu.vn"
-                    className="mt-1 w-full rounded-lg border border-[#CBD5E1] px-3 py-2 text-sm text-[#0F172A] focus:border-[#1D4ED8] focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-[#334155]">
-                    Mật khẩu ban đầu *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={newAdvisor.initialPassword}
-                    onChange={(e) =>
-                      setNewAdvisor({
-                        ...newAdvisor,
-                        initialPassword: e.target.value,
-                      })
-                    }
-                    placeholder="Ít nhất 6 ký tự (chữ + số)"
-                    className="mt-1 w-full rounded-lg border border-[#CBD5E1] px-3 py-2 text-sm text-[#0F172A] focus:border-[#1D4ED8] focus:outline-none"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div>
-                  <label className="block text-xs font-semibold text-[#334155]">
-                    Phòng ban / Đơn vị *
-                  </label>
-                  <select
-                    value={newAdvisor.departmentName}
-                    onChange={(e) =>
-                      setNewAdvisor({
-                        ...newAdvisor,
-                        departmentName: e.target.value,
-                      })
-                    }
-                    className="mt-1 w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm text-[#0F172A] focus:border-[#1D4ED8] focus:outline-none"
+      ) : error ? (
+        <div role="alert" className="py-8 text-center text-red-700">
+          {error}
+          <Button variant="link" onClick={() => setRevision((value) => value + 1)}>Thử lại</Button>
+        </div>
+      ) : !result?.content.length ? (
+        <p className="py-12 text-center text-[var(--ink-600)]" role="status">
+          {filtered ? "Không tìm thấy tài khoản phù hợp." : "Chưa có tài khoản sinh viên hoặc tư vấn viên."}
+        </p>
+      ) : (
+        <>
+          <table aria-label="Danh sách tài khoản" className="block w-full text-left text-[15px] @2xl:table @2xl:table-fixed">
+            <thead className="sr-only text-sm text-[var(--ink-600)] @2xl:not-sr-only [&_th]:py-3 [&_th]:font-semibold">
+              <tr className="border-b border-[var(--border)]">
+                <th className="w-[32%]">Người dùng</th>
+                <th className="w-[15%]">Vai trò</th>
+                <th>Ngành học / Đơn vị</th>
+                <th className="w-28 @4xl:w-[15%]">Trạng thái</th>
+                <th className="hidden w-[12%] @4xl:table-cell">Ngày tạo</th>
+                <th className="w-10"><span className="sr-only">Thao tác</span></th>
+              </tr>
+            </thead>
+            <tbody className="block @2xl:table-row-group">
+              {result.content.map((item) => (
+                <tr
+                  key={item.id}
+                  className="grid grid-cols-[minmax(0,1fr)_auto_36px] items-center border-b border-slate-200/80 py-3 text-[var(--ink-600)] transition-colors hover:bg-slate-50 focus-within:bg-slate-50 @2xl:table-row"
+                >
+                  <td className="pr-2 @max-xs:col-span-2 @2xl:py-2.5">
+                    <div className="flex items-center gap-3">
+                      <span aria-hidden className="hidden size-9 shrink-0 items-center justify-center rounded-full bg-[var(--surface-soft)] text-sm font-semibold text-[var(--accent-700)] @4xl:flex">
+                        {item.fullName.trim().split(/\s+/).slice(-2).map((word) => word[0]).join("").toUpperCase()}
+                      </span>
+                      <div className="min-w-0 [overflow-wrap:anywhere]">
+                        <button type="button" onClick={() => setProfileId(item.id)}
+                          className="text-left font-semibold text-[var(--ink-950)] hover:text-[var(--accent-700)] hover:underline">
+                          {item.fullName}
+                        </button>
+                        <p className="text-sm">{item.email}</p>
+                      </div>
+                    </div>
+                  </td>
+                  <td className="col-start-1 row-start-2 text-sm @2xl:text-[15px]">
+                    {item.role === "STUDENT" ? "Sinh viên" : "Tư vấn viên"}
+                  </td>
+                  <td className="hidden pr-3 [overflow-wrap:anywhere] @2xl:table-cell">
+                    {(item.role === "STUDENT" ? item.majorName : item.departmentName) || "—"}
+                  </td>
+                  <td className="col-start-2 row-span-2 row-start-1 @max-xs:row-span-1 @max-xs:row-start-2">
+                    {item.status === "ACTIVE" ? (
+                      <span className="inline-flex items-center gap-1.5 rounded-md bg-emerald-50 px-2 py-1 text-sm font-medium text-emerald-800">
+                        <span className="size-1.5 rounded-full bg-emerald-700" /> Hoạt động
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1.5 rounded-md bg-slate-100 px-2 py-1 text-sm font-medium">
+                        <Lock className="size-3.5" /> Đã khóa
+                      </span>
+                    )}
+                  </td>
+                  <td className="hidden @4xl:table-cell">{new Date(item.createdAt).toLocaleDateString("vi-VN")}</td>
+                  <td className="col-start-3 row-span-2 row-start-1">
+                    <UserActions user={item} onView={() => setProfileId(item.id)} onToggle={() => setConfirmUser(item)} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {pagination && (
+            <div className="flex flex-wrap items-center justify-between gap-2 py-4 text-sm text-[var(--ink-600)]">
+              <span>{first + 1}–{first + result.content.length} trong {pagination.totalElements} tài khoản</span>
+              <nav aria-label="Phân trang" className="flex gap-1">
+                <Button variant="outline" size="icon" aria-label="Trang trước" disabled={!page} onClick={() => setPage(page - 1)}>
+                  <ChevronLeft />
+                </Button>
+                {Array.from({ length: Math.min(4, pagination.totalPages) }, (_, index) => start + index).map((number) => (
+                  <Button
+                    key={number}
+                    variant={page === number ? "secondary" : "ghost"}
+                    size="icon"
+                    aria-current={page === number ? "page" : undefined}
+                    onClick={() => setPage(number)}
                   >
-                    <option value="">-- Chọn phòng ban / đơn vị --</option>
-                    {ACTIVE_DEPARTMENTS.map((dept) => (
-                      <option key={dept} value={dept}>
-                        {dept}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-[#334155]">
-                    Số điện thoại
-                  </label>
-                  <input
-                    type="text"
-                    value={newAdvisor.phoneNumber}
-                    onChange={(e) =>
-                      setNewAdvisor({
-                        ...newAdvisor,
-                        phoneNumber: e.target.value,
-                      })
-                    }
-                    placeholder="090xxxxxxx"
-                    className="mt-1 w-full rounded-lg border border-[#CBD5E1] px-3 py-2 text-sm text-[#0F172A] focus:border-[#1D4ED8] focus:outline-none"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-[#334155]">
-                  Ghi chú chuyên môn
-                </label>
-                <textarea
-                  rows={2}
-                  value={newAdvisor.note}
-                  onChange={(e) =>
-                    setNewAdvisor({ ...newAdvisor, note: e.target.value })
-                  }
-                  placeholder="Lĩnh vực phụ trách tư vấn..."
-                  className="mt-1 w-full rounded-lg border border-[#CBD5E1] px-3 py-2 text-sm text-[#0F172A] focus:border-[#1D4ED8] focus:outline-none"
-                />
-              </div>
-
-              <p className="rounded-lg bg-[#EFF6FF] p-2.5 text-xs text-[#1E40AF]">
-                Theo quy định QĐ04: Tài khoản Tư vấn viên sau khi khởi tạo sẽ có cờ{" "}
-                <code className="font-mono font-bold">
-                  must_change_password = true
-                </code>
-                , buộc đổi mật khẩu trong lần đăng nhập đầu tiên.
-              </p>
-
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setIsCreateModalOpen(false)}
-                  className="rounded-lg border border-[#CBD5E1] px-4 py-2 text-xs font-semibold text-[#475569] hover:bg-[#F1F5F9]"
-                >
-                  Hủy
-                </button>
-                <button
-                  type="submit"
-                  className="rounded-lg bg-[#1D4ED8] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1E40AF]"
-                >
-                  Tạo tài khoản
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+                    {number + 1}
+                  </Button>
+                ))}
+                <Button variant="outline" size="icon" aria-label="Trang sau" disabled={page + 1 >= pagination.totalPages} onClick={() => setPage(page + 1)}>
+                  <ChevronRight />
+                </Button>
+              </nav>
+            </div>
+          )}
+        </>
       )}
-    </>
+
+      {profileId && <UserProfileDrawer id={profileId} onClose={() => setProfileId(null)} />}
+      {confirmUser && <UserStatusDialog user={confirmUser} onClose={() => setConfirmUser(null)} onRefresh={handleRefresh} />}
+      {isCreating && <CreateAdvisorModal onClose={() => setIsCreating(false)} onCreated={handleRefresh} />}
+    </section>
   );
 }
 
+function UserActions({ user, onView, onToggle }: { user: ManagedUser; onView: () => void; onToggle: () => void }) {
+  const [position, setPosition] = useState<"above" | "below" | null>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const blocking = user.status === "ACTIVE";
+
+  const closeMenu = () => {
+    setPosition(null);
+    trigger.current?.focus();
+  };
+
+  return (
+    <div
+      className="relative"
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setPosition(null);
+      }}
+      onKeyDown={(event) => {
+        if (event.key === "Escape") closeMenu();
+      }}
+    >
+      <Button
+        ref={trigger}
+        id={`user-actions-${user.id}`}
+        variant="ghost"
+        size="icon"
+        aria-label={`Thao tác với ${user.fullName}`}
+        aria-expanded={!!position}
+        onClick={(event) => {
+          event.currentTarget.focus();
+          const spaceBelow = window.innerHeight - event.currentTarget.getBoundingClientRect().bottom;
+          setPosition(position ? null : spaceBelow < 110 ? "above" : "below");
+        }}
+      >
+        <MoreHorizontal />
+      </Button>
+      {position && (
+        <div className={`absolute right-0 z-10 w-48 rounded-xl border border-[var(--border)] bg-white p-1 shadow-lg ${
+          position === "above" ? "bottom-full" : "top-full"
+        }`}>
+          <Button variant="ghost" className="w-full justify-start text-[15px]" onClick={() => { closeMenu(); onView(); }}>
+            <User /> Xem hồ sơ
+          </Button>
+          <hr className="my-1 border-[var(--border)]" />
+          <Button
+            variant="ghost"
+            onClick={() => { closeMenu(); onToggle(); }}
+            className={`w-full justify-start text-[15px] ${blocking ? "text-red-700 hover:bg-red-50 hover:text-red-800" : ""}`}
+          >
+            {blocking ? <Lock /> : <Unlock />}
+            {blocking ? "Khóa tài khoản" : "Mở khóa tài khoản"}
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}

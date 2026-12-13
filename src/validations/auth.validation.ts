@@ -6,19 +6,28 @@ export function isValidEmail(email: string): boolean {
   return EMAIL_REGEX.test(email.trim());
 }
 
+export function hasValidPasswordLength(password: string): boolean {
+  return password.length >= 6 && password.length <= 72 && new TextEncoder().encode(password).length <= 72;
+}
+
+export function hasPasswordLetterAndDigit(password: string): boolean {
+  const characters = password.split("");
+  return characters.some((char) => /\p{L}/u.test(char)) && characters.some((char) => /\p{Nd}/u.test(char));
+}
+
 // Kiểm tra chính sách mật khẩu khớp với Backend PasswordPolicy.java
 export function validatePasswordPolicy(password: string): string | null {
   if (!password || !password.trim()) {
     return "Vui lòng nhập mật khẩu.";
   }
 
-  if (password.length < 6 || password.length > 72) {
-    return "Mật khẩu phải có độ dài từ 6 đến 72 ký tự.";
+  if (!hasValidPasswordLength(password)) {
+    return password.length < 6
+      ? "Mật khẩu phải có ít nhất 6 ký tự."
+      : "Mật khẩu vượt quá 72 byte UTF-8. Vui lòng rút ngắn mật khẩu.";
   }
 
-  const hasLetter = /[a-zA-Z]/.test(password);
-  const hasDigit = /\d/.test(password);
-  if (!hasLetter || !hasDigit) {
+  if (!hasPasswordLetterAndDigit(password)) {
     return "Mật khẩu phải chứa ít nhất 1 chữ cái và 1 chữ số.";
   }
 
@@ -94,10 +103,6 @@ export function validateResetPassword(
   newPassword: string,
   confirmPassword: string
 ): string | null {
-  if (!newPassword || newPassword.length < 6 || newPassword.length > 72) {
-    return "Mật khẩu mới phải có độ dài từ 6 đến 72 ký tự.";
-  }
-
   const passwordError = validatePasswordPolicy(newPassword);
   if (passwordError) {
     return passwordError;
