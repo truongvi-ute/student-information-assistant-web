@@ -3,6 +3,7 @@ import { UserAvatar } from "@/components/shared/UserAvatar";
 
 export interface IncomingChatToastData {
   messageId: string;
+  createdAt: string;
   partnerId: string;
   senderName: string;
   senderRole: "ADVISOR" | "STUDENT";

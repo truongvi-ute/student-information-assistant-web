@@ -1,8 +1,10 @@
 import type {
+  ChatConversationItem,
   ChatHistoryResponse,
   ChatMessageChangeEvent,
   ChatMessageEvent,
   ChatUiMessage,
+  ConversationClearedEvent,
 } from "../types/chat";
 
 export type HistoryRefreshMode = "initial" | "reconnect" | "mutation";
@@ -21,6 +23,76 @@ export type ChatHistorySyncState = {
 };
 
 const MUTATION_DEDUP_WINDOW_MS = 5_000;
+
+export function isAfterClear(createdAt: string, clearedAt?: string | null): boolean {
+  return !clearedAt || Date.parse(createdAt) > Date.parse(clearedAt);
+}
+
+export function rememberClear(
+  clearedAtByPartner: Map<string, string>,
+  partnerId: string,
+  clearedAt?: string | null,
+): boolean {
+  if (!clearedAt || !Number.isFinite(Date.parse(clearedAt))) return false;
+  if (!isAfterClear(clearedAt, clearedAtByPartner.get(partnerId))) return false;
+  clearedAtByPartner.set(partnerId, clearedAt);
+  return true;
+}
+
+export function syncConversationClears(
+  current: ChatConversationItem[],
+  fetched: ChatConversationItem[],
+  clearedAtByPartner: Map<string, string>,
+  onCleared: (event: ConversationClearedEvent) => void,
+) {
+  const known = new Set(current.map((item) => item.partnerId));
+  for (const { conversationId, partnerId, clearedAt } of fetched) {
+    if (!clearedAt || !rememberClear(clearedAtByPartner, partnerId, clearedAt)) continue;
+    // Danh sách có thể nhận mốc xóa trước WebSocket. Lần tải đầu chỉ ghi nhận mốc.
+    if (known.has(partnerId)) onCleared({ conversationId, partnerId, clearedAt });
+  }
+}
+
+export function mergeConversationList(
+  before: ChatConversationItem[],
+  current: ChatConversationItem[],
+  fetched: ChatConversationItem[],
+): ChatConversationItem[] {
+  if (before === current) return fetched;
+
+  // Chỉ giữ những thay đổi nhận được trong lúc chờ API.
+  const previous = new Map(before.map((item) => [item.partnerId, item]));
+  const result = new Map(fetched.map((item) => [item.partnerId, item]));
+  for (const item of current) {
+    const old = previous.get(item.partnerId);
+    if (old === item) continue;
+
+    const server = result.get(item.partnerId);
+    const hasNewMessage = !old || Date.parse(item.lastMessageAt) > Date.parse(old.lastMessageAt);
+    if (hasNewMessage && (!server || Date.parse(item.lastMessageAt) > Date.parse(server.lastMessageAt))) {
+      result.set(item.partnerId, item);
+      continue;
+    }
+    if (!server) continue;
+
+    const updated = { ...server };
+    if (item.partnerLastReadAt && (
+      !server.partnerLastReadAt || Date.parse(item.partnerLastReadAt) > Date.parse(server.partnerLastReadAt)
+    )) {
+      updated.partnerLastReadAt = item.partnerLastReadAt;
+    }
+    if (old?.unreadCount && !item.unreadCount && Date.parse(item.lastMessageAt) >= Date.parse(server.lastMessageAt)) {
+      updated.unreadCount = 0;
+    }
+    result.set(item.partnerId, updated);
+  }
+  return [...result.values()].sort((a, b) => Date.parse(b.lastMessageAt) - Date.parse(a.lastMessageAt));
+}
+
+export function needsUnreadRefresh(item: ChatConversationItem, lastReadAt: string): boolean {
+  // Tin cuối có thể do chính người đọc gửi, nên không thể suy ra số chưa đọc từ mốc này.
+  return (item.unreadCount ?? 0) > 0 && Date.parse(item.lastMessageAt) > Date.parse(lastReadAt);
+}
 
 export function isConversationBetween(
   msg: ChatUiMessage,
@@ -145,6 +217,7 @@ export type ChatHistorySyncCoordinatorOptions = {
   ) => void;
   now?: () => number;
   removedMessageIds?: Set<string>;
+  clearedAtByPartner?: Map<string, string>;
 };
 
 export class ChatHistorySyncCoordinator {
@@ -165,6 +238,7 @@ export class ChatHistorySyncCoordinator {
   ) => void;
   private readonly now: () => number;
   private readonly removedMessageIds: Set<string>;
+  private readonly clearedAtByPartner: Map<string, string>;
 
   private requestSeq = 0;
   private page = 0;
@@ -186,6 +260,7 @@ export class ChatHistorySyncCoordinator {
     this.onHistoryApplied = options.onHistoryApplied;
     this.now = options.now ?? Date.now;
     this.removedMessageIds = options.removedMessageIds ?? new Set<string>();
+    this.clearedAtByPartner = options.clearedAtByPartner ?? new Map();
   }
 
   getState(): ChatHistorySyncState {
@@ -217,11 +292,36 @@ export class ChatHistorySyncCoordinator {
     this.emitState();
   }
 
+  handleConversationCleared({ partnerId, clearedAt }: ConversationClearedEvent) {
+    const known = this.clearedAtByPartner.get(partnerId);
+    if (known !== clearedAt && !rememberClear(this.clearedAtByPartner, partnerId, clearedAt)) return;
+    const me = this.currentUserId;
+    this.updateMessages((prev) => prev.filter((m) =>
+      !isConversationBetween(m, me, partnerId) ||
+      (m.deliveryStatus === "sent" && isAfterClear(m.createdAt, clearedAt)),
+    ));
+    if (this.activeContactId !== partnerId) return;
+
+    // Hủy hiệu lực của cả trang đầu và trang lịch sử đang tải trước khi xóa.
+    this.requestSeq++;
+    this.page = 0;
+    this.hasNext = false;
+    this.isFetchingHistory = false;
+    this.isSyncingPageZero = false;
+    this.needsPageZeroSync = false;
+    this.loadedContactId = partnerId;
+    this.historyErrorState = null;
+    this.bufferedLiveMessages.clear();
+    this.emitState();
+  }
+
   handleIncomingMessage(incoming: ChatMessageEvent): ChatUiMessage | null {
     if (incoming.type && incoming.type !== "CHAT") {
       return null;
     }
     if (this.removedMessageIds.has(incoming.messageId)) return null;
+    const partnerId = incoming.senderId === this.currentUserId ? incoming.recipientId : incoming.senderId;
+    if (!isAfterClear(incoming.createdAt, this.clearedAtByPartner.get(partnerId))) return null;
 
     const confirmed: ChatUiMessage = {
       ...incoming,
@@ -273,12 +373,17 @@ export class ChatHistorySyncCoordinator {
         return;
       }
 
+      rememberClear(this.clearedAtByPartner, targetContactId, data.clearedAt);
+      const clearedAt = this.clearedAtByPartner.get(targetContactId);
       const bufferedForContact = [...this.bufferedLiveMessages.values()].filter(
-        (m) => !this.removedMessageIds.has(m.messageId) && isConversationBetween(m, me, targetContactId),
+        (m) => !this.removedMessageIds.has(m.messageId) && isConversationBetween(m, me, targetContactId)
+          && isAfterClear(m.createdAt, clearedAt),
       );
       this.bufferedLiveMessages.clear();
 
-      const formatted = formatHistoryMessages(data).filter((m) => !this.removedMessageIds.has(m.messageId));
+      const formatted = formatHistoryMessages(data).filter(
+        (m) => !this.removedMessageIds.has(m.messageId) && isAfterClear(m.createdAt, clearedAt),
+      );
       const formattedWithLive =
         bufferedForContact.length > 0
           ? mergeMessages(formatted, bufferedForContact)
@@ -365,7 +470,13 @@ export class ChatHistorySyncCoordinator {
         return;
       }
 
-      const formatted = formatHistoryMessages(data).filter((m) => !this.removedMessageIds.has(m.messageId));
+      if (rememberClear(this.clearedAtByPartner, targetContactId, data.clearedAt)) {
+        return this.refreshHistory(targetContactId);
+      }
+      const clearedAt = this.clearedAtByPartner.get(targetContactId);
+      const formatted = formatHistoryMessages(data).filter(
+        (m) => !this.removedMessageIds.has(m.messageId) && isAfterClear(m.createdAt, clearedAt),
+      );
       this.updateMessages((prev) => mergeMessages(prev, formatted));
       this.onHistoryApplied?.(targetContactId, data, formatted);
 

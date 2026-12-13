@@ -13,6 +13,7 @@ import {
 } from "react";
 import type { IncomingChatToastData } from "@/components/chat/ChatIncomingToast";
 import { useChatConversations } from "@/hooks/useChatConversations";
+import { isAfterClear } from "@/hooks/chat-history-sync";
 import { ChatSocketService } from "@/services/chat-socket.service";
 import type {
   ChatConnectionStatus,
@@ -23,6 +24,7 @@ import type {
   ChatMessageEvent,
   ChatReadReceiptEvent,
   ChatSocketHandlers,
+  ConversationClearedEvent,
   SendChatMessageRequest,
 } from "@/types/chat";
 import { authStorage } from "@/utils/auth-storage";
@@ -33,6 +35,7 @@ export type ChatViewSocketListener = {
   onMessage?: (message: ChatMessageEvent) => void;
   onReadReceipt?: (receipt: ChatReadReceiptEvent) => void;
   onMessageChange?: (event: ChatMessageChangeEvent) => void;
+  onConversationCleared?: (event: ConversationClearedEvent) => void;
   onServerError?: (errorEvent: ChatErrorEvent) => void;
   onConnectionChange?: (
     connected: boolean,
@@ -81,6 +84,8 @@ interface ConsultationContextType {
   reconnectSocket: () => void;
   subscribeSocketEvents: (listener: ChatViewSocketListener) => () => void;
   removedMessageIds: Set<string>;
+  clearedAtByPartner: Map<string, string>;
+  handleConversationCleared: (event: ConversationClearedEvent) => void;
   handleSelectConversation: (item: ChatConversationItem) => void;
   handleSelectAdvisorFromDialog: (advisor: ChatContact) => void;
   openConversationByPartner: (
@@ -132,6 +137,20 @@ export function ConsultationProvider({
     () => true,
   );
 
+  const subscribersRef = useRef<Set<ChatViewSocketListener>>(new Set());
+  const selectedContactRef = useRef<ChatContact | null>(selectedContact);
+
+  const onConversationCleared = useCallback((event: ConversationClearedEvent) => {
+    setIncomingToast((prev) => prev?.partnerId === event.partnerId &&
+      !isAfterClear(prev.createdAt, event.clearedAt) ? null : prev);
+    subscribersRef.current.forEach((listener) => listener.onConversationCleared?.(event));
+    if (selectedContactRef.current?.accountId === event.partnerId) {
+      selectedContactRef.current = null;
+      setSelectedContact(null);
+      setDockView("list");
+    }
+  }, []);
+
   const {
     conversations,
     isLoading: isConversationsLoading,
@@ -140,15 +159,15 @@ export function ConsultationProvider({
     updateOnNewMessage,
     applyReadReceipt,
     markLocalConversationRead,
-  } = useChatConversations(enabled);
+    clearedAtByPartner,
+    applyClear: handleConversationCleared,
+  } = useChatConversations(enabled, onConversationCleared);
 
   const socketRef = useRef<ChatSocketService | null>(null);
-  const subscribersRef = useRef<Set<ChatViewSocketListener>>(new Set());
   const conversationsRef = useRef<ChatConversationItem[]>(conversations);
-  const selectedContactRef = useRef<ChatContact | null>(selectedContact);
   const currentUserIdRef = useRef(currentUserId);
   const currentUserRoleRef = useRef(currentUserRole);
-  const isConsultationVisible = Boolean(isChatPageActive || isDockOpen);
+  const isConsultationVisible = isChatPageActive || (isDockOpen && dockView === "thread");
   const isConsultationVisibleRef = useRef(isConsultationVisible);
   const isTabVisibleRef = useRef(isTabVisible);
   const incomingToastRef = useRef<IncomingChatToastData | null>(incomingToast);
@@ -208,11 +227,14 @@ export function ConsultationProvider({
 
   const buildSocketHandlers = useCallback((): ChatSocketHandlers => {
     return {
+      onConversationCleared: handleConversationCleared,
       onMessage: (incoming) => {
         if (incoming.type && incoming.type !== "CHAT") return;
         if (removedMessageIds.has(incoming.messageId)) return;
 
         const uid = currentUserIdRef.current;
+        const partnerId = incoming.senderId === uid ? incoming.recipientId : incoming.senderId;
+        if (!isAfterClear(incoming.createdAt, clearedAtByPartner.get(partnerId))) return;
         const activeViewingContact = isConsultationVisibleRef.current
           ? selectedContactRef.current
           : null;
@@ -244,6 +266,7 @@ export function ConsultationProvider({
 
           setIncomingToast({
             messageId: incoming.messageId,
+            createdAt: incoming.createdAt,
             partnerId: incoming.senderId,
             senderName,
             senderRole,
@@ -310,7 +333,8 @@ export function ConsultationProvider({
         setSocketError(err instanceof Error ? err.message : "Lỗi kết nối máy chủ");
       },
     };
-  }, [applyReadReceipt, dismissIncomingToast, refreshConversations, removedMessageIds, updateOnNewMessage]);
+  }, [applyReadReceipt, clearedAtByPartner, dismissIncomingToast, handleConversationCleared,
+    refreshConversations, removedMessageIds, updateOnNewMessage]);
 
   useEffect(() => {
     if (!enabled || !currentUserId) return;
@@ -444,6 +468,8 @@ export function ConsultationProvider({
       reconnectSocket,
       subscribeSocketEvents,
       removedMessageIds,
+      clearedAtByPartner,
+      handleConversationCleared,
       handleSelectConversation,
       handleSelectAdvisorFromDialog,
       openConversationByPartner,
@@ -471,6 +497,8 @@ export function ConsultationProvider({
       reconnectSocket,
       refreshConversations,
       removedMessageIds,
+      clearedAtByPartner,
+      handleConversationCleared,
       searchTerm,
       selectedContact,
       sendSocketMessage,

@@ -5,12 +5,23 @@ import type {
   ChatConversationItem,
   ChatMessageEvent,
   ChatReadReceiptEvent,
+  ConversationClearedEvent,
 } from "@/types/chat";
 import { maxIsoTimestamp } from "@/utils/client-message-id";
+import {
+  isAfterClear,
+  mergeConversationList,
+  needsUnreadRefresh,
+  rememberClear,
+  syncConversationClears,
+} from "./chat-history-sync";
 
 const MAX_TRACKED_MESSAGE_IDS = 500;
 
-export function useChatConversations(enabled = true) {
+export function useChatConversations(
+  enabled: boolean,
+  onConversationCleared: (event: ConversationClearedEvent) => void,
+) {
   const [conversations, setConversations] = useState<ChatConversationItem[]>([]);
   const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -18,63 +29,63 @@ export function useChatConversations(enabled = true) {
 
   const conversationsRef = useRef<ChatConversationItem[]>([]);
   const seenMessageIdsRef = useRef<Set<string>>(new Set());
+  const [clearedAtByPartner] = useState(() => new Map<string, string>());
+  const requestSeq = useRef(0);
+  const pendingReadRefresh = useRef<string | null>(null);
 
-  useEffect(() => {
-    conversationsRef.current = conversations;
-  }, [conversations]);
+  const updateConversations = useCallback((update: (items: ChatConversationItem[]) => ChatConversationItem[]) => {
+    conversationsRef.current = update(conversationsRef.current);
+    setConversations(conversationsRef.current);
+  }, []);
 
-  useEffect(() => {
-    if (!enabled) return;
-
-    let isMounted = true;
-    chatService
-      .getConversations()
-      .then((data) => {
-        if (isMounted) {
-          setConversations(data);
-          setError(null);
-          setHasLoadedOnce(true);
-        }
-      })
-      .catch((err: unknown) => {
-        if (isMounted) {
-          setError(err instanceof Error ? err.message : "Không tải được danh sách hội thoại");
-          setHasLoadedOnce(true);
-        }
-      });
-
-    return () => {
-      isMounted = false;
-    };
-  }, [enabled]);
-
-  const refreshConversations = useCallback(
-    (options?: { silent?: boolean }) => {
+  const loadConversations = useCallback(
+    async (options?: { silent?: boolean }) => {
       if (!enabled) return;
-      const silent = options?.silent ?? false;
-      if (!silent) {
-        setIsRefreshing(true);
-      }
-      setError(null);
-      chatService
-        .getConversations()
-        .then((data) => {
-          setConversations(data);
-        })
-        .catch((err: unknown) => {
-          if (!silent) {
-            setError(err instanceof Error ? err.message : "Không tải được danh sách hội thoại");
-          }
-        })
-        .finally(() => {
+      const seq = ++requestSeq.current;
+      const before = conversationsRef.current;
+      try {
+        const data = await chatService.getConversations();
+        if (seq !== requestSeq.current) return;
+        const current = conversationsRef.current;
+        syncConversationClears(current, data, clearedAtByPartner, onConversationCleared);
+        conversationsRef.current = mergeConversationList(before, current, data).filter(
+          (item) => isAfterClear(item.lastMessageAt, clearedAtByPartner.get(item.partnerId)),
+        );
+        setConversations(conversationsRef.current);
+        setError(null);
+      } catch (err: unknown) {
+        if (seq === requestSeq.current && !options?.silent) {
+          setError(err instanceof Error ? err.message : "Không tải được danh sách hội thoại");
+        }
+      } finally {
+        if (seq === requestSeq.current) {
           setHasLoadedOnce(true);
-          if (!silent) {
-            setIsRefreshing(false);
-          }
-        });
+          setIsRefreshing(false);
+        }
+      }
     },
-    [enabled],
+    [clearedAtByPartner, enabled, onConversationCleared],
   );
+
+  useEffect(() => {
+    void loadConversations();
+    return () => { requestSeq.current += 1; };
+  }, [loadConversations]);
+
+  const refreshConversations = useCallback((options?: { silent?: boolean }) => {
+    if (enabled && !options?.silent) setIsRefreshing(true);
+    return loadConversations(options);
+  }, [enabled, loadConversations]);
+
+  const applyClear = useCallback((event: ConversationClearedEvent) => {
+    const { partnerId, clearedAt } = event;
+    if (!rememberClear(clearedAtByPartner, partnerId, clearedAt)) return;
+    onConversationCleared(event);
+    updateConversations((prev) => prev.filter(
+      (item) => item.partnerId !== partnerId || isAfterClear(item.lastMessageAt, clearedAt),
+    ));
+    void refreshConversations({ silent: true });
+  }, [clearedAtByPartner, onConversationCleared, refreshConversations, updateConversations]);
 
   const trackMessageId = useCallback((messageId?: string | null): boolean => {
     if (!messageId) return true;
@@ -107,10 +118,17 @@ export function useChatConversations(enabled = true) {
       const isActivelyViewing = Boolean(
         activeContact && activeContact.accountId === partnerId && isTabVisible,
       );
-      const isNewMessage = trackMessageId(incoming.messageId);
-      const knownInList = conversationsRef.current.some((c) => c.partnerId === partnerId);
+      if (!trackMessageId(incoming.messageId)) return false;
+      const known = conversationsRef.current.find((c) => c.partnerId === partnerId);
+      const incomingTs = Date.parse(incoming.createdAt);
+      // GET có thể đã tính tin này trước khi WebSocket giao sự kiện.
+      if (known && incomingTs <= Date.parse(known.lastMessageAt)) {
+        void refreshConversations({ silent: true });
+        return false;
+      }
+      const clearedAt = clearedAtByPartner.get(partnerId);
 
-      setConversations((prev) => {
+      updateConversations((prev) => {
         const index = prev.findIndex((c) => c.partnerId === partnerId);
         if (index >= 0) {
           const existing = prev[index];
@@ -118,44 +136,13 @@ export function useChatConversations(enabled = true) {
           let nextUnread = prevUnread;
           if (isActivelyViewing) {
             nextUnread = 0;
-          } else if (isPartnerMessage && isNewMessage) {
+          } else if (isPartnerMessage) {
             nextUnread = prevUnread + 1;
-          }
-
-          const nextConversationId = incoming.conversationId || existing.conversationId;
-          const incomingTs = Date.parse(incoming.createdAt);
-          const existingTs = existing.lastMessageAt
-            ? Date.parse(existing.lastMessageAt)
-            : Number.NEGATIVE_INFINITY;
-          const isNewerOrEqual =
-            Number.isNaN(existingTs) || (!Number.isNaN(incomingTs) && incomingTs >= existingTs);
-
-          if (!isNewerOrEqual) {
-            if (nextUnread === prevUnread && nextConversationId === existing.conversationId) {
-              return prev;
-            }
-            const nextList = [...prev];
-            nextList[index] = {
-              ...existing,
-              conversationId: nextConversationId,
-              unreadCount: nextUnread,
-            };
-            return nextList;
-          }
-
-          if (
-            index === 0 &&
-            nextUnread === prevUnread &&
-            nextConversationId === existing.conversationId &&
-            existing.lastMessage === incoming.message &&
-            existing.lastMessageAt === incoming.createdAt
-          ) {
-            return prev;
           }
 
           const updated: ChatConversationItem = {
             ...existing,
-            conversationId: nextConversationId,
+            conversationId: incoming.conversationId || existing.conversationId,
             lastMessage: incoming.message,
             lastMessageAt: incoming.createdAt,
             unreadCount: nextUnread,
@@ -181,6 +168,7 @@ export function useChatConversations(enabled = true) {
             lastMessageAt: incoming.createdAt,
             unreadCount: isPartnerMessage && !isActivelyViewing ? 1 : 0,
             partnerLastReadAt: null,
+            clearedAt,
           };
           return [newItem, ...prev];
         }
@@ -188,48 +176,51 @@ export function useChatConversations(enabled = true) {
         return prev;
       });
 
-      if (!knownInList && (!activeContact || activeContact.accountId !== partnerId)) {
+      if (!known && activeContact?.accountId !== partnerId) {
         refreshConversations({ silent: true });
       }
 
-      return isNewMessage;
+      return true;
     },
-    [refreshConversations, trackMessageId],
+    [clearedAtByPartner, refreshConversations, trackMessageId, updateConversations],
   );
+
+  const markLocalConversationRead = useCallback((partnerId: string, lastReadAt: string | null) => {
+    if (!lastReadAt || !isAfterClear(lastReadAt, clearedAtByPartner.get(partnerId))) return;
+    const current = conversationsRef.current.find((item) => item.partnerId === partnerId);
+    if (!current?.unreadCount) return;
+    if (needsUnreadRefresh(current, lastReadAt)) {
+      // HTTP và WebSocket có thể cùng xác nhận một lần đọc.
+      const key = `${partnerId}:${lastReadAt}`;
+      if (pendingReadRefresh.current === key) return;
+      pendingReadRefresh.current = key;
+      void refreshConversations({ silent: true }).finally(() => {
+        if (pendingReadRefresh.current === key) pendingReadRefresh.current = null;
+      });
+      return;
+    }
+
+    updateConversations((prev) => prev.map((item) =>
+      item.partnerId === partnerId ? { ...item, unreadCount: 0 } : item,
+    ));
+  }, [clearedAtByPartner, refreshConversations, updateConversations]);
 
   const applyReadReceipt = useCallback(
     (receipt: ChatReadReceiptEvent, currentUserId: string) => {
-      const targetPartnerId =
-        receipt.readerId === currentUserId ? receipt.partnerId : receipt.readerId;
+      if (receipt.readerId === currentUserId) {
+        markLocalConversationRead(receipt.partnerId, receipt.lastReadAt);
+        return;
+      }
 
-      setConversations((prev) => {
+      updateConversations((prev) => {
         let changed = false;
         const next = prev.map((item) => {
           const matches =
             item.conversationId === receipt.conversationId ||
-            item.partnerId === targetPartnerId;
+            item.partnerId === receipt.readerId;
           if (!matches) return item;
 
           const nextConversationId = receipt.conversationId || item.conversationId;
-
-          if (receipt.readerId === currentUserId) {
-            const receiptTs = Date.parse(receipt.lastReadAt);
-            const lastMsgTs = item.lastMessageAt ? Date.parse(item.lastMessageAt) : 0;
-            const shouldClearUnread =
-              (item.unreadCount ?? 0) > 0 &&
-              (!item.lastMessageAt || (!Number.isNaN(receiptTs) && receiptTs >= lastMsgTs));
-
-            if (!shouldClearUnread && nextConversationId === item.conversationId) {
-              return item;
-            }
-
-            changed = true;
-            return {
-              ...item,
-              conversationId: nextConversationId,
-              unreadCount: shouldClearUnread ? 0 : item.unreadCount,
-            };
-          }
 
           const nextPartnerReadAt = maxIsoTimestamp(item.partnerLastReadAt, receipt.lastReadAt);
           if (
@@ -250,22 +241,8 @@ export function useChatConversations(enabled = true) {
         return changed ? next : prev;
       });
     },
-    [],
+    [markLocalConversationRead, updateConversations],
   );
-
-  const markLocalConversationRead = useCallback((partnerId: string) => {
-    setConversations((prev) => {
-      let changed = false;
-      const next = prev.map((item) => {
-        if (item.partnerId === partnerId && (item.unreadCount ?? 0) !== 0) {
-          changed = true;
-          return { ...item, unreadCount: 0 };
-        }
-        return item;
-      });
-      return changed ? next : prev;
-    });
-  }, []);
 
   const isLoading = enabled && (!hasLoadedOnce || isRefreshing);
 
@@ -277,5 +254,7 @@ export function useChatConversations(enabled = true) {
     updateOnNewMessage,
     applyReadReceipt,
     markLocalConversationRead,
+    clearedAtByPartner,
+    applyClear,
   };
 }
