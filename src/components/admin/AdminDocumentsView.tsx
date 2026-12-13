@@ -41,7 +41,7 @@ import type {
   DocumentItem,
   DocumentRagRequestResponse,
 } from "@/types/document";
-import { formatFileSize } from "@/validations/document.validation";
+import { formatFileSize, validateDocumentDescription } from "@/validations/document.validation";
 import {
   DOC_BTN_HEADER_SECONDARY,
   DOC_BTN_MOBILE_MODIFIER,
@@ -371,7 +371,8 @@ export function AdminDocumentsView() {
         ? Boolean(
             targetDoc &&
               targetDoc.lifecycleStatus === "DRAFT" &&
-              targetDoc.ragStatus === "NOT_INDEXED"
+              targetDoc.ragStatus === "NOT_INDEXED" &&
+              !validateDocumentDescription(targetDoc.description)
           )
         : req.requestType === "DELETE" &&
           effectiveLifecycle === "ACTIVE" &&
