@@ -17,7 +17,7 @@ export type DocumentRequestStatus = "PENDING" | "APPROVED" | "REJECTED";
 export interface UploadDocumentPayload {
   file: File;
   title: string;
-  description?: string;
+  description: string;
   allowDownload?: boolean;
 }
 
@@ -92,11 +92,11 @@ export interface DocumentRagRequestResponse {
 export type DocumentChangeRequestItem = DocumentRagRequestResponse;
 
 /**
- * Payload gửi lên API POST /api/document-requests/documents/{documentId}/update
+ * Payload gửi lên API PUT /api/documents/{documentId}/draft
  */
 export interface CreateDocumentUpdateRequestPayload {
   title: string;
-  description: string | null;
+  description: string;
   allowDownload: boolean;
 }
 

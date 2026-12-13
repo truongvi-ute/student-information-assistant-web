@@ -9,10 +9,19 @@ import type {
   RejectDocumentRagRequestPayload,
   UploadDocumentPayload,
 } from "@/types/document";
-import { normalizeOptionalDescription } from "@/validations/document.validation";
+import {
+  normalizeDocumentDescription,
+  validateDocumentDescription,
+} from "@/validations/document.validation";
 
 const PREVIEW_CACHE_LIMIT = 5;
 const previewCache = new Map<string, BlobDownloadResult>();
+
+function requireDescription(value: string): string {
+  const error = validateDocumentDescription(value);
+  if (error) throw new Error(error);
+  return normalizeDocumentDescription(value);
+}
 
 export const documentService = {
   /**
@@ -25,9 +34,7 @@ export const documentService = {
     formData.append("file", payload.file);
     formData.append("title", payload.title.trim());
 
-    if (payload.description && payload.description.trim()) {
-      formData.append("description", payload.description.trim());
-    }
+    formData.append("description", requireDescription(payload.description));
 
     formData.append(
       "allowDownload",
@@ -70,7 +77,7 @@ export const documentService = {
   ): Promise<void> {
     const normalizedPayload: CreateDocumentUpdateRequestPayload = {
       title: payload.title.trim(),
-      description: normalizeOptionalDescription(payload.description),
+      description: requireDescription(payload.description),
       allowDownload: Boolean(payload.allowDownload),
     };
     return apiClient.put<void>(

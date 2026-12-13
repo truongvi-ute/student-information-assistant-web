@@ -12,8 +12,10 @@ import { documentService } from "@/services/document.service";
 import type { DocumentUploadResponse } from "@/types/document";
 import {
   formatFileSize,
+  validateDocumentDescription,
   validateDocumentUploadForm,
 } from "@/validations/document.validation";
+import { DocumentDescriptionField } from "./DocumentDescriptionField";
 import {
   DOC_BTN_MODAL_PRIMARY,
   DOC_BTN_MODAL_SECONDARY,
@@ -24,7 +26,6 @@ import {
   DOC_MODAL_INPUT,
   DOC_MODAL_OVERLAY,
   DOC_MODAL_PANEL,
-  DOC_MODAL_TEXTAREA,
 } from "./documentTableStyles";
 
 interface DocumentUploadModalProps {
@@ -71,12 +72,18 @@ function DocumentUploadModalContent({
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const errorRef = useRef<HTMLDivElement>(null);
+  const submittingRef = useRef(false);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [allowDownload, setAllowDownload] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
+
+  useEffect(() => {
+    if (errorMessage) errorRef.current?.scrollIntoView({ block: "nearest" });
+  }, [errorMessage]);
 
   const resetForm = useCallback(() => {
     setSelectedFile(null);
@@ -166,21 +173,22 @@ function DocumentUploadModalContent({
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (isSubmitting) return;
+    if (submittingRef.current) return;
 
     setErrorMessage("");
-    const validationError = validateDocumentUploadForm(selectedFile, title);
+    const validationError = validateDocumentUploadForm(selectedFile, title, description);
     if (validationError || !selectedFile) {
       setErrorMessage(validationError || "Vui lòng kiểm tra lại thông tin.");
       return;
     }
 
     try {
+      submittingRef.current = true;
       setIsSubmitting(true);
       const response = await documentService.uploadDocument({
         file: selectedFile,
         title: title.trim(),
-        description: description.trim() || undefined,
+        description,
         allowDownload,
       });
 
@@ -189,7 +197,15 @@ function DocumentUploadModalContent({
       onClose();
     } catch (err: unknown) {
       if (err instanceof ApiClientError) {
-        if (err.status === 403) {
+        if (err.status === 409 && err.error?.code === "DOCUMENT_DUPLICATE") {
+          setErrorMessage("Tệp này trùng nội dung với tài liệu đã có. Hệ thống kiểm tra cả tài liệu đã ngừng sử dụng.");
+        } else if (err.status === 0) {
+          setErrorMessage("Không thể kết nối đến máy chủ. Vui lòng thử lại.");
+        } else if (err.status === 413) {
+          setErrorMessage("Dung lượng tệp không được vượt quá 20 MB.");
+        } else if (err.status === 400) {
+          setErrorMessage("Vui lòng kiểm tra thông tin tài liệu và chọn tệp PDF hoặc DOCX hợp lệ.");
+        } else if (err.status === 403) {
           setErrorMessage("Tài khoản chưa được cấp quyền tải lên tài liệu.");
         } else {
           setErrorMessage(err.message);
@@ -200,6 +216,7 @@ function DocumentUploadModalContent({
         setErrorMessage("Không thể tải lên tài liệu. Vui lòng thử lại.");
       }
     } finally {
+      submittingRef.current = false;
       setIsSubmitting(false);
     }
   };
@@ -244,7 +261,7 @@ function DocumentUploadModalContent({
             </div>
 
             {errorMessage && (
-              <div className="rounded-[var(--radius-sm)] border border-[var(--status-error-fg)]/35 bg-[var(--status-error-bg)] p-3 text-[13px] font-medium text-[var(--status-error-fg)]">
+              <div ref={errorRef} role="alert" className="rounded-[var(--radius-sm)] border border-[var(--status-error-fg)]/35 bg-[var(--status-error-bg)] p-3 text-[13px] font-medium text-[var(--status-error-fg)]">
                 {errorMessage}
               </div>
             )}
@@ -257,6 +274,7 @@ function DocumentUploadModalContent({
               <input
                 ref={fileInputRef}
                 type="file"
+                disabled={isSubmitting}
                 accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
                 onChange={handleFileChange}
                 className="hidden"
@@ -295,7 +313,9 @@ function DocumentUploadModalContent({
                   </div>
                   <button
                     type="button"
+                    disabled={isSubmitting}
                     onClick={() => {
+                      setErrorMessage("");
                       setSelectedFile(null);
                       if (fileInputRef.current) fileInputRef.current.value = "";
                     }}
@@ -315,6 +335,7 @@ function DocumentUploadModalContent({
               <input
                 type="text"
                 required
+                disabled={isSubmitting}
                 maxLength={255}
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
@@ -324,24 +345,20 @@ function DocumentUploadModalContent({
             </div>
 
             {/* Mô tả */}
-            <div>
-              <label className="mb-1.5 block text-[13px] font-semibold text-[var(--ink-950)]">
-                Mô tả tóm tắt
-              </label>
-              <textarea
-                rows={2}
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                placeholder="Nội dung chính hoặc ghi chú..."
-                className={DOC_MODAL_TEXTAREA}
-              />
-            </div>
+            <DocumentDescriptionField
+              id="upload-doc-description"
+              rows={2}
+              value={description}
+              disabled={isSubmitting}
+              onChange={setDescription}
+            />
 
             {/* Tùy chọn quyền tải */}
             <div className={DOC_MODAL_CHECKBOX_ROW}>
               <input
                 type="checkbox"
                 id="allowDownloadCheck"
+                disabled={isSubmitting}
                 checked={allowDownload}
                 onChange={(e) => setAllowDownload(e.target.checked)}
                 className="h-[18px] w-[18px] shrink-0 rounded border-[var(--border-input)] accent-[var(--cobalt-start)] cursor-pointer"
@@ -366,7 +383,7 @@ function DocumentUploadModalContent({
             </button>
             <button
               type="submit"
-              disabled={isSubmitting}
+              disabled={isSubmitting || Boolean(description && validateDocumentDescription(description))}
               className={DOC_BTN_MODAL_PRIMARY}
             >
               {isSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}

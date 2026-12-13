@@ -1,13 +1,37 @@
 export const MAX_DOCUMENT_SIZE_BYTES = 20 * 1024 * 1024; 
 export const ALLOWED_DOCUMENT_EXTENSIONS = [".pdf", ".docx"] as const;
+export const MAX_DOCUMENT_DESCRIPTION_LENGTH = 2000;
 export const ALLOWED_DOCUMENT_MIME_TYPES = [
   "application/pdf",
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
 ] as const;
 
+function isDescriptionSpace(char: string): boolean {
+  return char.charCodeAt(0) <= 32 || /[\s\u0085]/.test(char);
+}
+
+export function normalizeDocumentDescription(value?: string | null): string {
+  if (!value) return "";
+  let start = 0;
+  let end = value.length;
+  while (start < end && isDescriptionSpace(value[start])) start++;
+  while (end > start && isDescriptionSpace(value[end - 1])) end--;
+  return value.slice(start, end);
+}
+
+export function validateDocumentDescription(value?: string | null): string | null {
+  const description = normalizeDocumentDescription(value);
+  if (!description) return "Vui lòng nhập mô tả tài liệu.";
+  if (Array.from(description).length > MAX_DOCUMENT_DESCRIPTION_LENGTH) {
+    return "Mô tả không được vượt quá 2.000 ký tự.";
+  }
+  return null;
+}
+
 export function validateDocumentUploadForm(
   file: File | null,
-  title: string
+  title: string,
+  description: string
 ): string | null {
   if (!file) {
     return "Vui lòng chọn tệp tài liệu (.pdf hoặc .docx) để tải lên.";
@@ -43,7 +67,7 @@ export function validateDocumentUploadForm(
     return "Tiêu đề tài liệu không được vượt quá 255 ký tự.";
   }
 
-  return null;
+  return validateDocumentDescription(description);
 }
 
 export function formatFileSize(bytes: number): string {
@@ -63,11 +87,7 @@ export interface DocumentMetadataSnapshot {
 export function normalizeOptionalDescription(
   value?: string | null
 ): string | null {
-  if (value === null || value === undefined) {
-    return null;
-  }
-  const trimmed = value.trim();
-  return trimmed.length > 0 ? trimmed : null;
+  return normalizeDocumentDescription(value) || null;
 }
 
 export function hasDocumentMetadataChanges(
@@ -97,10 +117,13 @@ export function validateDocumentUpdateForm(
     return "Tên tài liệu không được vượt quá 255 ký tự.";
   }
 
+  const descriptionError = validateDocumentDescription(description);
+  if (descriptionError) return descriptionError;
+
   if (
     !hasDocumentMetadataChanges(current, {
       title: cleanTitle,
-      description: normalizeOptionalDescription(description),
+      description,
       allowDownload,
     })
   ) {
