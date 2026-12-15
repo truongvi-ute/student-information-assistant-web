@@ -17,6 +17,13 @@ export const authStorage = {
     return localStorage.getItem(AUTH_TOKEN_KEY);
   },
 
+  isSessionChange(event: StorageEvent, userId?: UserProfile["id"]): boolean {
+    if (event.storageArea !== localStorage || (event.key !== null && event.key !== AUTH_TOKEN_KEY)) {
+      return false;
+    }
+    return this.getAccountId() !== (userId == null ? null : String(userId));
+  },
+
   getAccountId(): string | null {
     const token = this.getToken();
     if (!token) return null;
