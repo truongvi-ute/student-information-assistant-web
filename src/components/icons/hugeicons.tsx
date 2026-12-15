@@ -51,6 +51,7 @@ import {
   Message02Icon,
   MessageUser01Icon,
   MoreHorizontalIcon,
+  Notification02Icon,
   PanelLeftCloseIcon,
   PanelLeftIcon,
   PanelRightIcon,
@@ -121,6 +122,7 @@ export const ArrowUp = createHugeIcon("ArrowUp", ArrowUp02Icon);
 export const ArrowUpRight = createHugeIcon("ArrowUpRight", ArrowUpRight01Icon);
 export const Ban = createHugeIcon("Ban", UnavailableIcon);
 export const BookOpen = createHugeIcon("BookOpen", BookOpen01Icon);
+export const Bell = createHugeIcon("Bell", Notification02Icon);
 export const Bot = createHugeIcon("Bot", AiChat02Icon);
 export const Building = createHugeIcon("Building", Building03Icon);
 export const Calendar = createHugeIcon("Calendar", Calendar03Icon);

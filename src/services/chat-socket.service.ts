@@ -46,6 +46,8 @@ export class ChatSocketService {
   private connectionSeq = 0;
   private hasRetriedAuthRefresh = false;
 
+  constructor(private readonly role?: string) {}
+
   connect(handlers: ChatSocketHandlers, options?: { isReconnect?: boolean }): void {
     const seq = ++this.connectionSeq;
     if (!options?.isReconnect) {
@@ -99,48 +101,56 @@ export class ChatSocketService {
 
         this.clearSubscriptions();
 
-        this.subscriptions.push(
-          client.subscribe("/user/queue/messages", (frame) => {
-            try {
-              const message = JSON.parse(frame.body) as ChatMessageEvent;
-              handlers.onMessage(message);
-            } catch (error) {
-              handlers.onError?.(error);
-            }
-          }),
-          client.subscribe("/user/queue/read-receipts", (frame) => {
-            try {
-              const receipt = JSON.parse(frame.body) as ChatReadReceiptEvent;
-              handlers.onReadReceipt?.(receipt);
-            } catch (error) {
-              handlers.onError?.(error);
-            }
-          }),
-          client.subscribe("/user/queue/message-changes", (frame) => {
-            try {
-              const changeEvent = JSON.parse(frame.body) as ChatMessageChangeEvent;
-              handlers.onMessageChange?.(changeEvent);
-            } catch (error) {
-              handlers.onError?.(error);
-            }
-          }),
-          client.subscribe("/user/queue/conversation-cleared", (frame) => {
-            try {
-              const event = JSON.parse(frame.body) as ConversationClearedEvent;
-              handlers.onConversationCleared?.(event);
-            } catch (error) {
-              handlers.onError?.(error);
-            }
-          }),
-          client.subscribe("/user/queue/errors", (frame) => {
-            try {
-              const serverError = JSON.parse(frame.body) as ChatErrorEvent;
-              handlers.onServerError?.(serverError);
-            } catch (error) {
-              handlers.onError?.(error);
-            }
-          }),
-        );
+        if (this.role === "ADMIN" || this.role === "ADVISOR") {
+          this.subscriptions.push(
+            client.subscribe("/user/queue/notifications", () => handlers.onNotification?.()),
+          );
+        }
+
+        if (this.role !== "ADMIN") {
+          this.subscriptions.push(
+            client.subscribe("/user/queue/messages", (frame) => {
+              try {
+                const message = JSON.parse(frame.body) as ChatMessageEvent;
+                handlers.onMessage(message);
+              } catch (error) {
+                handlers.onError?.(error);
+              }
+            }),
+            client.subscribe("/user/queue/read-receipts", (frame) => {
+              try {
+                const receipt = JSON.parse(frame.body) as ChatReadReceiptEvent;
+                handlers.onReadReceipt?.(receipt);
+              } catch (error) {
+                handlers.onError?.(error);
+              }
+            }),
+            client.subscribe("/user/queue/message-changes", (frame) => {
+              try {
+                const changeEvent = JSON.parse(frame.body) as ChatMessageChangeEvent;
+                handlers.onMessageChange?.(changeEvent);
+              } catch (error) {
+                handlers.onError?.(error);
+              }
+            }),
+            client.subscribe("/user/queue/conversation-cleared", (frame) => {
+              try {
+                const event = JSON.parse(frame.body) as ConversationClearedEvent;
+                handlers.onConversationCleared?.(event);
+              } catch (error) {
+                handlers.onError?.(error);
+              }
+            }),
+            client.subscribe("/user/queue/errors", (frame) => {
+              try {
+                const serverError = JSON.parse(frame.body) as ChatErrorEvent;
+                handlers.onServerError?.(serverError);
+              } catch (error) {
+                handlers.onError?.(error);
+              }
+            }),
+          );
+        }
 
         const isReconnect = this.hasConnectedOnce;
         this.hasConnectedOnce = true;
@@ -203,7 +213,7 @@ export class ChatSocketService {
   }
 
   send(message: SendChatMessageRequest): boolean {
-    if (!this.client?.connected) return false;
+    if (this.role === "ADMIN" || !this.client?.connected) return false;
 
     this.client.publish({
       destination: "/app/sendMessage",

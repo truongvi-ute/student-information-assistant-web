@@ -1,3 +1,4 @@
+import { DocumentNotifications } from "@/components/documents/DocumentNotifications";
 import { useRouter } from "next/router";
 import {
   ChevronLeft,
@@ -217,7 +218,7 @@ export function ChatContainer({
 
       {/* Main Conversation Stage */}
       <div className="flex min-h-0 min-w-0 flex-1 flex-col chat-stage-bg">
-        <div className="flex h-16 shrink-0 items-center justify-between gap-3 border-b border-[var(--border-card)] bg-white/90 backdrop-blur-md px-4 sm:px-6">
+        <div className="relative z-20 flex h-16 shrink-0 items-center justify-between gap-3 border-b border-[var(--border-card)] bg-white/90 backdrop-blur-md px-4 sm:px-6">
           <div className="flex flex-1 items-center gap-3 min-w-0">
             {!isSidebarOpen && (
               <Button
@@ -293,6 +294,7 @@ export function ChatContainer({
             )}
           </div>
 
+          <DocumentNotifications />
           {showDesktopStudentInbox && (
             <Button
               type="button"

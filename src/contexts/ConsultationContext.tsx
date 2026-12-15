@@ -32,6 +32,7 @@ import { authStorage } from "@/utils/auth-storage";
 const INCOMING_TOAST_DURATION_MS = 4500;
 
 export type ChatViewSocketListener = {
+  onNotification?: () => void;
   onMessage?: (message: ChatMessageEvent) => void;
   onReadReceipt?: (receipt: ChatReadReceiptEvent) => void;
   onMessageChange?: (event: ChatMessageChangeEvent) => void;
@@ -161,7 +162,7 @@ export function ConsultationProvider({
     markLocalConversationRead,
     clearedAtByPartner,
     applyClear: handleConversationCleared,
-  } = useChatConversations(enabled, onConversationCleared);
+  } = useChatConversations(enabled && currentUserRole !== "ADMIN", onConversationCleared);
 
   const socketRef = useRef<ChatSocketService | null>(null);
   const conversationsRef = useRef<ChatConversationItem[]>(conversations);
@@ -227,6 +228,9 @@ export function ConsultationProvider({
 
   const buildSocketHandlers = useCallback((): ChatSocketHandlers => {
     return {
+      onNotification: () => {
+        subscribersRef.current.forEach((listener) => listener.onNotification?.());
+      },
       onConversationCleared: handleConversationCleared,
       onMessage: (incoming) => {
         if (incoming.type && incoming.type !== "CHAT") return;
@@ -339,7 +343,7 @@ export function ConsultationProvider({
   useEffect(() => {
     if (!enabled || !currentUserId) return;
 
-    const socket = new ChatSocketService();
+    const socket = new ChatSocketService(currentUserRole);
     socketRef.current = socket;
     socket.connect(buildSocketHandlers());
 
@@ -353,7 +357,7 @@ export function ConsultationProvider({
         toastTimerRef.current = null;
       }
     };
-  }, [buildSocketHandlers, currentUserId, enabled]);
+  }, [buildSocketHandlers, currentUserId, currentUserRole, enabled]);
 
   const subscribeSocketEvents = useCallback((listener: ChatViewSocketListener) => {
     subscribersRef.current.add(listener);

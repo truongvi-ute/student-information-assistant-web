@@ -1,3 +1,4 @@
+import { DocumentNotifications } from "@/components/documents/DocumentNotifications";
 import { Menu } from "@/components/icons/hugeicons";
 import { Button } from "@/components/ui/button";
 
@@ -19,9 +20,10 @@ export function DashboardHeader({ onOpenMobile, title }: DashboardHeaderProps) {
       >
         <Menu className="h-5 w-5" />
       </Button>
-      <h1 className="font-display text-[15px] font-semibold tracking-[-0.01em] text-[var(--ink-950)]">
+      <h1 className="truncate font-display text-[15px] font-semibold tracking-[-0.01em] text-[var(--ink-950)]">
         {title || "Bảng điều khiển"}
       </h1>
+      <DocumentNotifications />
     </header>
   );
 }

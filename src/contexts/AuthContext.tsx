@@ -31,6 +31,7 @@ interface AuthProviderProps {
 }
 
 export function AuthProvider({ children }: AuthProviderProps) {
+  const [sessionRevision, setSessionRevision] = useState(0);
   const [user, setUser] = useState<UserProfile | null>(null);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
@@ -81,7 +82,21 @@ export function AuthProvider({ children }: AuthProviderProps) {
     }
   }, [clearSessionState]);
 
-  // Khôi phục thông tin đăng nhập khi ứng dụng khởi tạo.
+  useEffect(() => {
+    const syncSession = (event: StorageEvent) => {
+      if (!authStorage.isSessionChange(event, user?.id)) return;
+      setUser(null);
+      setIsAuthenticated(false);
+      setPostLoginRedirect(null);
+      setIsLoading(true);
+      setSessionRevision((value) => value + 1);
+    };
+
+    window.addEventListener("storage", syncSession);
+    return () => window.removeEventListener("storage", syncSession);
+  }, [user?.id]);
+
+  // Khôi phục phiên khi mở ứng dụng hoặc đổi tài khoản ở tab khác.
   useEffect(() => {
     let cancelled = false;
 
@@ -144,7 +159,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
     return () => {
       cancelled = true;
     };
-  }, [clearSessionState]);
+  }, [clearSessionState, sessionRevision]);
 
   // Cập nhật trạng thái sau khi đăng nhập thành công.
   const login = useCallback(
