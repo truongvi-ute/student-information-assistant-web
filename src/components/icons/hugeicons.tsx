@@ -20,6 +20,7 @@ import {
   Building03Icon,
   Calendar03Icon,
   Call02Icon,
+  Camera01Icon,
   Cancel01Icon,
   CancelCircleIcon,
   CheckmarkCircle02Icon,
@@ -126,6 +127,7 @@ export const Bell = createHugeIcon("Bell", Notification02Icon);
 export const Bot = createHugeIcon("Bot", AiChat02Icon);
 export const Building = createHugeIcon("Building", Building03Icon);
 export const Calendar = createHugeIcon("Calendar", Calendar03Icon);
+export const Camera = createHugeIcon("Camera", Camera01Icon);
 export const Check = createHugeIcon("Check", Tick02Icon);
 export const CheckCheck = createHugeIcon("CheckCheck", TickDouble02Icon);
 export const CheckCircle2 = createHugeIcon("CheckCircle2", CheckmarkCircle02Icon);
