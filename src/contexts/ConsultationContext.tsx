@@ -60,6 +60,7 @@ interface ConsultationContextType {
   isAdvisorDialogOpen: boolean;
   setIsAdvisorDialogOpen: Dispatch<SetStateAction<boolean>>;
   conversations: ReturnType<typeof useChatConversations>["conversations"];
+  avatarRevision: number;
   totalUnreadCount: number;
   isConversationsLoading: boolean;
   conversationsError: string | null;
@@ -154,6 +155,7 @@ export function ConsultationProvider({
 
   const {
     conversations,
+    avatarRevision,
     isLoading: isConversationsLoading,
     error: conversationsError,
     refreshConversations,
@@ -322,7 +324,7 @@ export function ConsultationProvider({
           setRawConnectionStatus("connected");
           setSocketError(null);
           if (info?.isReconnect) {
-            refreshConversations({ silent: true });
+            refreshConversations({ silent: true, refreshAvatars: true });
           }
         } else {
           const hasToken = Boolean(authStorage.getToken());
@@ -447,6 +449,7 @@ export function ConsultationProvider({
       isAdvisorDialogOpen,
       setIsAdvisorDialogOpen,
       conversations,
+      avatarRevision,
       totalUnreadCount,
       isConversationsLoading,
       conversationsError,
@@ -480,6 +483,7 @@ export function ConsultationProvider({
     }),
     [
       applyReadReceipt,
+      avatarRevision,
       closeConsultationDock,
       connectionStatus,
       conversations,

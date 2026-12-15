@@ -1,3 +1,4 @@
+import { UserAvatar } from "@/components/shared/UserAvatar";
 import { useEffect, useRef, useState } from "react";
 import {
   ChevronLeft,
@@ -220,9 +221,7 @@ function UserList() {
                 >
                   <td className="pr-2 @max-xs:col-span-2 @2xl:py-2.5">
                     <div className="flex items-center gap-3">
-                      <span aria-hidden className="hidden size-9 shrink-0 items-center justify-center rounded-full bg-[var(--surface-soft)] text-sm font-semibold text-[var(--accent-700)] @4xl:flex">
-                        {item.fullName.trim().split(/\s+/).slice(-2).map((word) => word[0]).join("").toUpperCase()}
-                      </span>
+                      <UserAvatar accountId={item.id} name={item.fullName} />
                       <div className="min-w-0 [overflow-wrap:anywhere]">
                         <button type="button" onClick={() => setProfileId(item.id)}
                           className="text-left font-semibold text-[var(--ink-950)] hover:text-[var(--accent-700)] hover:underline">

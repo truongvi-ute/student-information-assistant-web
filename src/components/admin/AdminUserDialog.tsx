@@ -1,51 +1,10 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { X } from "@/components/icons/hugeicons";
+import { useEffect, useRef, useState } from "react";
+import { AccountDialog } from "@/components/shared/AccountDialog";
+import { UserAvatar } from "@/components/shared/UserAvatar";
 import { Button } from "@/components/ui/button";
 import { ApiClientError } from "@/lib/api/api-error";
 import { adminUserService } from "@/services/admin-user.service";
 import type { ManagedUser } from "@/types/admin";
-
-interface DialogProps {
-  title: string;
-  children: ReactNode;
-  onClose: () => void;
-  busy?: boolean;
-  drawer?: boolean;
-}
-
-export function AdminUserDialog({ title, children, onClose, busy, drawer }: DialogProps) {
-  const ref = useRef<HTMLDialogElement>(null);
-
-  useLayoutEffect(() => {
-    const dialog = ref.current!;
-    dialog.showModal();
-    return () => dialog.close();
-  }, []);
-
-  return (
-    <dialog
-      ref={ref}
-      aria-labelledby="user-dialog-title"
-      onCancel={(event) => {
-        event.preventDefault();
-        if (!busy) onClose();
-      }}
-      className={`w-full bg-white text-[var(--ink-950)] shadow-xl backdrop:bg-slate-950/30 motion-safe:animate-[doc-modal-panel-in_160ms_ease-out] ${
-        drawer
-          ? "my-0 ml-auto mr-0 h-dvh max-h-dvh max-w-md"
-          : "m-auto max-h-[90dvh] max-w-[min(30rem,92vw)] rounded-2xl"
-      }`}
-    >
-      <div className="flex items-center justify-between gap-2 border-b border-[var(--border)] px-5 py-4">
-        <h2 id="user-dialog-title" className="font-display text-lg font-semibold">{title}</h2>
-        <Button type="button" variant="ghost" size="icon" disabled={busy} onClick={onClose} aria-label="Đóng">
-          <X className="size-5" />
-        </Button>
-      </div>
-      <div className="p-5 text-[15px]">{children}</div>
-    </dialog>
-  );
-}
 
 export function UserProfileDrawer({ id, onClose }: { id: string; onClose: () => void }) {
   const [profile, setProfile] = useState<ManagedUser | null>(null);
@@ -69,11 +28,12 @@ export function UserProfileDrawer({ id, onClose }: { id: string; onClose: () => 
   }, [id]);
 
   return (
-    <AdminUserDialog title="Hồ sơ người dùng" drawer onClose={onClose}>
+    <AccountDialog title="Hồ sơ người dùng" drawer onClose={onClose}>
       {error && <p role="alert" className="text-red-700">{error}</p>}
       {!profile && !error && <p role="status">Đang tải hồ sơ…</p>}
       {profile && (
         <>
+          <UserAvatar accountId={id} name={profile.fullName} size="xl" className="mb-3" />
           <h3 className="text-xl font-semibold [overflow-wrap:anywhere]">{profile.fullName}</h3>
           <p className="text-[var(--ink-600)] [overflow-wrap:anywhere]">{profile.email}</p>
           <dl className="mt-5 divide-y divide-[var(--border)]">
@@ -99,7 +59,7 @@ export function UserProfileDrawer({ id, onClose }: { id: string; onClose: () => 
           )}
         </>
       )}
-    </AdminUserDialog>
+    </AccountDialog>
   );
 }
 
@@ -184,7 +144,7 @@ export function UserStatusDialog({ user, onClose, onRefresh }: StatusDialogProps
   };
 
   return (
-    <AdminUserDialog
+    <AccountDialog
       title={retry ? "Chưa thu hồi hết phiên đăng nhập" : `${action} tài khoản?`}
       busy={busy}
       onClose={handleClose}
@@ -211,6 +171,6 @@ export function UserStatusDialog({ user, onClose, onRefresh }: StatusDialogProps
           {busy ? "Đang xử lý…" : retry ? retryLabel : `${action} tài khoản`}
         </Button>
       </div>
-    </AdminUserDialog>
+    </AccountDialog>
   );
 }

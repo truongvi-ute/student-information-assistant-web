@@ -24,6 +24,7 @@ export function useChatConversations(
   onConversationCleared: (event: ConversationClearedEvent) => void,
 ) {
   const [conversations, setConversations] = useState<ChatConversationItem[]>([]);
+  const [avatarRevision, setAvatarRevision] = useState(0);
   const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -87,7 +88,8 @@ export function useChatConversations(
     };
   }, [loadConversations]);
 
-  const refreshConversations = useCallback((options?: { silent?: boolean }) => {
+  const refreshConversations = useCallback((options?: { silent?: boolean; refreshAvatars?: boolean }) => {
+    if (enabled && (!options?.silent || options.refreshAvatars)) setAvatarRevision((value) => value + 1);
     if (enabled && !options?.silent) setIsRefreshing(true);
     return loadConversations(options);
   }, [enabled, loadConversations]);
@@ -269,6 +271,7 @@ export function useChatConversations(
 
   return {
     conversations,
+    avatarRevision,
     isLoading,
     error,
     refreshConversations,

@@ -69,7 +69,7 @@ export function AdvisorConversationList({
   isCollapsed = false,
   layoutIdPrefix = "advisor-list",
 }: AdvisorConversationListProps) {
-  const { searchTerm, setSearchTerm } = useConsultation();
+  const { searchTerm, setSearchTerm, avatarRevision } = useConsultation();
   const [filterMode, setFilterMode] = useState<ConversationFilterMode>("ALL");
   const shouldReduceMotion = useReducedMotion();
 
@@ -148,7 +148,9 @@ export function AdvisorConversationList({
                 >
                   <UserAvatar
                     name={conv.partnerName}
-                    seed={conv.partnerId || conv.partnerName}
+                    accountId={conv.partnerId}
+                    avatarRevision={avatarRevision}
+                    seed={conv.partnerId}
                     role={conv.partnerRole}
                     size="md"
                     tone={tone}
@@ -439,7 +441,9 @@ export function AdvisorConversationList({
                 <div className="relative shrink-0 mt-0.5">
                   <UserAvatar
                     name={conv.partnerName}
-                    seed={conv.partnerId || conv.partnerName}
+                    accountId={conv.partnerId}
+                    avatarRevision={avatarRevision}
+                    seed={conv.partnerId}
                     role={conv.partnerRole}
                     size="lg"
                     tone={tone}

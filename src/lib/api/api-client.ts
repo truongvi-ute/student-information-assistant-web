@@ -11,6 +11,7 @@ export const AUTH_SESSION_EXPIRED_EVENT = "auth:session-expired";
 type RequestOptions = Omit<RequestInit, "body"> & {
   body?: unknown;
   skipAuthRefresh?: boolean;
+  expectedAccountId?: string;
 };
 
 const NON_REFRESHABLE_ENDPOINTS = new Set([
@@ -120,8 +121,12 @@ async function request<T>(
   options: RequestOptions = {},
   isRetry = false,
 ): Promise<T> {
-  const { skipAuthRefresh, ...fetchOptions } = options;
+  const { skipAuthRefresh, expectedAccountId, ...fetchOptions } = options;
   const token = authStorage.getToken();
+  if (expectedAccountId !== undefined && authStorage.getAccountId(token) !== expectedAccountId) {
+    throw new ApiClientError(0, "Tài khoản đăng nhập đã thay đổi.", { code: "ACCOUNT_CHANGED" });
+  }
+
   const isFormData =
     typeof FormData !== "undefined" && fetchOptions.body instanceof FormData;
 

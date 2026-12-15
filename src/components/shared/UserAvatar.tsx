@@ -1,3 +1,4 @@
+import { useAvatar } from "@/hooks/useAvatar";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { cn } from "@/lib/utils";
 
@@ -36,6 +37,8 @@ const SIZE_CLASSES: Record<UserAvatarSize, string> = {
 
 interface UserAvatarProps {
   name: string;
+  accountId?: string;
+  avatarRevision?: number;
   seed?: string;
   role?: "ADVISOR" | "STUDENT" | "ADMIN";
   avatarUrl?: string | null;
@@ -54,6 +57,8 @@ interface UserAvatarProps {
  */
 export function UserAvatar({
   name,
+  accountId,
+  avatarRevision,
   seed,
   role,
   avatarUrl,
@@ -65,6 +70,8 @@ export function UserAvatar({
   ringGapSurface = "white",
   className,
 }: UserAvatarProps) {
+  const avatar = useAvatar(accountId, avatarRevision);
+  const imageUrl = accountId ? avatar?.url : avatarUrl;
   const isNavy = tone === "navy";
   const useAdvisorRing = role === "ADVISOR" && !isNavy && showAdvisorRing;
   const fallbackTone = isNavy
@@ -96,8 +103,8 @@ export function UserAvatar({
         className,
       )}
     >
-      {avatarUrl ? (
-        <AvatarImage src={avatarUrl} alt={name} className="object-cover" />
+      {imageUrl ? (
+        <AvatarImage key={imageUrl} src={imageUrl} alt={name} className="object-cover" />
       ) : null}
       <AvatarFallback className={cn("font-bold", fallbackTone)}>
         {getInitials(name)}

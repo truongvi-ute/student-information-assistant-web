@@ -1,10 +1,13 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useState, useRef, useEffect, useMemo, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
-import { PanelLeftClose, PanelLeft, LogOut, MoreHorizontal, LockKeyhole } from "@/components/icons/hugeicons";
+import { PanelLeftClose, PanelLeft, LogOut, MoreHorizontal, LockKeyhole, User } from "@/components/icons/hugeicons";
 import { Button } from "@/components/ui/button";
 import { UserAvatar } from "@/components/shared/UserAvatar";
+import { useAvatar } from "@/hooks/useAvatar";
+import { AvatarDialog } from "./AvatarDialog";
 import { ROUTES } from "@/routes";
+import { authStorage } from "@/utils/auth-storage";
 import type { UserProfile } from "@/types/auth";
 import { UteChatbotLogo } from "@/components/brand/UteChatbotLogo";
 import { AppNavigation } from "./AppNavigation";
@@ -36,6 +39,17 @@ export function AppSidebar({
   onNavigate,
 }: AppSidebarProps) {
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const [avatarNotice, setAvatarNotice] = useState("");
+  useEffect(() => {
+    if (!avatarNotice) return;
+    const timer = window.setTimeout(() => setAvatarNotice(""), 3000);
+    return () => window.clearTimeout(timer);
+  }, [avatarNotice]);
+
+  const [avatarOwner, setAvatarOwner] = useState<string>();
+  const [avatarRevision, setAvatarRevision] = useState(0);
+  const accountId = currentUser?.id ? String(currentUser.id) : undefined;
+  const avatar = useAvatar(accountId, avatarRevision);
   const menuRef = useRef<HTMLDivElement>(null);
   const role = currentUser?.role?.toUpperCase();
   const navItems = useMemo(() => {
@@ -148,6 +162,11 @@ export function AppSidebar({
 
       {currentUser ? (
         <div ref={menuRef} className="relative shrink-0 border-t border-[var(--border-card)] bg-white/65 p-2">
+          {avatarNotice && !profileMenuOpen && (
+            <p role="status" className="absolute bottom-full left-2 z-40 mb-2 w-56 rounded-xl bg-slate-900 px-3 py-2 text-sm text-white shadow-md">
+              {avatarNotice}
+            </p>
+          )}
           {profileMenuOpen && (
             <div className={`absolute bottom-full mb-2 rounded-[var(--radius-md)] border border-[var(--border-card-flat)] bg-white py-1.5 text-[var(--ink-950)] [box-shadow:var(--shadow-floating)] z-40 ${isCollapsed ? "left-2 w-56" : "left-2 right-2"}`}>
               <div className="border-b border-[#DCE4F0] px-3.5 py-2">
@@ -155,6 +174,18 @@ export function AppSidebar({
                 <p className="mt-0.5 truncate text-[11.5px] text-[#4E617D]">{currentUser.email}</p>
                 <p className="mt-1 text-[11.5px] text-[#4E617D]">{displayRole}</p>
               </div>
+              <button type="button" onClick={() => {
+                setProfileMenuOpen(false);
+                if (authStorage.getAccountId() !== accountId) {
+                  setAvatarNotice("Phiên đăng nhập đã thay đổi. Vui lòng tải lại trang.");
+                  return;
+                }
+                setAvatarNotice("");
+                setAvatarOwner(accountId);
+              }} className="flex w-full cursor-pointer items-center gap-2 px-3.5 py-2.5 text-left text-xs font-medium hover:bg-[#F1F5F9]">
+                <User className="h-4 w-4 text-[#475569]" />
+                Thay đổi ảnh đại diện
+              </button>
               <Link
                 href={ROUTES.AUTH.CHANGE_PASSWORD}
                 onClick={() => {
@@ -188,6 +219,8 @@ export function AppSidebar({
             className={`flex w-full items-center rounded-[var(--radius-md)] p-2 text-left hover:bg-[#E7EFFB]/70 transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] ${isCollapsed ? "justify-center" : "gap-2.5"}`}
           >
             <UserAvatar
+              key={avatar?.url ?? accountId}
+              avatarUrl={avatar?.url}
               name={displayName}
               seed={currentUser.id ? String(currentUser.id) : displayName}
               role={role === "ADVISOR" ? "ADVISOR" : role === "ADMIN" ? "ADMIN" : "STUDENT"}
@@ -209,6 +242,16 @@ export function AppSidebar({
         <Link href={ROUTES.AUTH.LOGIN} onClick={onNavigate} title="Đăng nhập" className="m-2 shrink-0 rounded-[var(--radius-sm)] bg-[var(--cobalt-start)] hover:bg-[var(--cobalt-hover)] active:bg-[var(--cobalt-active)] px-2 py-2.5 text-center text-xs font-semibold text-white transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]">
           {isCollapsed ? "Vào" : "Đăng nhập"}
         </Link>
+      )}
+      {accountId && avatarOwner === accountId && (
+        <AvatarDialog accountId={accountId} name={displayName} currentUrl={avatar?.url} loadFailed={avatar?.failed}
+          onClose={() => setAvatarOwner(undefined)}
+          onSaved={(message) => {
+            setAvatarNotice(message);
+            setAvatarRevision((value) => value + 1);
+            setAvatarOwner(undefined);
+          }}
+        />
       )}
     </aside>
   );
