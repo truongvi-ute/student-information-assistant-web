@@ -14,6 +14,7 @@ import { motion, useReducedMotion } from "framer-motion";
 import { Download, FileText, Loader2, Sparkles, X } from "@/components/icons/hugeicons";
 import { Button } from "@/components/ui/button";
 import { PdfHighlightViewer } from "@/components/chatbot/PdfHighlightViewer";
+import { ApiClientError } from "@/lib/api/api-error";
 import { documentService } from "@/services/document.service";
 import type { AiCitationResponse } from "@/types/chatbot";
 import type { DocumentContentResponse } from "@/types/document";
@@ -359,6 +360,12 @@ function HighlightMarkdownBlock({ block }: { block: MarkdownBlock }) {
   );
 }
 
+const unavailableMessage = "Tài liệu không còn khả dụng. Bạn không thể xem hoặc tải xuống.";
+
+function isUnavailable(err: unknown): boolean {
+  return err instanceof ApiClientError && (err.status === 403 || err.status === 404);
+}
+
 export function DocumentHighlightViewerModal({
   documentId,
   sourceTitle,
@@ -385,14 +392,14 @@ export function DocumentHighlightViewerModal({
 
     if (isPdf) {
       documentService
-        .previewDocument(documentId)
+        .previewCitation(documentId)
         .then(async (res) => {
           const buffer = await res.blob.arrayBuffer();
           if (active) {
             setPdfData({
               bytes: new Uint8Array(buffer),
               filename: res.filename || sourceTitle,
-              allowDownload: res.allowDownload ?? true,
+              allowDownload: res.allowDownload,
             });
             setError(null);
           }
@@ -403,7 +410,7 @@ export function DocumentHighlightViewerModal({
               err instanceof Error
                 ? err.message
                 : "Không thể tải file PDF gốc từ máy chủ.";
-            setError(message);
+            setError(isUnavailable(err) ? unavailableMessage : message);
           }
         })
         .finally(() => {
@@ -426,7 +433,7 @@ export function DocumentHighlightViewerModal({
               err instanceof Error
                 ? err.message
                 : "Không thể tải nội dung tài liệu từ máy chủ.";
-            setError(message);
+            setError(isUnavailable(err) ? unavailableMessage : message);
           }
         })
         .finally(() => {
@@ -486,7 +493,14 @@ export function DocumentHighlightViewerModal({
     setIsDownloading(true);
     setDownloadError(null);
     try {
-      const { blob, filename } = await documentService.downloadDocument(documentId);
+      const file = await documentService.downloadCitation(documentId);
+      if (!file) {
+        setPdfData((prev) => prev && { ...prev, allowDownload: false });
+        setDocContent((prev) => prev && { ...prev, allowDownload: false });
+        setDownloadError("Tài liệu này chỉ cho phép xem trực tuyến.");
+        return;
+      }
+      const { blob, filename } = file;
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
@@ -500,6 +514,12 @@ export function DocumentHighlightViewerModal({
       link.remove();
       URL.revokeObjectURL(url);
     } catch (err: unknown) {
+      if (isUnavailable(err)) {
+        setPdfData(null);
+        setDocContent(null);
+        setError(unavailableMessage);
+        return;
+      }
       const message =
         err instanceof Error ? err.message : "Không thể tải file gốc.";
       setDownloadError(message);

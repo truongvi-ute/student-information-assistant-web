@@ -17,6 +17,10 @@ import {
 const PREVIEW_CACHE_LIMIT = 5;
 const previewCache = new Map<string, BlobDownloadResult>();
 
+function previewUrl(documentId: string): string {
+  return `/documents/${encodeURIComponent(documentId)}/preview`;
+}
+
 function requireDescription(value: string): string {
   const error = validateDocumentDescription(value);
   if (error) throw new Error(error);
@@ -160,12 +164,30 @@ export const documentService = {
    */
   async getDocumentContent(
     documentId: string,
-    options?: { signal?: AbortSignal }
+    options?: { signal?: AbortSignal; cache?: RequestCache }
   ): Promise<DocumentContentResponse> {
     return apiClient.get<DocumentContentResponse>(
       `/documents/${encodeURIComponent(documentId)}/content`,
       options
     );
+  },
+
+  // Nguồn trong hội thoại cũ có thể đã ngừng sử dụng kể từ lần xem trước.
+  async previewCitation(documentId: string) {
+    const result = await apiClient.getBlob(previewUrl(documentId), { cache: "no-store" });
+    return { ...result, allowDownload: result.allowDownload === true };
+  },
+
+  async downloadCitation(documentId: string): Promise<BlobDownloadResult | null> {
+    try {
+      return await documentService.downloadDocument(documentId);
+    } catch (err) {
+      if (!(err instanceof ApiClientError) || err.status !== 403) throw err;
+
+      // Cả tài liệu đã lưu trữ và tài liệu chỉ cho xem đều trả 403 khi tải.
+      await documentService.getDocumentContent(documentId, { cache: "no-store" });
+      return null;
+    }
   },
 
   /**
@@ -186,10 +208,7 @@ export const documentService = {
 
     let result: BlobDownloadResult;
     try {
-      result = await apiClient.getBlob(
-        `/documents/${encodeURIComponent(documentId)}/preview`,
-        options
-      );
+      result = await apiClient.getBlob(previewUrl(documentId), options);
     } catch (err: unknown) {
       if (
         err instanceof ApiClientError &&
