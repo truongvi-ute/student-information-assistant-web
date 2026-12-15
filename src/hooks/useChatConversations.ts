@@ -30,6 +30,7 @@ export function useChatConversations(
   const conversationsRef = useRef<ChatConversationItem[]>([]);
   const seenMessageIdsRef = useRef<Set<string>>(new Set());
   const [clearedAtByPartner] = useState(() => new Map<string, string>());
+  const unreadDuringLoad = useRef<Map<string, number[]> | null>(null);
   const requestSeq = useRef(0);
   const pendingReadRefresh = useRef<string | null>(null);
 
@@ -43,12 +44,14 @@ export function useChatConversations(
       if (!enabled) return;
       const seq = ++requestSeq.current;
       const before = conversationsRef.current;
+      const incoming = new Map<string, number[]>();
+      unreadDuringLoad.current = incoming;
       try {
         const data = await chatService.getConversations();
         if (seq !== requestSeq.current) return;
         const current = conversationsRef.current;
         syncConversationClears(current, data, clearedAtByPartner, onConversationCleared);
-        conversationsRef.current = mergeConversationList(before, current, data).filter(
+        conversationsRef.current = mergeConversationList(before, current, data, incoming).filter(
           (item) => isAfterClear(item.lastMessageAt, clearedAtByPartner.get(item.partnerId)),
         );
         setConversations(conversationsRef.current);
@@ -59,6 +62,7 @@ export function useChatConversations(
         }
       } finally {
         if (seq === requestSeq.current) {
+          unreadDuringLoad.current = null;
           setHasLoadedOnce(true);
           setIsRefreshing(false);
         }
@@ -69,7 +73,10 @@ export function useChatConversations(
 
   useEffect(() => {
     void loadConversations();
-    return () => { requestSeq.current += 1; };
+    return () => {
+      requestSeq.current += 1;
+      unreadDuringLoad.current = null;
+    };
   }, [loadConversations]);
 
   const refreshConversations = useCallback((options?: { silent?: boolean }) => {
@@ -127,6 +134,12 @@ export function useChatConversations(
         return false;
       }
       const clearedAt = clearedAtByPartner.get(partnerId);
+      const pending = unreadDuringLoad.current;
+      if (pending && isPartnerMessage && !isActivelyViewing) {
+        const times = pending.get(partnerId) ?? [];
+        times.push(incomingTs);
+        pending.set(partnerId, times);
+      }
 
       updateConversations((prev) => {
         const index = prev.findIndex((c) => c.partnerId === partnerId);

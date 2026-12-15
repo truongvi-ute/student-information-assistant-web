@@ -937,6 +937,43 @@ test("A stale list cannot overwrite a new message or restore a cleared unread ba
   assert.deepEqual(mergeConversationList([old], [read], [fresh]), [fresh]);
 });
 
+test("A reconnect keeps the latest message without counting messages from before the clear", () => {
+  const before = { ...conversation(2), unreadCount: 2 };
+  const clearedAt = makeServerMessage(3).createdAt;
+  const snapshot = { ...conversation(4), clearedAt };
+  const incoming = { ...conversation(5), unreadCount: 3 };
+  const unread = new Map([[ADVISOR_ID, [Date.parse(incoming.lastMessageAt)]]]);
+
+  const merged = mergeConversationList([before], [incoming], [snapshot], unread);
+  assert.deepEqual(merged, [{ ...incoming, clearedAt, unreadCount: 2 }]);
+});
+
+test("Only new unread messages from this partner after the snapshot count after a clear", () => {
+  const before = { ...conversation(2), unreadCount: 2 };
+  const clearedAt = makeServerMessage(3).createdAt;
+  const snapshot = { ...conversation(4), clearedAt };
+  const latest = { ...conversation(6), unreadCount: 5 };
+  const unread = new Map([
+    [ADVISOR_ID, [4, 5, 6].map((n) => Date.parse(conversation(n).lastMessageAt))],
+    [OTHER_ADVISOR_ID, [Date.parse(conversation(7).lastMessageAt)]],
+  ]);
+
+  const merged = mergeConversationList([before], [latest], [snapshot], unread);
+  assert.deepEqual(merged, [{ ...latest, clearedAt, unreadCount: 3 }]);
+});
+
+test("A new cutoff does not count an outgoing message or restore a locally read badge", () => {
+  const before = { ...conversation(2), unreadCount: 2 };
+  const clearedAt = makeServerMessage(3).createdAt;
+  const snapshot = { ...conversation(4), clearedAt };
+  const outgoing = { ...conversation(5), unreadCount: 2 };
+  const merged = mergeConversationList([before], [outgoing], [snapshot], new Map());
+  assert.deepEqual(merged, [{ ...outgoing, clearedAt, unreadCount: 1 }]);
+
+  const read = { ...outgoing, unreadCount: 0 };
+  assert.deepEqual(mergeConversationList([before], [read], [snapshot]), [{ ...read, clearedAt }]);
+});
+
 test("Use the server unread count if the preview is newer than the last incoming message read", () => {
   const incoming = conversation(2);
   const latest = conversation(3);
