@@ -57,6 +57,7 @@ export function mergeConversationList(
   before: ChatConversationItem[],
   current: ChatConversationItem[],
   fetched: ChatConversationItem[],
+  unreadDuringLoad?: ReadonlyMap<string, number[]>,
 ): ChatConversationItem[] {
   if (before === current) return fetched;
 
@@ -70,7 +71,19 @@ export function mergeConversationList(
     const server = result.get(item.partnerId);
     const hasNewMessage = !old || Date.parse(item.lastMessageAt) > Date.parse(old.lastMessageAt);
     if (hasNewMessage && (!server || Date.parse(item.lastMessageAt) > Date.parse(server.lastMessageAt))) {
-      result.set(item.partnerId, item);
+      if (server?.clearedAt && isAfterClear(server.clearedAt, item.clearedAt)) {
+        // Sau khi xóa, chỉ cộng các tin chưa đọc đến sau tin cuối trong phản hồi.
+        const lastAt = Date.parse(server.lastMessageAt);
+        const incoming = unreadDuringLoad?.get(item.partnerId) ?? [];
+        const extra = incoming.filter((time) => time > lastAt).length;
+        result.set(item.partnerId, {
+          ...item,
+          clearedAt: server.clearedAt,
+          unreadCount: item.unreadCount === 0 ? 0 : (server.unreadCount ?? 0) + extra,
+        });
+      } else {
+        result.set(item.partnerId, item);
+      }
       continue;
     }
     if (!server) continue;
