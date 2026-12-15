@@ -33,6 +33,12 @@ export type ForwardedAiContext = {
 
 export type ChatMessageChangeEventType = "MESSAGE_HIDDEN" | "MESSAGE_RECALLED";
 
+export type ConversationClearedEvent = {
+  conversationId: string;
+  partnerId: string;
+  clearedAt: string;
+};
+
 export type ChatMessageChangeEvent = {
   eventType: ChatMessageChangeEventType;
   messageId: string;
@@ -80,6 +86,7 @@ export type ChatSocketHandlers = {
   onMessage: (message: ChatMessageEvent) => void;
   onReadReceipt?: (receipt: ChatReadReceiptEvent) => void;
   onMessageChange?: (event: ChatMessageChangeEvent) => void;
+  onConversationCleared?: (event: ConversationClearedEvent) => void;
   onServerError?: (errorEvent: ChatErrorEvent) => void;
   onConnectionChange: (
     connected: boolean,
@@ -112,6 +119,7 @@ export type ChatConversationItem = {
   partnerDepartment?: string | null;
   lastMessage: string;
   lastMessageAt: string;
+  clearedAt?: string | null;
   unreadCount?: number;
   partnerLastReadAt?: string | null;
 };
@@ -131,6 +139,7 @@ export type ChatHistoryResponse = {
   hasNext: boolean;
   partnerLastReadAt?: string | null;
   myLastReadAt?: string | null;
+  clearedAt?: string | null;
 };
 
 export type MarkChatReadRequest = {

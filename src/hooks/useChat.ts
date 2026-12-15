@@ -14,6 +14,7 @@ import type {
 import { generateClientMessageId, maxIsoTimestamp } from "@/utils/client-message-id";
 import {
   ChatHistorySyncCoordinator,
+  isAfterClear,
   mergeMessages,
   type ChatHistorySyncState,
 } from "./chat-history-sync";
@@ -49,7 +50,7 @@ export function useChat({
   onMarkedRead,
   onConversationsChanged,
 }: UseChatOptions) {
-  const { removedMessageIds } = useConsultation();
+  const { removedMessageIds, clearedAtByPartner } = useConsultation();
   const [messages, setMessages] = useState<ChatUiMessage[]>([]);
   const [localError, setLocalError] = useState<string | null>(null);
   const [syncState, setSyncState] = useState<ChatHistorySyncState>({
@@ -118,6 +119,7 @@ export function useChat({
         currentUserId: currentUserIdRef.current,
         contactId: activeContactIdRef.current,
         removedMessageIds,
+        clearedAtByPartner,
         fetchHistory: (targetContactId, targetPage) =>
           chatService.getHistory(targetContactId, targetPage),
         updateMessages: setMessages,
@@ -155,7 +157,7 @@ export function useChat({
       });
     }
     return coordinatorRef.current;
-  }, [clearAckTimer, removedMessageIds]);
+  }, [clearAckTimer, clearedAtByPartner, removedMessageIds]);
 
   useEffect(() => {
     const timers = pendingTimersRef.current;
@@ -168,6 +170,10 @@ export function useChat({
       },
       onMessageChange: (changeEvent) => {
         void getCoordinator().handleMessageChange(changeEvent);
+      },
+      onConversationCleared: (event) => {
+        inFlightReadAtByContactRef.current.delete(event.partnerId);
+        getCoordinator().handleConversationCleared(event);
       },
       onReadReceipt: (receipt) => {
         const me = currentUserIdRef.current;
@@ -303,6 +309,7 @@ export function useChat({
 
     const targetMsg = latestPartnerMsg ?? (hasUnread ? latestConfirmedConvMsg : undefined);
     if (!targetMsg) return;
+    if (!isAfterClear(targetMsg.createdAt, clearedAtByPartner.get(contactId))) return;
 
     const targetTs = Date.parse(targetMsg.createdAt);
     if (Number.isNaN(targetTs)) return;
@@ -324,7 +331,8 @@ export function useChat({
         lastMessageId: targetMsg.messageId,
       })
       .then((res) => {
-        const effectiveIso = res.lastReadAt || targetMsg.createdAt;
+        const effectiveIso = res.lastReadAt;
+        if (!effectiveIso || !isAfterClear(effectiveIso, clearedAtByPartner.get(contactId))) return;
         myLastReadAtByContactRef.current.set(
           contactId,
           maxIsoTimestamp(myLastReadAtByContactRef.current.get(contactId), effectiveIso),
@@ -337,7 +345,7 @@ export function useChat({
           inFlightReadAtByContactRef.current.delete(contactId);
         }
       });
-  }, [contactId, currentUserId, effectiveHistoryLoading, hasUnread, isTabVisible, messages]);
+  }, [clearedAtByPartner, contactId, currentUserId, effectiveHistoryLoading, hasUnread, isTabVisible, messages]);
 
   const loadOlder = useCallback(async () => {
     await getCoordinator().loadOlder();

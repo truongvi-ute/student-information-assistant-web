@@ -93,9 +93,7 @@ export function ConsultationDock({ isWideDesktop }: ConsultationDockProps) {
     sendSocketMessage,
     reconnectSocket,
     subscribeSocketEvents,
-    onMarkedRead: (partnerId) => {
-      markLocalConversationRead(partnerId);
-    },
+    onMarkedRead: markLocalConversationRead,
     onConversationsChanged: () => {
       refreshConversations({ silent: true });
     },

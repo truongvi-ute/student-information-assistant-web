@@ -2,7 +2,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   ChatHistorySyncCoordinator,
+  mergeConversationList,
   mergeMessages,
+  needsConversationReload,
+  needsUnreadRefresh,
+  syncConversationClears,
 } from "../chat-history-sync.ts";
 
 const STUDENT_ID = "student-1";
@@ -52,7 +56,7 @@ function paginateServerMessages(allAsc, page, size = 30) {
   };
 }
 
-function createHarness({ currentUserId = STUDENT_ID, contactId = ADVISOR_ID, fetchHistory }) {
+function createHarness({ currentUserId = STUDENT_ID, contactId = ADVISOR_ID, fetchHistory, clearedAtByPartner }) {
   let messages = [];
   let state = {
     page: 0,
@@ -67,6 +71,7 @@ function createHarness({ currentUserId = STUDENT_ID, contactId = ADVISOR_ID, fet
     currentUserId,
     contactId,
     fetchHistory,
+    clearedAtByPartner,
     updateMessages: (updater) => {
       messages = updater(messages);
     },
@@ -883,4 +888,176 @@ test("Pre-disconnect WS message recalled while offline is cleared on reconnect a
   const idsAfterA = harness.getMessages().map((m) => m.messageId);
   assert.equal(idsAfterA.includes("msg-pre-disconnect"), false);
   assert.deepEqual(idsAfterA, ["msg-01"]);
+});
+
+function clearEvent(message) {
+  return { conversationId: CONV_ID, partnerId: ADVISOR_ID, clearedAt: message.createdAt };
+}
+
+function conversation(index, partnerId = ADVISOR_ID) {
+  const message = makeServerMessage(index);
+  return { conversationId: CONV_ID, partnerId, lastMessageAt: message.createdAt, unreadCount: 1 };
+}
+
+test("The list applies a new cutoff to open history before the clear event arrives", () => {
+  const cutoffs = new Map();
+  const { coordinator, getMessages } = createHarness({ clearedAtByPartner: cutoffs });
+  const old = makeServerMessage(1);
+  const fresh = makeServerMessage(3);
+  const fetched = [{ ...conversation(3), clearedAt: makeServerMessage(2).createdAt }];
+  coordinator.handleIncomingMessage(old);
+  const applied = [];
+  const apply = (event) => {
+    applied.push(event);
+    coordinator.handleConversationCleared(event);
+  };
+  syncConversationClears([conversation(1)], fetched, cutoffs, apply);
+  assert.deepEqual(getMessages(), []);
+  coordinator.handleIncomingMessage(fresh);
+  syncConversationClears(fetched, fetched, cutoffs, apply);
+  assert.deepEqual(applied, [clearEvent(makeServerMessage(2))]);
+  assert.equal(coordinator.handleIncomingMessage(old), null);
+  assert.deepEqual(getMessages().map((item) => item.messageId), [fresh.messageId]);
+});
+
+test("Repeated receipts for a different contact cannot discard a returning conversation", () => {
+  const other = { ...conversation(1, OTHER_ADVISOR_ID), conversationId: "other" };
+  const firstReceipt = { ...other, partnerLastReadAt: makeServerMessage(2).createdAt };
+  const secondReceipt = { ...other, partnerLastReadAt: makeServerMessage(3).createdAt };
+  const fresh = conversation(4);
+  const result = mergeConversationList([other], [secondReceipt], [fresh, firstReceipt]);
+  assert.deepEqual(result, [fresh, secondReceipt]);
+});
+
+test("A stale list cannot overwrite a new message or restore a cleared unread badge", () => {
+  const old = conversation(1);
+  const fresh = conversation(2);
+  assert.deepEqual(mergeConversationList([old], [fresh], [old]), [fresh]);
+  const read = { ...old, unreadCount: 0 };
+  assert.deepEqual(mergeConversationList([old], [read], [old]), [read]);
+  assert.deepEqual(mergeConversationList([old], [read], [fresh]), [fresh]);
+});
+
+test("A missing conversation with a newer socket message needs the server cutoff and unread count", () => {
+  const before = { ...conversation(2), unreadCount: 2 };
+  const incoming = { ...conversation(5), unreadCount: 3 };
+  const other = conversation(1, OTHER_ADVISOR_ID);
+  assert.equal(needsConversationReload([before], [incoming], []), true);
+  assert.equal(needsConversationReload([before, other], [incoming, other], [other]), true);
+
+  const clearedAt = makeServerMessage(3).createdAt;
+  const refreshed = [{ ...conversation(5), clearedAt }];
+  assert.equal(needsConversationReload([before], [incoming], refreshed), false);
+  const cutoffs = new Map();
+  syncConversationClears([incoming], refreshed, cutoffs, () => {});
+  assert.equal(cutoffs.get(ADVISOR_ID), clearedAt);
+  assert.deepEqual(mergeConversationList([before], [incoming], refreshed), refreshed);
+});
+
+test("A new conversation, read receipt or unchanged preview does not require another list request", () => {
+  const old = conversation(2);
+  assert.equal(needsConversationReload([], [old], []), false);
+  assert.equal(needsConversationReload([old], [{ ...old, unreadCount: 0 }], []), false);
+  assert.equal(needsConversationReload([old], [old], []), false);
+  assert.equal(needsConversationReload([old], [conversation(5)], [conversation(4)]), false);
+});
+
+test("A reconnect keeps the latest message without counting messages from before the clear", () => {
+  const before = { ...conversation(2), unreadCount: 2 };
+  const clearedAt = makeServerMessage(3).createdAt;
+  const snapshot = { ...conversation(4), clearedAt };
+  const incoming = { ...conversation(5), unreadCount: 3 };
+  const unread = new Map([[ADVISOR_ID, [Date.parse(incoming.lastMessageAt)]]]);
+
+  const merged = mergeConversationList([before], [incoming], [snapshot], unread);
+  assert.deepEqual(merged, [{ ...incoming, clearedAt, unreadCount: 2 }]);
+});
+
+test("Only new unread messages from this partner after the snapshot count after a clear", () => {
+  const before = { ...conversation(2), unreadCount: 2 };
+  const clearedAt = makeServerMessage(3).createdAt;
+  const snapshot = { ...conversation(4), clearedAt };
+  const latest = { ...conversation(6), unreadCount: 5 };
+  const unread = new Map([
+    [ADVISOR_ID, [4, 5, 6].map((n) => Date.parse(conversation(n).lastMessageAt))],
+    [OTHER_ADVISOR_ID, [Date.parse(conversation(7).lastMessageAt)]],
+  ]);
+
+  const merged = mergeConversationList([before], [latest], [snapshot], unread);
+  assert.deepEqual(merged, [{ ...latest, clearedAt, unreadCount: 3 }]);
+});
+
+test("A new cutoff does not count an outgoing message or restore a locally read badge", () => {
+  const before = { ...conversation(2), unreadCount: 2 };
+  const clearedAt = makeServerMessage(3).createdAt;
+  const snapshot = { ...conversation(4), clearedAt };
+  const outgoing = { ...conversation(5), unreadCount: 2 };
+  const merged = mergeConversationList([before], [outgoing], [snapshot], new Map());
+  assert.deepEqual(merged, [{ ...outgoing, clearedAt, unreadCount: 1 }]);
+
+  const read = { ...outgoing, unreadCount: 0 };
+  assert.deepEqual(mergeConversationList([before], [read], [snapshot]), [{ ...read, clearedAt }]);
+});
+
+test("Use the server unread count if the preview is newer than the last incoming message read", () => {
+  const incoming = conversation(2);
+  const latest = conversation(3);
+  assert.equal(needsUnreadRefresh(latest, incoming.lastMessageAt), true);
+  assert.equal(needsUnreadRefresh(latest, latest.lastMessageAt), false);
+  assert.equal(needsUnreadRefresh({ ...latest, unreadCount: 0 }, incoming.lastMessageAt), false);
+});
+
+test("Clear hides messages through the cutoff and preserves a newer CHAT delivered first", () => {
+  const { coordinator, getMessages } = createHarness({});
+  const old = makeServerMessage(1);
+  const boundary = makeServerMessage(2, { senderId: ADVISOR_ID });
+  const fresh = makeServerMessage(3, { senderId: ADVISOR_ID });
+  fresh.createdAt = new Date(Date.parse(boundary.createdAt) + 1).toISOString();
+  const other = makeServerMessage(4, { senderId: OTHER_ADVISOR_ID, conversationId: "other" });
+  for (const message of [old, boundary, fresh, other]) coordinator.handleIncomingMessage(message);
+
+  coordinator.handleConversationCleared(clearEvent(boundary));
+  coordinator.handleConversationCleared(clearEvent(old));
+  assert.equal(coordinator.handleIncomingMessage(old), null);
+  assert.equal(coordinator.handleIncomingMessage(boundary), null);
+  coordinator.handleIncomingMessage(fresh);
+  assert.deepEqual(getMessages().map((m) => m.messageId), [fresh.messageId, other.messageId]);
+});
+
+for (const page of [0, 1]) {
+  test(`Clear invalidates a pending history request for page ${page}`, async () => {
+    const deferred = createDeferred();
+    const previous = [makeServerMessage(1), makeServerMessage(2)];
+    const { coordinator, getMessages, getState } = createHarness({
+      fetchHistory: async (_, number) => number === page
+        ? deferred.promise : paginateServerMessages(previous, number, 1),
+    });
+    if (page === 1) await coordinator.refreshHistory(ADVISOR_ID);
+    const pending = page === 0 ? coordinator.refreshHistory(ADVISOR_ID) : coordinator.loadOlder();
+    assert.equal(getState().isFetchingHistory, true);
+    coordinator.handleConversationCleared(clearEvent(previous[1]));
+    coordinator.handleIncomingMessage(makeServerMessage(3));
+    deferred.resolve(paginateServerMessages(previous, page, 1));
+    await pending;
+    assert.deepEqual(getMessages().map((m) => m.messageId), ["msg-03"]);
+    assert.equal(getState().isFetchingHistory, false);
+    assert.equal(getState().hasNext, false);
+  });
+}
+
+test("Reconnect applies the server cutoff to buffered live messages and later history", async () => {
+  const old = makeServerMessage(1);
+  const fresh = makeServerMessage(2);
+  const { coordinator, getMessages } = createHarness({
+    fetchHistory: async () => ({
+      ...paginateServerMessages([old, fresh], 0),
+      clearedAt: old.createdAt,
+    }),
+  });
+  const pending = coordinator.refreshHistory(ADVISOR_ID, { mode: "reconnect" });
+  coordinator.handleIncomingMessage(old);
+  coordinator.handleIncomingMessage(fresh);
+  await pending;
+  assert.equal(coordinator.handleIncomingMessage(old), null);
+  assert.deepEqual(getMessages().map((m) => m.messageId), [fresh.messageId]);
 });

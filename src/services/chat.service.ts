@@ -5,6 +5,7 @@ import type {
   ChatDepartment,
   ChatHistoryResponse,
   ChatMessageResponse,
+  ConversationClearedEvent,
   ForwardAiMessageRequest,
   MarkChatReadRequest,
   MarkChatReadResponse,
@@ -24,6 +25,13 @@ export const chatService = {
     return apiClient.get<ChatConversationItem[]>("/chat/conversations");
   },
 
+  clearConversation(conversationId: string, expectedClearedAt?: string | null) {
+    const query = expectedClearedAt ? `?expectedClearedAt=${encodeURIComponent(expectedClearedAt)}` : "";
+    return apiClient.delete<ConversationClearedEvent>(
+      `/chat/conversations/${encodeURIComponent(conversationId)}/for-me${query}`,
+    );
+  },
+
   markConversationRead(payload: MarkChatReadRequest): Promise<MarkChatReadResponse> {
     return apiClient.post<MarkChatReadResponse>("/chat/conversations/read", payload);
   },
@@ -40,7 +48,7 @@ export const chatService = {
     return apiClient.post<void>(`/chat/messages/${encodeURIComponent(messageId)}/recall`);
   },
 
-  forwardAiMessage(payload: ForwardAiMessageRequest): Promise<ChatMessageResponse> {
-    return apiClient.post<ChatMessageResponse>("/chat/forwards", payload);
+  forwardAiMessage(payload: ForwardAiMessageRequest): Promise<ChatMessageResponse | void> {
+    return apiClient.post<ChatMessageResponse | void>("/chat/forwards", payload);
   },
 };

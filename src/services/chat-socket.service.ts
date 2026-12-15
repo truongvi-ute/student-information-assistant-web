@@ -6,6 +6,7 @@ import type {
   ChatMessageEvent,
   ChatReadReceiptEvent,
   ChatSocketHandlers,
+  ConversationClearedEvent,
   SendChatMessageRequest,
 } from "@/types/chat";
 import { refreshAccessToken } from "@/lib/api/api-client";
@@ -119,6 +120,14 @@ export class ChatSocketService {
             try {
               const changeEvent = JSON.parse(frame.body) as ChatMessageChangeEvent;
               handlers.onMessageChange?.(changeEvent);
+            } catch (error) {
+              handlers.onError?.(error);
+            }
+          }),
+          client.subscribe("/user/queue/conversation-cleared", (frame) => {
+            try {
+              const event = JSON.parse(frame.body) as ConversationClearedEvent;
+              handlers.onConversationCleared?.(event);
             } catch (error) {
               handlers.onError?.(error);
             }
