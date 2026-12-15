@@ -8,7 +8,7 @@ import { chatService } from "@/services/chat.service";
 import type { CreateAdvisorRequest } from "@/types/admin";
 import type { ChatDepartment } from "@/types/chat";
 import { isValidEmail, validatePasswordPolicy } from "@/validations/auth.validation";
-import { AdminUserDialog } from "./AdminUserDialog";
+import { AccountDialog } from "@/components/shared/AccountDialog";
 
 interface CreateAdvisorModalProps {
   onClose: () => void;
@@ -124,7 +124,7 @@ export function CreateAdvisorModal({ onClose, onCreated }: CreateAdvisorModalPro
   };
 
   return (
-    <AdminUserDialog title="Tạo tài khoản tư vấn viên" busy={busy} onClose={onClose}>
+    <AccountDialog title="Tạo tài khoản tư vấn viên" busy={busy} onClose={onClose}>
       <form ref={formRef} onSubmit={handleSubmit} noValidate autoComplete="off">
         <fieldset disabled={busy} className="grid min-w-0 gap-4 [&_label]:grid [&_label]:gap-1.5 [&_input]:h-10 [&_input]:text-[15px]">
           <label>
@@ -183,7 +183,7 @@ export function CreateAdvisorModal({ onClose, onCreated }: CreateAdvisorModalPro
           </Button>
         </div>
       </form>
-    </AdminUserDialog>
+    </AccountDialog>
   );
 }
 
