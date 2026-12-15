@@ -24,8 +24,7 @@ export const authStorage = {
     return this.getAccountId() !== (userId == null ? null : String(userId));
   },
 
-  getAccountId(): string | null {
-    const token = this.getToken();
+  getAccountId(token: string | null = authStorage.getToken()): string | null {
     if (!token) return null;
 
     try {
