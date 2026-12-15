@@ -18,8 +18,8 @@ import { AppLayout, useAppLayout } from "./AppLayout";
 export function AppWorkspace({ children }: { children: ReactNode }) {
   const { user, isAuthenticated, isLoading } = useAuth();
   const router = useRouter();
-  const isDirectChatRole =
-    user?.role === "STUDENT" || user?.role === "ADVISOR";
+  const usesWorkspaceSocket =
+    user?.role === "STUDENT" || user?.role === "ADVISOR" || user?.role === "ADMIN";
   const resolvedUserId =
     isAuthenticated && !isLoading
       ? String(user?.id || authStorage.getAccountId() || "")
@@ -27,8 +27,8 @@ export function AppWorkspace({ children }: { children: ReactNode }) {
 
   return (
     <ConsultationProvider
-      key={isAuthenticated ? user?.id || "authenticated" : "guest"}
-      enabled={isAuthenticated && !isLoading && isDirectChatRole}
+      key={resolvedUserId || "guest"}
+      enabled={isAuthenticated && !isLoading && usesWorkspaceSocket}
       currentUserId={resolvedUserId}
       currentUserRole={user?.role}
       isChatPageActive={router.pathname === ROUTES.PORTAL.CHAT}

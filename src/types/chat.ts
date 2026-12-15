@@ -83,6 +83,7 @@ export type ChatUiMessage = ChatMessageEvent & {
 };
 
 export type ChatSocketHandlers = {
+  onNotification?: () => void;
   onMessage: (message: ChatMessageEvent) => void;
   onReadReceipt?: (receipt: ChatReadReceiptEvent) => void;
   onMessageChange?: (event: ChatMessageChangeEvent) => void;
