@@ -71,8 +71,11 @@ export function AdminDocumentsView() {
   const activeTab: AdminDocTab =
     router.query.tab === "requests" ? "PENDING_REQUESTS" : "REPOSITORY";
 
-  const setActiveTab = (tab: AdminDocTab) => {
+  const pendingRequestId = useRef<string | null>(null);
+  const setActiveTab = useCallback((tab: AdminDocTab) => {
+    pendingRequestId.current = null;
     const query = { ...router.query };
+    delete query.requestId;
     if (tab === "PENDING_REQUESTS") {
       query.tab = "requests";
     } else {
@@ -81,7 +84,7 @@ export function AdminDocumentsView() {
     void router.push({ pathname: router.pathname, query }, undefined, {
       shallow: true,
     });
-  };
+  }, [router]);
 
   const [documents, setDocuments] = useState<DocumentItem[]>([]);
   const [requests, setRequests] = useState<DocumentRagRequestResponse[]>([]);
@@ -113,14 +116,20 @@ export function AdminDocumentsView() {
   const workspace = useDocumentWorkspace();
   const { reloadFolders, syncViewSnapshot } = workspace;
 
+  const documentsSeq = useRef(0);
+  const requestsSeq = useRef(0);
+
   const fetchDocuments = useCallback(async (): Promise<boolean> => {
+    const seq = ++documentsSeq.current;
     try {
       setIsDocumentsLoading(true);
       setDocumentsError(null);
       const data = await documentService.getDocuments();
+      if (seq !== documentsSeq.current) return false;
       setDocuments(data);
       return true;
     } catch (err: unknown) {
+      if (seq !== documentsSeq.current) return false;
       if (err instanceof ApiClientError) {
         setDocumentsError(err.message);
       } else {
@@ -128,18 +137,33 @@ export function AdminDocumentsView() {
       }
       return false;
     } finally {
-      setIsDocumentsLoading(false);
+      if (seq === documentsSeq.current) setIsDocumentsLoading(false);
     }
   }, []);
 
   const fetchPendingRequests = useCallback(async (): Promise<boolean> => {
+    const seq = ++requestsSeq.current;
     try {
       setIsRequestsLoading(true);
       setRequestsError(null);
       const data = await documentService.getPendingRequests();
+      if (seq !== requestsSeq.current || !isMountedRef.current) return false;
       setRequests(data);
+      const id = pendingRequestId.current;
+      if (id) {
+        pendingRequestId.current = null;
+        const request = data.find((item) => item.id === id);
+        setDecisionError(null);
+        setReviewTarget(request ? { type: "REQUEST", request } : null);
+        setBannerMessage(request ? null : {
+          text: "Yêu cầu đã được xử lý hoặc không còn trong danh sách chờ duyệt.",
+          type: "info",
+        });
+        void router.replace({ pathname: router.pathname, query: { tab: "requests" } }, undefined, { shallow: true });
+      }
       return true;
     } catch (err: unknown) {
+      if (seq !== requestsSeq.current) return false;
       if (err instanceof ApiClientError) {
         setRequestsError(err.message);
       } else {
@@ -147,9 +171,9 @@ export function AdminDocumentsView() {
       }
       return false;
     } finally {
-      setIsRequestsLoading(false);
+      if (seq === requestsSeq.current) setIsRequestsLoading(false);
     }
-  }, []);
+  }, [router]);
 
   const reloadAfterConflict = useCallback(async () => {
     const seq = ++reloadSeqRef.current;
@@ -195,51 +219,15 @@ export function AdminDocumentsView() {
     };
   }, []);
 
+  const hasLoaded = useRef(false);
+  const requestId = router.query.requestId;
   useEffect(() => {
-    let isMounted = true;
-
-    documentService
-      .getDocuments()
-      .then((data) => {
-        if (isMounted) {
-          setDocuments(data);
-          setIsDocumentsLoading(false);
-        }
-      })
-      .catch((err: unknown) => {
-        if (isMounted) {
-          if (err instanceof ApiClientError) {
-            setDocumentsError(err.message);
-          } else {
-            setDocumentsError("Không thể tải kho tài liệu.");
-          }
-          setIsDocumentsLoading(false);
-        }
-      });
-
-    documentService
-      .getPendingRequests()
-      .then((data) => {
-        if (isMounted) {
-          setRequests(data);
-          setIsRequestsLoading(false);
-        }
-      })
-      .catch((err: unknown) => {
-        if (isMounted) {
-          if (err instanceof ApiClientError) {
-            setRequestsError(err.message);
-          } else {
-            setRequestsError("Không thể tải danh sách yêu cầu chờ duyệt.");
-          }
-          setIsRequestsLoading(false);
-        }
-      });
-
-    return () => {
-      isMounted = false;
-    };
-  }, []);
+    if (!router.isReady || (!requestId && hasLoaded.current)) return;
+    hasLoaded.current = true;
+    pendingRequestId.current = typeof requestId === "string" ? requestId : null;
+    void fetchDocuments();
+    void fetchPendingRequests();
+  }, [router.isReady, requestId, fetchDocuments, fetchPendingRequests]);
 
   useEffect(() => {
     if (
@@ -273,9 +261,8 @@ export function AdminDocumentsView() {
   }, [documents]);
 
   const ensureRepositoryTab = useCallback(() => {
-    const query = { ...router.query, tab: "repository" };
-    void router.push({ pathname: router.pathname, query }, undefined, { shallow: true });
-  }, [router]);
+    setActiveTab("REPOSITORY");
+  }, [setActiveTab]);
 
   useEffect(() => {
     syncViewSnapshot({

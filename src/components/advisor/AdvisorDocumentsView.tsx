@@ -1,3 +1,4 @@
+import { useRouter } from "next/router";
 import { DocumentOrganizationControls } from "@/components/documents/DocumentOrganizationControls";
 import {
   DocumentFolderAssignButton,
@@ -424,6 +425,7 @@ function ConfirmAddRequestModal({
 }
 
 export function AdvisorDocumentsView() {
+  const router = useRouter();
   const { user } = useAuth();
   const shouldReduceMotion = useReducedMotion();
   const [activeTab, setActiveTab] = useState<AdvisorDocTab>("DOCUMENTS");
@@ -475,14 +477,22 @@ export function AdvisorDocumentsView() {
   const workspace = useDocumentWorkspace();
   const { reloadFolders, syncViewSnapshot } = workspace;
 
+  const pendingRequestId = useRef<string | null>(null);
+  const scrollToRequestId = useRef<string | null>(null);
+  const documentsSeq = useRef(0);
+  const requestsSeq = useRef(0);
+
   const fetchDocuments = useCallback(async (): Promise<boolean> => {
+    const seq = ++documentsSeq.current;
     try {
       setIsDocumentsLoading(true);
       setDocumentsError(null);
       const data = await documentService.getDocuments();
+      if (seq !== documentsSeq.current) return false;
       setDocuments(data);
       return true;
     } catch (err: unknown) {
+      if (seq !== documentsSeq.current) return false;
       if (err instanceof ApiClientError) {
         setDocumentsError(err.message);
       } else {
@@ -490,18 +500,33 @@ export function AdvisorDocumentsView() {
       }
       return false;
     } finally {
-      setIsDocumentsLoading(false);
+      if (seq === documentsSeq.current) setIsDocumentsLoading(false);
     }
   }, []);
 
   const fetchRequests = useCallback(async (): Promise<boolean> => {
+    const seq = ++requestsSeq.current;
     try {
       setIsRequestsLoading(true);
       setRequestsError(null);
       const data = await documentService.getMyRequests();
+      if (seq !== requestsSeq.current || !isMountedRef.current) return false;
       setRequests(data);
+      const id = pendingRequestId.current;
+      if (id) {
+        pendingRequestId.current = null;
+        const found = data.some((item) => item.id === id);
+        scrollToRequestId.current = found ? id : null;
+        setExpandedRequestIds(new Set(found ? [id] : []));
+        setBannerMessage(found ? null : {
+          text: "Yêu cầu không còn trong lịch sử của bạn.",
+          type: "info",
+        });
+        void router.replace({ pathname: router.pathname, query: { tab: "requests" } }, undefined, { shallow: true });
+      }
       return true;
     } catch (err: unknown) {
+      if (seq !== requestsSeq.current) return false;
       if (err instanceof ApiClientError) {
         setRequestsError(err.message);
       } else {
@@ -509,9 +534,9 @@ export function AdvisorDocumentsView() {
       }
       return false;
     } finally {
-      setIsRequestsLoading(false);
+      if (seq === requestsSeq.current) setIsRequestsLoading(false);
     }
-  }, []);
+  }, [router]);
 
   const reloadAfterConflict = useCallback(async () => {
     const seq = ++reloadSeqRef.current;
@@ -557,51 +582,26 @@ export function AdvisorDocumentsView() {
     };
   }, []);
 
+  const hasLoaded = useRef(false);
+  const requestId = router.query.requestId;
   useEffect(() => {
-    let isMounted = true;
+    if (!router.isReady || (!requestId && hasLoaded.current)) return;
+    hasLoaded.current = true;
+    pendingRequestId.current = typeof requestId === "string" ? requestId : null;
+    if (pendingRequestId.current) setActiveTab("REQUESTS");
+    void fetchDocuments();
+    void fetchRequests();
+  }, [router.isReady, requestId, fetchDocuments, fetchRequests]);
 
-    documentService
-      .getDocuments()
-      .then((data) => {
-        if (isMounted) {
-          setDocuments(data);
-          setIsDocumentsLoading(false);
-        }
-      })
-      .catch((err: unknown) => {
-        if (isMounted) {
-          if (err instanceof ApiClientError) {
-            setDocumentsError(err.message);
-          } else {
-            setDocumentsError("Không thể tải danh sách tài liệu.");
-          }
-          setIsDocumentsLoading(false);
-        }
-      });
-
-    documentService
-      .getMyRequests()
-      .then((data) => {
-        if (isMounted) {
-          setRequests(data);
-          setIsRequestsLoading(false);
-        }
-      })
-      .catch((err: unknown) => {
-        if (isMounted) {
-          if (err instanceof ApiClientError) {
-            setRequestsError(err.message);
-          } else {
-            setRequestsError("Không thể tải danh sách yêu cầu.");
-          }
-          setIsRequestsLoading(false);
-        }
-      });
-
-    return () => {
-      isMounted = false;
-    };
-  }, []);
+  useEffect(() => {
+    const id = scrollToRequestId.current;
+    if (!id || !expandedRequestIds.has(id) || isDocumentsLoading) return;
+    scrollToRequestId.current = null;
+    for (const prefix of ["mobile-request-detail-", "request-detail-"]) {
+      const detail = document.getElementById(prefix + id);
+      if (detail?.getClientRects().length) detail.scrollIntoView({ block: "center" });
+    }
+  }, [expandedRequestIds, isDocumentsLoading]);
 
   const documentMap = useMemo(() => {
     const map = new Map<string, DocumentItem>();
@@ -632,8 +632,13 @@ export function AdvisorDocumentsView() {
   }, [fetchDocuments, fetchRequests]);
 
   const ensureDocumentsTab = useCallback(() => {
+    pendingRequestId.current = null;
+    scrollToRequestId.current = null;
+    if (router.query.requestId) {
+      void router.replace({ pathname: router.pathname }, undefined, { shallow: true });
+    }
     setActiveTab("DOCUMENTS");
-  }, []);
+  }, [router]);
 
   useEffect(() => {
     syncViewSnapshot({
@@ -1255,7 +1260,7 @@ export function AdvisorDocumentsView() {
         <div className="flex border-b border-[var(--border-card-flat)]">
           <button
             type="button"
-            onClick={() => setActiveTab("DOCUMENTS")}
+            onClick={ensureDocumentsTab}
             className={`relative px-4 py-2.5 text-[13.5px] font-semibold transition-colors duration-[120ms] cursor-pointer ${
               activeTab === "DOCUMENTS"
                 ? "text-[var(--cobalt-start)]"
