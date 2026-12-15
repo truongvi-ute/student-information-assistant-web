@@ -53,6 +53,20 @@ export function syncConversationClears(
   }
 }
 
+export function needsConversationReload(
+  before: ChatConversationItem[],
+  current: ChatConversationItem[],
+  fetched: ChatConversationItem[],
+): boolean {
+  if (before === current) return false;
+  const missing = new Map(before.map((item) => [item.partnerId, item.lastMessageAt]));
+  for (const item of fetched) missing.delete(item.partnerId);
+  return current.some((item) => {
+    const previous = missing.get(item.partnerId);
+    return previous !== undefined && Date.parse(item.lastMessageAt) > Date.parse(previous);
+  });
+}
+
 export function mergeConversationList(
   before: ChatConversationItem[],
   current: ChatConversationItem[],

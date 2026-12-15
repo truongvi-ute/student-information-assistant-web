@@ -11,6 +11,7 @@ import { maxIsoTimestamp } from "@/utils/client-message-id";
 import {
   isAfterClear,
   mergeConversationList,
+  needsConversationReload,
   needsUnreadRefresh,
   rememberClear,
   syncConversationClears,
@@ -43,12 +44,19 @@ export function useChatConversations(
     async (options?: { silent?: boolean }) => {
       if (!enabled) return;
       const seq = ++requestSeq.current;
-      const before = conversationsRef.current;
+      let before = conversationsRef.current;
       const incoming = new Map<string, number[]>();
       unreadDuringLoad.current = incoming;
       try {
-        const data = await chatService.getConversations();
+        let data = await chatService.getConversations();
         if (seq !== requestSeq.current) return;
+        // Hội thoại vừa bị xóa ở tab khác có thể nhận tin mới khi danh sách chưa trả về mốc xóa.
+        if (needsConversationReload(before, conversationsRef.current, data)) {
+          before = conversationsRef.current;
+          incoming.clear();
+          data = await chatService.getConversations();
+          if (seq !== requestSeq.current) return;
+        }
         const current = conversationsRef.current;
         syncConversationClears(current, data, clearedAtByPartner, onConversationCleared);
         conversationsRef.current = mergeConversationList(before, current, data, incoming).filter(

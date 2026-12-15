@@ -4,6 +4,7 @@ import {
   ChatHistorySyncCoordinator,
   mergeConversationList,
   mergeMessages,
+  needsConversationReload,
   needsUnreadRefresh,
   syncConversationClears,
 } from "../chat-history-sync.ts";
@@ -935,6 +936,30 @@ test("A stale list cannot overwrite a new message or restore a cleared unread ba
   const read = { ...old, unreadCount: 0 };
   assert.deepEqual(mergeConversationList([old], [read], [old]), [read]);
   assert.deepEqual(mergeConversationList([old], [read], [fresh]), [fresh]);
+});
+
+test("A missing conversation with a newer socket message needs the server cutoff and unread count", () => {
+  const before = { ...conversation(2), unreadCount: 2 };
+  const incoming = { ...conversation(5), unreadCount: 3 };
+  const other = conversation(1, OTHER_ADVISOR_ID);
+  assert.equal(needsConversationReload([before], [incoming], []), true);
+  assert.equal(needsConversationReload([before, other], [incoming, other], [other]), true);
+
+  const clearedAt = makeServerMessage(3).createdAt;
+  const refreshed = [{ ...conversation(5), clearedAt }];
+  assert.equal(needsConversationReload([before], [incoming], refreshed), false);
+  const cutoffs = new Map();
+  syncConversationClears([incoming], refreshed, cutoffs, () => {});
+  assert.equal(cutoffs.get(ADVISOR_ID), clearedAt);
+  assert.deepEqual(mergeConversationList([before], [incoming], refreshed), refreshed);
+});
+
+test("A new conversation, read receipt or unchanged preview does not require another list request", () => {
+  const old = conversation(2);
+  assert.equal(needsConversationReload([], [old], []), false);
+  assert.equal(needsConversationReload([old], [{ ...old, unreadCount: 0 }], []), false);
+  assert.equal(needsConversationReload([old], [old], []), false);
+  assert.equal(needsConversationReload([old], [conversation(5)], [conversation(4)]), false);
 });
 
 test("A reconnect keeps the latest message without counting messages from before the clear", () => {
