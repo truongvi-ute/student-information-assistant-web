@@ -12,6 +12,7 @@ import { UserAvatar } from "@/components/shared/UserAvatar";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/contexts/AuthContext";
 import { useConsultation } from "@/contexts/ConsultationContext";
+import { useAvatar } from "@/hooks/useAvatar";
 import { useChat } from "@/hooks/useChat";
 import { useViewportTier } from "@/hooks/useViewportTier";
 import { useAppLayout } from "@/layouts/AppLayout";
@@ -34,6 +35,7 @@ export function ChatContainer({
 
   const {
     conversations,
+    avatarRevision,
     selectedContact,
     setSelectedContact,
     isConversationsLoading,
@@ -57,9 +59,11 @@ export function ChatContainer({
     ? conversations.find((c) => c.partnerId === selectedContact.accountId)
     : undefined;
 
+  const partnerAvatar = useAvatar(selectedContact?.accountId, avatarRevision);
   const effectiveSelectedContact = selectedContact
     ? {
         ...selectedContact,
+        avatarUrl: partnerAvatar?.url,
         fullName: selectedConversation?.partnerName || selectedContact.fullName,
         departmentName:
           selectedContact.departmentName ?? selectedConversation?.partnerDepartment ?? null,

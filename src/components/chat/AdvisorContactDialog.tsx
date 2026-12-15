@@ -180,9 +180,9 @@ export function AdvisorContactDialog({
                   <div className="flex items-center gap-3 min-w-0">
                     <UserAvatar
                       name={advisor.fullName}
+                      accountId={advisor.accountId}
                       seed={advisor.accountId}
                       role="ADVISOR"
-                      avatarUrl={advisor.avatarUrl}
                       size="lg"
                     />
 

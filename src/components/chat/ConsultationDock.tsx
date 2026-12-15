@@ -5,6 +5,7 @@ import { UserAvatar } from "@/components/shared/UserAvatar";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/contexts/AuthContext";
 import { useConsultation } from "@/contexts/ConsultationContext";
+import { useAvatar } from "@/hooks/useAvatar";
 import { useChat } from "@/hooks/useChat";
 import { ROUTES } from "@/routes";
 import { authStorage } from "@/utils/auth-storage";
@@ -28,6 +29,7 @@ export function ConsultationDock({ isWideDesktop }: ConsultationDockProps) {
 
   const {
     conversations,
+    avatarRevision,
     selectedContact,
     isConversationsLoading,
     conversationsError,
@@ -55,9 +57,11 @@ export function ConsultationDock({ isWideDesktop }: ConsultationDockProps) {
     ? conversations.find((c) => c.partnerId === selectedContact.accountId)
     : undefined;
 
+  const partnerAvatar = useAvatar(selectedContact?.accountId, avatarRevision);
   const effectiveSelectedContact = selectedContact
     ? {
         ...selectedContact,
+        avatarUrl: partnerAvatar?.url,
         fullName: selectedConversation?.partnerName || selectedContact.fullName,
         departmentName:
           selectedContact.departmentName ?? selectedConversation?.partnerDepartment ?? null,

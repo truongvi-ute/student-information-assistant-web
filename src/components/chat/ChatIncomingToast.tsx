@@ -35,6 +35,7 @@ export function ChatIncomingToast({
         >
           <UserAvatar
             name={toast.senderName}
+            accountId={toast.partnerId}
             seed={toast.partnerId}
             role={toast.senderRole}
             size="md"

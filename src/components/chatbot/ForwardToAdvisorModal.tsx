@@ -318,9 +318,9 @@ export function ForwardToAdvisorModal({
                       <div className="flex min-w-0 items-center gap-2.5">
                         <UserAvatar
                           name={advisor.fullName}
+                          accountId={advisor.accountId}
                           seed={advisor.accountId}
                           role="ADVISOR"
-                          avatarUrl={advisor.avatarUrl}
                           size="sm"
                         />
                         <div className="min-w-0">
