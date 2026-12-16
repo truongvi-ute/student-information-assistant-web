@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { ApiClientError } from "@/lib/api/api-error";
 import { avatarService } from "@/services/avatar.service";
 import { authStorage } from "@/utils/auth-storage";
-import { validateAvatar } from "@/validations/avatar.validation";
+import { createAvatarPreview } from "@/validations/avatar.validation";
 
 interface AvatarDialogProps {
   accountId: string;
@@ -39,25 +39,15 @@ export function AvatarDialog({ accountId, name, currentUrl, loadFailed, onClose,
 
   async function choose(file?: File) {
     if (!file) return;
-    const problem = validateAvatar(file);
-    setError(problem ?? "");
-    if (problem) {
-      setSelection(undefined);
-      return;
-    }
-
-    const url = URL.createObjectURL(file);
-    const image = new Image();
-    image.src = url;
+    setError("");
     setBusy(true);
     try {
-      await image.decode();
-      if (input.current) setSelection({ file, url });
-      else URL.revokeObjectURL(url);
-    } catch {
-      URL.revokeObjectURL(url);
+      const preview = await createAvatarPreview(file);
+      if (input.current) setSelection(preview);
+      else URL.revokeObjectURL(preview.url);
+    } catch (error) {
       setSelection(undefined);
-      setError("Không đọc được ảnh. Vui lòng chọn ảnh khác.");
+      setError(error instanceof Error ? error.message : "Chưa thể xem trước ảnh.");
     } finally {
       setBusy(false);
     }
