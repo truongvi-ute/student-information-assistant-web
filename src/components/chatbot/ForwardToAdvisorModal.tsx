@@ -13,6 +13,13 @@ import { Bot, Check, ChevronDown, Search, Send, X } from "@/components/icons/hug
 
 const MAX_NOTE_LENGTH = 500;
 
+function matchesAdvisor(advisor: ChatContact, term: string, departmentId: string) {
+  const matchesName = advisor.fullName.toLowerCase().includes(term.toLowerCase());
+  const matchesDept = departmentId === "ALL" ||
+    advisor.departmentId === departmentId || advisor.departmentName === departmentId;
+  return matchesName && matchesDept;
+}
+
 function formatForwardError(err: unknown): string {
   if (err instanceof ApiClientError) {
     if (err.status === 0) {
@@ -99,14 +106,16 @@ export function ForwardToAdvisorModal({
 
   if (!open || !sourceAiMessage) return null;
 
-  const filteredAdvisors = advisors.filter((adv) => {
-    const matchesName = adv.fullName.toLowerCase().includes(searchTerm.toLowerCase());
-    const matchesDept =
-      selectedDepartmentId === "ALL" ||
-      adv.departmentId === selectedDepartmentId ||
-      adv.departmentName === selectedDepartmentId;
-    return matchesName && matchesDept;
-  });
+  const filteredAdvisors = advisors.filter((advisor) => matchesAdvisor(advisor, searchTerm, selectedDepartmentId));
+
+  const handleFilterChange = (term: string, departmentId: string) => {
+    setSearchTerm(term);
+    setSelectedDepartmentId(departmentId);
+    if (selectedAdvisor && !matchesAdvisor(selectedAdvisor, term, departmentId)) {
+      setSelectedAdvisor(null);
+      setSubmitError(null);
+    }
+  };
 
   const trimmedNote = note.trim();
   const payloadKey = JSON.stringify([sourceAiMessage.id, selectedAdvisor?.accountId, trimmedNote]);
@@ -135,7 +144,16 @@ export function ForwardToAdvisorModal({
       onSuccess(selectedAdvisor);
     } catch (err: unknown) {
       setClientIdsByPayload((previous) => ({ ...previous, [payloadKey]: clientMessageId }));
-      setSubmitError(formatForwardError(err));
+      if (err instanceof ApiClientError && err.status === 409 && err.message === "Advisor department is no longer active.") {
+        setSelectedAdvisor(null);
+        setSelectedDepartmentId("ALL");
+        setSearchTerm("");
+        setIsLoading(true);
+        setReloadNonce((n) => n + 1);
+        setSubmitError("Phòng ban đã ngừng hoạt động. Vui lòng chọn tư vấn viên khác.");
+      } else {
+        setSubmitError(formatForwardError(err));
+      }
     } finally {
       setIsSubmitting(false);
     }
@@ -244,7 +262,7 @@ export function ForwardToAdvisorModal({
                 <Input
                   type="text"
                   value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
+                  onChange={(e) => handleFilterChange(e.target.value, selectedDepartmentId)}
                   disabled={isSubmitting}
                   aria-label="Tìm tư vấn viên"
                   placeholder="Tìm tư vấn viên"
@@ -254,7 +272,7 @@ export function ForwardToAdvisorModal({
               {departments.length > 0 && (
                 <select
                   value={selectedDepartmentId}
-                  onChange={(e) => setSelectedDepartmentId(e.target.value)}
+                  onChange={(e) => handleFilterChange(searchTerm, e.target.value)}
                   disabled={isSubmitting}
                   aria-label="Lọc theo phòng ban"
                   className="h-10 w-full rounded-[var(--radius-sm)] border border-[var(--border-input)] bg-white px-3 text-[13px] text-[var(--ink-950)] focus:border-[var(--cobalt-start)] focus:outline-none"
