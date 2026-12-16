@@ -41,6 +41,7 @@ export interface ChangePasswordRequest {
 }
 
 export interface RegisterRequest {
+  registrationId?: string;
   fullName: string;
   email: string;
   password: string;
@@ -52,12 +53,19 @@ export interface RegisterRequest {
   academicContext?: string | null;
 }
 
-export interface OtpResendCooldownResponse {
+export interface RegistrationOtpResponse {
+  registrationId: string;
+  registrationExpiresInSeconds: number;
+  otpExpiresInSeconds: number;
+  lockRemainingSeconds: number;
+  deliveryStatus: "ACCEPTED" | "UNKNOWN" | "REJECTED" | null;
+  resumed: boolean;
   message: string;
   resendAvailableInSeconds: number;
 }
 
 export interface VerifyRegistrationRequest {
+  registrationId: string;
   email: string;
   otp: string;
 }

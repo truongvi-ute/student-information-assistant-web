@@ -33,12 +33,6 @@ export const AuthContainer: React.FC<AuthContainerProps> = ({
   const step: AuthStep = isOtpStep ? "OTP" : "FORM";
 
   const [direction, setDirection] = useState<number>(initialMode === "login" ? 1 : -1);
-  const [customOtpEmail, setCustomOtpEmail] = useState<string>("");
-  const [otpCooldown, setOtpCooldown] = useState<number>(60);
-
-  const queryEmail = typeof router.query.email === "string" ? router.query.email : "";
-  const otpEmail = customOtpEmail || queryEmail;
-
   // Điều hướng chuyển đổi mượt mà giữa Đăng nhập và Đăng ký
   const handleSwitchToRegister = () => {
     setDirection(1);
@@ -51,11 +45,6 @@ export const AuthContainer: React.FC<AuthContainerProps> = ({
   };
 
   const handleRegisterSuccess = (data?: RegisterSuccessData) => {
-    if (data?.email) setCustomOtpEmail(data.email);
-    if (data?.resendAvailableInSeconds !== undefined) {
-      setOtpCooldown(data.resendAvailableInSeconds);
-    }
-
     router.push(
       {
         pathname: ROUTES.AUTH.REGISTER,
@@ -113,7 +102,7 @@ export const AuthContainer: React.FC<AuthContainerProps> = ({
 
   const subheadline =
     step === "OTP"
-      ? "Nhập mã 6 chữ số vừa được gửi để hoàn tất đăng ký và mở khóa toàn bộ lịch sử tra cứu."
+      ? "Xác thực địa chỉ email để hoàn tất đăng ký và lưu lịch sử tra cứu."
       : mode === "login"
         ? "Đăng nhập để lưu lại các cuộc hội thoại AI kèm trích dẫn gốc và nhắn tin cùng cố vấn học tập."
         : "Đăng ký chỉ với một bước xác thực email để sử dụng trợ lý học vụ và kết nối cố vấn chuyên trách.";
@@ -140,8 +129,6 @@ export const AuthContainer: React.FC<AuthContainerProps> = ({
               className="w-full flex justify-center"
             >
               <OtpCard
-                initialEmail={otpEmail}
-                initialCooldown={otpCooldown}
                 onBackToRegister={handleBackToRegisterForm}
               />
             </motion.div>

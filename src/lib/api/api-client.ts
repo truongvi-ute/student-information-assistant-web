@@ -220,7 +220,9 @@ async function request<T>(
       message,
       error,
       errorResponse?.timestamp,
-      errorResponse?.lockRemainingSeconds,
+      errorResponse && typeof errorResponse === "object" && "resendAvailableInSeconds" in errorResponse
+        ? errorResponse
+        : errorResponse?.lockRemainingSeconds,
     );
   }
 

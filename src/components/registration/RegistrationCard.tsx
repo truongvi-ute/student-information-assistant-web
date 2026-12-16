@@ -23,6 +23,7 @@ export const RegistrationCard: React.FC<RegistrationCardProps> = ({
 }) => {
   const {
     fullName,
+    fieldErrors,
     setFullName,
     email,
     setEmail,
@@ -33,8 +34,9 @@ export const RegistrationCard: React.FC<RegistrationCardProps> = ({
     consent,
     setConsent,
     isLoading,
+    waiting,
     errorMessage,
-    successMessage,
+    canResume,
     handleRegister,
   } = useRegister({ onSubmitSuccess });
 
@@ -62,6 +64,7 @@ export const RegistrationCard: React.FC<RegistrationCardProps> = ({
             id="fullName"
             label="Họ và tên"
             value={fullName}
+            error={fieldErrors?.fullName}
             onChange={(event) => setFullName(event.target.value)}
             icon={User}
             required
@@ -74,6 +77,7 @@ export const RegistrationCard: React.FC<RegistrationCardProps> = ({
             label="Email"
             type="email"
             value={email}
+            error={fieldErrors?.email}
             onChange={(event) => setEmail(event.target.value)}
             icon={Mail}
             required
@@ -86,6 +90,7 @@ export const RegistrationCard: React.FC<RegistrationCardProps> = ({
             label="Mật khẩu"
             placeholder="Từ 6 ký tự, gồm chữ và số"
             value={password}
+            error={fieldErrors?.password}
             onChange={(event) => setPassword(event.target.value)}
             required
             autoComplete="new-password"
@@ -97,6 +102,7 @@ export const RegistrationCard: React.FC<RegistrationCardProps> = ({
             label="Xác nhận mật khẩu"
             placeholder="Nhập lại mật khẩu"
             value={confirmPassword}
+            error={fieldErrors?.confirmPassword}
             onChange={(event) => setConfirmPassword(event.target.value)}
             required
             autoComplete="new-password"
@@ -114,6 +120,8 @@ export const RegistrationCard: React.FC<RegistrationCardProps> = ({
               onChange={(event) => setConsent(event.target.checked)}
               disabled={isLoading}
               aria-labelledby="registration-consent-label"
+              aria-invalid={fieldErrors?.consent ? true : undefined}
+              aria-describedby={fieldErrors?.consent ? "registration-consent-error" : undefined}
               className="peer h-full w-full cursor-pointer appearance-none rounded border border-slate-300 bg-slate-50 transition-colors hover:border-slate-400 checked:border-[var(--chat-primary)] checked:bg-[var(--chat-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--chat-primary)]/40 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-60"
             />
             <Check
@@ -153,31 +161,39 @@ export const RegistrationCard: React.FC<RegistrationCardProps> = ({
           </span>
         </div>
 
+        {fieldErrors?.consent && (
+          <p id="registration-consent-error" role="alert" className="mt-1.5 text-[13px] text-red-700">
+            {fieldErrors.consent}
+          </p>
+        )}
+
         {/* Submit */}
         <Button
           type="submit"
-          disabled={isLoading}
+          disabled={isLoading || waiting}
           className="mt-3.5 bg-[var(--chat-primary)] hover:bg-[var(--chat-primary-hover)] w-full h-12 rounded-xl text-white font-semibold text-[15px] flex items-center justify-center gap-2 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--chat-primary)] focus-visible:ring-offset-2 disabled:opacity-70 disabled:cursor-not-allowed shadow-[0_2px_6px_rgba(14,77,164,0.22)]"
         >
-          <span>{isLoading ? "Đang gửi OTP..." : "Đăng ký tài khoản"}</span>
+          <span>{isLoading ? "Đang xử lý..." : "Đăng ký tài khoản"}</span>
 
           {!isLoading && (
             <ArrowRight className="w-4 h-4 stroke-[2.5]" aria-hidden="true" />
           )}
         </Button>
 
-        {successMessage && (
-          <p
-            role="status"
-            className="mt-2.5 p-2 rounded-[7px] text-[13px] bg-emerald-50 border border-emerald-200 text-emerald-700"
+        {canResume && onSubmitSuccess && (
+          <button
+            type="button"
+            disabled={isLoading}
+            onClick={() => onSubmitSuccess({ email: email.trim().toLowerCase() })}
+            className={PRIMARY_LINK_CLASS + " mt-3 text-sm font-semibold cursor-pointer"}
           >
-            {successMessage}
-          </p>
+            Tiếp tục nhập mã OTP
+          </button>
         )}
 
         {errorMessage && (
           <p
-            role="alert"
+            role={waiting ? "timer" : "alert"}
             className="mt-2.5 p-2 rounded-[7px] text-[13px] bg-red-50 border border-red-200 text-red-700"
           >
             {errorMessage}

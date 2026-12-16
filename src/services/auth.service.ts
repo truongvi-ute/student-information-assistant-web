@@ -5,7 +5,7 @@ import type {
   LoginRequest,
   LoginResponse,
   RegisterRequest,
-  OtpResendCooldownResponse,
+  RegistrationOtpResponse,
   VerifyRegistrationRequest,
   UserProfile,
   ForgotPasswordRequest,
@@ -84,8 +84,8 @@ export const authService = {
    */
   async register(
     data: RegisterRequest
-  ): Promise<OtpResendCooldownResponse> {
-    return apiClient.post<OtpResendCooldownResponse>(
+  ): Promise<RegistrationOtpResponse> {
+    return apiClient.post<RegistrationOtpResponse>(
       "/auth/register",
       data
     );
@@ -100,6 +100,7 @@ export const authService = {
     await apiClient.post<void>(
       "/auth/register/verify-otp",
       {
+        registrationId: data.registrationId,
         email: data.email.trim().toLowerCase(),
         otp: data.otp.trim(),
       }
@@ -110,11 +111,13 @@ export const authService = {
    * Gửi lại mã OTP đăng ký
    */
   async resendRegistrationOtp(
-    email: string
-  ): Promise<OtpResendCooldownResponse> {
-    return apiClient.post<OtpResendCooldownResponse>(
+    email: string,
+    registrationId: string
+  ): Promise<RegistrationOtpResponse> {
+    return apiClient.post<RegistrationOtpResponse>(
       "/auth/register/resend-otp",
       {
+        registrationId,
         email: email.trim().toLowerCase(),
       }
     );
