@@ -1,27 +1,23 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { FileText, Loader2, X } from "@/components/icons/hugeicons";
+import { Loader2, X } from "@/components/icons/hugeicons";
 import type {
   CreateDocumentUpdateRequestPayload,
   DocumentItem,
 } from "@/types/document";
 import {
-  formatFileSize,
   hasDocumentMetadataChanges,
   validateDocumentDescription,
   validateDocumentUpdateForm,
 } from "@/validations/document.validation";
 import { DocumentDescriptionField } from "./DocumentDescriptionField";
+import { DocumentFileTypeIcon } from "./DocumentSelectionControls";
+import { formatFileSizeCompact, isPdfDocument } from "./DocumentStatusBadges";
 import {
   DOC_BTN_MODAL_DANGER,
   DOC_BTN_MODAL_PRIMARY,
   DOC_BTN_MODAL_SECONDARY,
-  DOC_MODAL_BODY,
-  DOC_MODAL_CHECKBOX_ROW,
   DOC_MODAL_CLOSE_BTN,
-  DOC_MODAL_FOOTER,
   DOC_MODAL_INPUT,
-  DOC_MODAL_OVERLAY,
-  DOC_MODAL_PANEL,
 } from "./documentTableStyles";
 
 export interface DocumentUpdateRequestModalProps {
@@ -88,6 +84,8 @@ function DocumentUpdateRequestModalContent({
   const [title, setTitle] = useState(doc.title);
   const [description, setDescription] = useState(doc.description ?? "");
   const [allowDownload, setAllowDownload] = useState(doc.allowDownload);
+  const [titleError, setTitleError] = useState<string | null>(null);
+  const [descForceError, setDescForceError] = useState<string | null>(null);
   const [validationError, setValidationError] = useState<string | null>(null);
   const [showDiscardConfirm, setShowDiscardConfirm] = useState(false);
 
@@ -129,7 +127,7 @@ function DocumentUpdateRequestModalContent({
       window.cancelAnimationFrame(focusFrame);
       winDoc.body.style.overflow = prevOverflow;
       const prevEl = previousFocusRef.current;
-      if (prevEl && typeof prevEl.focus === "function") {
+      if (prevEl && typeof prevEl.focus === "function" && prevEl.isConnected) {
         prevEl.focus();
       }
     };
@@ -185,20 +183,33 @@ function DocumentUpdateRequestModalContent({
     e.preventDefault();
     if (isSubmitting) return;
 
+    const cleanTitle = title.trim();
+    const nextTitleErr = !cleanTitle
+      ? "Vui lòng nhập tên tài liệu."
+      : cleanTitle.length > 255
+        ? "Tên tài liệu không được vượt quá 255 ký tự."
+        : null;
+    const nextDescErr = validateDocumentDescription(description);
+
+    setTitleError(nextTitleErr);
+    setDescForceError(nextDescErr);
+
     const formError = validateDocumentUpdateForm(
       currentSnapshot,
       title,
       description,
       allowDownload
     );
-    if (formError) {
-      setValidationError(formError);
+    if (nextTitleErr || nextDescErr || formError) {
+      if (!nextTitleErr && !nextDescErr && formError) {
+        setValidationError(formError);
+      }
       return;
     }
 
     setValidationError(null);
     await onSubmit({
-      title: title.trim(),
+      title: cleanTitle,
       description,
       allowDownload,
     });
@@ -208,7 +219,7 @@ function DocumentUpdateRequestModalContent({
 
   return (
     <div
-      className={DOC_MODAL_OVERLAY}
+      className="fixed inset-0 z-50 flex justify-end bg-[#0F172A]/20 backdrop-blur-[1px]"
       onClick={handleRequestClose}
       role="dialog"
       aria-modal="true"
@@ -217,57 +228,64 @@ function DocumentUpdateRequestModalContent({
       <div
         ref={modalRef}
         onClick={(e) => e.stopPropagation()}
-        className={`${DOC_MODAL_PANEL} max-w-lg`}
+        className="flex h-dvh w-full flex-col border-l border-[#E2E8F0] bg-white text-[#0F172A] shadow-xl sm:w-[500px]"
       >
-        <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
-          <div className={`${DOC_MODAL_BODY} space-y-4`}>
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <h3
-                  id="update-document-request-title"
-                  className="font-display text-[20px] font-bold leading-snug tracking-[-0.015em] text-[var(--ink-950)]"
-                >
-                  Sửa bản nháp
-                </h3>
-                <p className="mt-1 text-[13.5px] text-[var(--ink-muted-hero)]">
-                  Lưu thông tin bản nháp trước khi gửi duyệt.
-                </p>
-              </div>
-              <button
-                ref={closeButtonRef}
-                type="button"
-                onClick={handleRequestClose}
-                disabled={isSubmitting}
-                aria-label="Đóng hộp thoại sửa bản nháp"
-                className={DOC_MODAL_CLOSE_BTN}
+        <form onSubmit={handleSubmit} noValidate className="flex min-h-0 flex-1 flex-col">
+          <header className="flex shrink-0 items-start justify-between gap-3 border-b border-[#E2E8F0] px-6 py-4">
+            <div>
+              <h3
+                id="update-document-request-title"
+                className="font-display text-[18px] font-bold leading-snug text-[#0F172A]"
               >
-                <X className="h-4 w-4" />
-              </button>
+                Sửa bản nháp
+              </h3>
+              <p className="mt-0.5 text-[13px] text-[#64748B]">
+                Cập nhật tên tài liệu, mô tả và quyền tải trước khi gửi duyệt.
+              </p>
             </div>
+            <button
+              ref={closeButtonRef}
+              type="button"
+              onClick={handleRequestClose}
+              disabled={isSubmitting}
+              aria-label="Đóng drawer sửa bản nháp"
+              className={DOC_MODAL_CLOSE_BTN}
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </header>
 
+          <div className="doc-thin-scrollbar min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-5">
             {activeError && (
               <div
                 role="alert"
-                className="rounded-[var(--radius-sm)] border border-[var(--status-error-fg)]/35 bg-[var(--status-error-bg)] p-3 text-[13px] font-medium text-[var(--status-error-fg)]"
+                className="rounded-[6px] border border-[#FECACA] bg-[#FEF2F2] p-3 text-[13px] font-medium text-[#B91C1C]"
               >
                 {activeError}
               </div>
             )}
 
-            <div className="border-y border-[var(--border-row)] bg-[var(--surface-file-box)] px-3.5 py-3">
-              <div className="flex items-start gap-3">
-                <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--radius-xs)] bg-[var(--inbox-active-bg)] text-[var(--cobalt-start)]">
-                  <FileText className="h-4 w-4" />
-                </span>
+            {/* Tệp gốc chỉ đọc */}
+            <div className="rounded-[6px] border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2.5">
+              <div className="flex items-start gap-2.5">
+                <div className="pt-0.5">
+                  <DocumentFileTypeIcon
+                    filename={doc.originalFilename}
+                    mimeType={doc.mimeType}
+                  />
+                </div>
                 <div className="min-w-0 flex-1">
-                  <p className="text-[13.5px] text-[var(--ink-950)] [overflow-wrap:anywhere]">
-                    <span className="font-medium text-[var(--ink-subtle)]">Tên tệp: </span>
-                    <span className="font-semibold text-[var(--ink-950)]">
-                      {doc.originalFilename}
-                    </span>
+                  <p className="truncate text-[13.5px] font-medium text-[#0F172A]" title={doc.originalFilename}>
+                    {doc.originalFilename}
                   </p>
-                  <p className="mt-1 text-[12.5px] leading-relaxed text-[var(--ink-muted-hero)]">
-                    <span className="whitespace-nowrap tabular-nums">{formatFileSize(doc.sizeBytes)}</span> · Chỉ cập nhật tên tài liệu, mô tả và quyền tải; không thay thế tệp.
+                  <p className="mt-0.5 text-[12px] text-[#64748B]">
+                    <span>
+                      {isPdfDocument(doc.originalFilename, doc.mimeType) ? "PDF" : "DOCX"}
+                    </span>{" "}
+                    · <span className="tabular-nums">{formatFileSizeCompact(doc.sizeBytes)}</span>
+                  </p>
+                  <p className="mt-1 text-[12px] leading-snug text-[#475569]">
+                    Tệp gốc được giữ nguyên khi sửa bản nháp. Nếu cần thay đổi nội dung tệp, hãy tải tài liệu mới.
                   </p>
                 </div>
               </div>
@@ -276,40 +294,57 @@ function DocumentUpdateRequestModalContent({
             <div>
               <label
                 htmlFor="update-doc-title"
-                className="mb-1.5 block text-[13px] font-semibold text-[var(--ink-950)]"
+                className="mb-1.5 block text-[13px] font-semibold text-[#0F172A]"
               >
-                Tên tài liệu <span className="text-[var(--status-error-fg)]">*</span>
+                Tên tài liệu <span className="text-[#B91C1C]">*</span>
               </label>
               <input
                 id="update-doc-title"
                 type="text"
-                required
                 maxLength={255}
                 disabled={isSubmitting}
                 value={title}
                 onChange={(e) => {
                   setTitle(e.target.value);
+                  if (titleError) setTitleError(null);
                   if (validationError) setValidationError(null);
                   if (showDiscardConfirm) setShowDiscardConfirm(false);
                 }}
+                aria-invalid={Boolean(titleError)}
                 placeholder="Nhập tên tài liệu"
-                className={DOC_MODAL_INPUT}
+                className={`${DOC_MODAL_INPUT} ${titleError ? "border-[#DC2626]" : ""}`}
               />
+              {titleError && (
+                <p role="alert" className="mt-1.5 text-[12.5px] text-[#B91C1C]">
+                  {titleError}
+                </p>
+              )}
             </div>
 
-            <DocumentDescriptionField
-              id="update-doc-description"
-              rows={3}
-              value={description}
-              disabled={isSubmitting}
-              onChange={(value) => {
-                setDescription(value);
-                if (validationError) setValidationError(null);
-                if (showDiscardConfirm) setShowDiscardConfirm(false);
-              }}
-            />
+            <div>
+              <DocumentDescriptionField
+                id="update-doc-description"
+                rows={4}
+                value={description}
+                disabled={isSubmitting}
+                onChange={(value) => {
+                  setDescription(value);
+                  if (descForceError) setDescForceError(validateDocumentDescription(value));
+                  if (validationError) setValidationError(null);
+                  if (showDiscardConfirm) setShowDiscardConfirm(false);
+                }}
+              />
+              {descForceError && !description && (
+                <p role="alert" className="mt-1 text-[12.5px] text-[#B91C1C]">
+                  {descForceError}
+                </p>
+              )}
+            </div>
 
-            <div className={DOC_MODAL_CHECKBOX_ROW}>
+            <label
+              htmlFor="updateAllowDownloadCheck"
+              className="flex cursor-pointer items-start gap-3 rounded-[6px] border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-3"
+            >
               <input
                 type="checkbox"
                 id="updateAllowDownloadCheck"
@@ -320,28 +355,30 @@ function DocumentUpdateRequestModalContent({
                   if (validationError) setValidationError(null);
                   if (showDiscardConfirm) setShowDiscardConfirm(false);
                 }}
-                className="h-[18px] w-[18px] shrink-0 rounded border-[var(--border-input)] accent-[var(--cobalt-start)] cursor-pointer"
+                className="mt-0.5 h-4 w-4 shrink-0 rounded border-[#CBD5E1] accent-[#0E4DA4] cursor-pointer"
               />
-              <label
-                htmlFor="updateAllowDownloadCheck"
-                className="cursor-pointer select-none text-[13.5px] font-medium text-[var(--ink-950)]"
-              >
-                Cho phép sinh viên tải tệp gốc về máy
-              </label>
-            </div>
+              <span className="select-none">
+                <span className="block text-[13.5px] font-medium text-[#0F172A]">
+                  Cho phép sinh viên tải tệp gốc
+                </span>
+                <span className="mt-0.5 block text-[12px] leading-relaxed text-[#64748B]">
+                  Khi tắt, Chatbot vẫn có thể sử dụng nội dung sau khi tài liệu được duyệt và xử lý thành công.
+                </span>
+              </span>
+            </label>
 
             {isChangingAllowDownload && (
-              <div className="space-y-1.5 rounded-[var(--radius-sm)] border border-[var(--citation-amber-border)] bg-[var(--citation-amber-bg)]/75 p-3 text-[13px] text-[var(--citation-amber-text)]">
-                <span className="font-semibold">Quyền tải xuống:</span>{" "}
-                {currentSnapshot.allowDownload ? "Cho phép tải" : "Không cho phép tải"} →{" "}
-                {allowDownload ? "Cho phép tải" : "Không cho phép tải"}
+              <div className="rounded-[6px] border border-[#F59E0B]/40 bg-[#FFFBEB] px-3.5 py-2.5 text-[13px] text-[#92400E]">
+                <span className="font-semibold">Quyền tải:</span>{" "}
+                {currentSnapshot.allowDownload ? "Cho phép tải" : "Hạn chế tải"} →{" "}
+                {allowDownload ? "Cho phép tải" : "Hạn chế tải"}
               </div>
             )}
 
             {!hasChanges && !activeError && (
-              <p className="text-[13px] text-[var(--ink-muted-hero)]">
+              <p className="text-[12.5px] text-[#64748B]">
                 {validateDocumentDescription(doc.description)
-                  ? "Cập nhật mô tả và lưu bản nháp trước khi gửi duyệt."
+                  ? "Bổ sung mô tả và lưu bản nháp trước khi gửi duyệt."
                   : "Thay đổi ít nhất một thông tin (tên tài liệu, mô tả hoặc quyền tải) để lưu."}
               </p>
             )}
@@ -350,9 +387,9 @@ function DocumentUpdateRequestModalContent({
           {isDiscardConfirmVisible ? (
             <div
               role="alert"
-              className="shrink-0 border-t border-[var(--citation-amber-border)]/35 bg-[var(--citation-amber-bg)]/75 px-6 py-4 sm:px-7"
+              className="shrink-0 border-t border-[#F59E0B]/35 bg-[#FFFBEB] px-6 py-4"
             >
-              <p className="text-[13.5px] font-semibold text-[var(--citation-amber-text)]">
+              <p className="text-[13.5px] font-semibold text-[#92400E]">
                 Bạn có thay đổi chưa lưu. Bạn muốn bỏ các thay đổi đang nhập?
               </p>
               <div className="mt-3 flex flex-wrap justify-end gap-2.5">
@@ -374,7 +411,7 @@ function DocumentUpdateRequestModalContent({
               </div>
             </div>
           ) : (
-            <div className={`${DOC_MODAL_FOOTER} flex justify-end gap-2.5`}>
+            <footer className="flex shrink-0 items-center justify-end gap-2.5 border-t border-[#E2E8F0] bg-[#F8FAFC] px-6 py-3.5">
               <button
                 type="button"
                 onClick={handleRequestClose}
@@ -388,10 +425,10 @@ function DocumentUpdateRequestModalContent({
                 disabled={isSubmitting || !title.trim() || !hasChanges || Boolean(validateDocumentDescription(description))}
                 className={DOC_BTN_MODAL_PRIMARY}
               >
-                {isSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}
+                {isSubmitting && <Loader2 className="h-4 w-4 motion-safe:animate-spin" />}
                 <span>Lưu bản nháp</span>
               </button>
-            </div>
+            </footer>
           )}
         </form>
       </div>

@@ -5,7 +5,7 @@ import { motion, useReducedMotion } from "framer-motion";
 import { ArrowRight, Menu, X } from "@/components/icons/hugeicons";
 import { useAuth } from "@/contexts/AuthContext";
 import { UteChatbotLogo } from "@/components/brand/UteChatbotLogo";
-import { ROUTES } from "@/routes";
+import { getDefaultHomeByRole, ROUTES } from "@/routes";
 
 type MainLayoutProps = {
   children: ReactNode;
@@ -43,12 +43,7 @@ export function MainLayout({
   }, [headerTone]);
 
   const role = user?.role?.toUpperCase();
-  const dashboardHref =
-    role === "ADMIN"
-      ? ROUTES.ADMIN.DASHBOARD
-      : role === "ADVISOR"
-        ? ROUTES.ADVISOR.DASHBOARD
-        : ROUTES.PORTAL.CHAT;
+  const dashboardHref = getDefaultHomeByRole(role);
 
   const consultationHref = isAuthenticated
     ? ROUTES.PORTAL.CHAT

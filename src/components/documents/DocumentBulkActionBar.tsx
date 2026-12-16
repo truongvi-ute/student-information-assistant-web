@@ -1,8 +1,9 @@
-import { useMemo, useRef, useState, type FormEvent } from "react";
+import { useMemo, useRef, useState } from "react";
 import { ChevronDown, Folder, FolderMinus, FolderPlus, Plus, X } from "@/components/icons/hugeicons";
 import { useDocumentWorkspace } from "@/contexts/DocumentWorkspaceContext";
+import { CreateAndAssignFolderForm } from "@/components/documents/DocumentFolderActions";
 import { flattenFolderTree } from "@/components/documents/documentOrganization";
-import { FloatingPopover } from "@/components/documents/FloatingPopover";
+import { DocumentBottomSheet } from "@/components/documents/DocumentBottomSheet";
 
 export function DocumentBulkActionBar({
   selectedIds,
@@ -14,12 +15,10 @@ export function DocumentBulkActionBar({
     activeFolder,
     saving,
     changeFolder,
-    createFolderAndAssign,
-    clearSelection,
+    exitSelectionMode,
   } = useDocumentWorkspace();
 
   const [folderMenuOpen, setFolderMenuOpen] = useState(false);
-  const [creatingName, setCreatingName] = useState("");
   const [showCreateForm, setShowCreateForm] = useState(false);
 
   const folderBtnRef = useRef<HTMLButtonElement>(null);
@@ -36,30 +35,28 @@ export function DocumentBulkActionBar({
     });
   }
 
-  async function handleCreateBulkFolder(event: FormEvent) {
-    event.preventDefault();
-    const trimmed = creatingName.trim();
-    if (!trimmed || saving) return;
-    const ok = await createFolderAndAssign(trimmed, null, selectedIds);
-    if (ok) {
-      setCreatingName("");
-      setShowCreateForm(false);
-      setFolderMenuOpen(false);
-    }
-  }
-
   return (
-    <div className="sticky bottom-3 z-30 mt-3 flex justify-center pointer-events-none">
+    <div className="sticky bottom-0 z-30 mt-4 flex justify-center px-3 pb-[max(12px,env(safe-area-inset-bottom))] sm:px-6 pointer-events-none">
       <div
         role="region"
         aria-label="Thanh thao tác hàng loạt"
-        className="pointer-events-auto flex flex-wrap items-center gap-2 rounded-[var(--radius-md)] border border-[#1E3A5F] bg-[#0B1F3F] px-3.5 py-2.5 text-[13px] text-white [box-shadow:var(--shadow-floating)]"
+        className="pointer-events-auto flex w-full sm:w-auto max-w-full flex-wrap items-center gap-2 rounded-[8px] border border-[#1E293B] bg-[#0F172A] px-3 py-2 text-[13px] text-white [box-shadow:var(--shadow-floating)]"
       >
-        <span className="font-semibold tabular-nums">
-          Đã chọn {selectedIds.length} tài liệu
+        <button
+          type="button"
+          onClick={exitSelectionMode}
+          aria-label="Hủy chọn"
+          title="Hủy chọn (Esc)"
+          className="inline-flex size-10 sm:size-8 shrink-0 items-center justify-center rounded-[6px] text-[#CBD5E1] transition-colors hover:bg-white/10 hover:text-white cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
+        >
+          <X className="h-4 w-4" aria-hidden="true" />
+        </button>
+
+        <span className="font-semibold tabular-nums whitespace-nowrap pr-1">
+          Đã chọn {selectedIds.length}<span className="max-sm:sr-only"> tài liệu</span>
         </span>
 
-        <span className="hidden h-4 w-px bg-white/20 sm:inline-block" aria-hidden="true" />
+        <span className="hidden h-4 w-px shrink-0 bg-white/20 sm:inline-block" aria-hidden="true" />
 
         <button
           ref={folderBtnRef}
@@ -68,13 +65,12 @@ export function DocumentBulkActionBar({
           aria-expanded={folderMenuOpen}
           onClick={() => {
             setShowCreateForm(false);
-            setCreatingName("");
             setFolderMenuOpen((prev) => !prev);
           }}
-          className="inline-flex h-8 items-center gap-1.5 rounded-[var(--radius-sm)] bg-white/12 px-2.5 text-[12.5px] font-medium text-white hover:bg-white/20 disabled:opacity-50 cursor-pointer"
+          className="inline-flex ml-auto min-h-10 items-center gap-1.5 rounded-[6px] bg-white/12 px-2.5 text-[12.5px] font-medium text-white hover:bg-white/20 disabled:opacity-50 sm:min-h-0 sm:h-8 cursor-pointer"
         >
           <FolderPlus className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>Xếp vào thư mục</span>
+          <span>Xếp <span className="hidden sm:inline">vào </span>thư mục</span>
           <ChevronDown className="h-3 w-3" aria-hidden="true" />
         </button>
 
@@ -89,38 +85,31 @@ export function DocumentBulkActionBar({
                 documentIds: selectedIds,
               })
             }
-            className="inline-flex h-8 items-center gap-1.5 rounded-[var(--radius-sm)] bg-white/12 px-2.5 text-[12.5px] font-medium text-white hover:bg-white/20 disabled:opacity-50 cursor-pointer"
+            className="inline-flex w-full justify-center sm:w-auto min-h-10 items-center gap-1.5 rounded-[6px] bg-white/12 px-2.5 text-[12.5px] font-medium text-white hover:bg-white/20 disabled:opacity-50 sm:min-h-0 sm:h-8 cursor-pointer"
           >
             <FolderMinus className="h-3.5 w-3.5" aria-hidden="true" />
-            <span className="max-w-[160px] truncate">Gỡ khỏi “{activeFolder.name}”</span>
+            <span className="sm:hidden">Gỡ khỏi thư mục này</span>
+            <span className="hidden sm:inline-block max-w-[180px] truncate">Gỡ khỏi “{activeFolder.name}”</span>
           </button>
         )}
-
-        <button
-          type="button"
-          onClick={clearSelection}
-          className="ml-1 inline-flex h-8 items-center gap-1 rounded-[var(--radius-sm)] px-2 text-[12px] text-[#CBD5E1] hover:bg-white/10 hover:text-white cursor-pointer"
-        >
-          <X className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>Bỏ chọn</span>
-        </button>
       </div>
 
-      {/* Popover: Xếp vào thư mục */}
-      <FloatingPopover
+      {/* Popover / Bottom sheet: Xếp vào thư mục */}
+      <DocumentBottomSheet
         open={folderMenuOpen}
         anchorRef={folderBtnRef}
         onClose={() => setFolderMenuOpen(false)}
+        title={`Xếp ${selectedIds.length} tài liệu vào thư mục`}
         align="left"
-        widthClass="w-64"
+        widthClass="w-72"
         ariaLabel="Chọn thư mục đích"
       >
-        <div className="p-2 text-[12.5px]">
-          <p className="px-1.5 pb-1 text-[11.5px] font-semibold text-[var(--ink-subtle)]">
+        <div className="p-1.5 text-[13px]">
+          <p className="hidden px-1.5 pb-1 text-[12px] font-semibold text-[#64748B] sm:block">
             Thêm {selectedIds.length} tài liệu vào
           </p>
           {flatFolders.length === 0 ? (
-            <p className="px-1.5 py-2 text-[12px] text-[var(--ink-subtle)]">
+            <p className="px-2 py-2.5 text-[12.5px] text-[#64748B]">
               Chưa có thư mục chung.
             </p>
           ) : (
@@ -133,9 +122,9 @@ export function DocumentBulkActionBar({
                     title={pathText}
                     style={{ paddingLeft: `${8 + (depth - 1) * 14}px` }}
                     onClick={() => void handleAssignBulkFolder(folder.id)}
-                    className="flex w-full items-center gap-2 rounded-[var(--radius-xs)] py-1.5 pr-2 text-left hover:bg-[var(--surface-subtle)] cursor-pointer"
+                    className="flex min-h-9 w-full items-center gap-2 rounded-[5px] py-1.5 pr-2 text-left text-[#0F172A] hover:bg-[#F1F5F9] cursor-pointer"
                   >
-                    <Folder className="h-3.5 w-3.5 shrink-0 text-[var(--ink-subtle)]" aria-hidden="true" />
+                    <Folder className="h-3.5 w-3.5 shrink-0 text-[#64748B]" aria-hidden="true" />
                     <span className="min-w-0 flex-1 truncate">{folder.name}</span>
                   </button>
                 </li>
@@ -143,39 +132,26 @@ export function DocumentBulkActionBar({
             </ul>
           )}
 
-          <div className="mt-1.5 border-t border-[var(--border-row)] pt-1.5">
+          <div className="mt-1.5 border-t border-[#E2E8F0] pt-1.5">
             {!showCreateForm ? (
               <button
                 type="button"
                 onClick={() => setShowCreateForm(true)}
-                className="flex w-full items-center gap-1.5 rounded-[var(--radius-xs)] px-2 py-1.5 text-left font-medium text-[var(--cobalt-start)] hover:bg-[#F5F8FD] cursor-pointer"
+                className="flex min-h-9 w-full items-center gap-1.5 rounded-[5px] px-2 py-1.5 text-left font-medium text-[var(--ink-950)] hover:bg-slate-100 cursor-pointer"
               >
                 <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Tạo thư mục mới & thêm vào…</span>
               </button>
             ) : (
-              <form onSubmit={(e) => void handleCreateBulkFolder(e)} className="flex items-center gap-1">
-                <input
-                  type="text"
-                  autoFocus
-                  maxLength={100}
-                  value={creatingName}
-                  onChange={(e) => setCreatingName(e.target.value)}
-                  placeholder="Tên thư mục…"
-                  className="h-8 min-w-0 flex-1 rounded-[var(--radius-xs)] border border-[var(--cobalt-start)] px-2 text-[12px] focus:outline-none"
-                />
-                <button
-                  type="submit"
-                  disabled={saving || !creatingName.trim()}
-                  className="h-8 rounded-[var(--radius-xs)] bg-[var(--cobalt-start)] px-2.5 text-[11.5px] font-semibold text-white disabled:opacity-50 cursor-pointer"
-                >
-                  Thêm
-                </button>
-              </form>
+              <CreateAndAssignFolderForm
+                key={selectedIds.join(",")}
+                documentIds={selectedIds}
+                onDone={() => setFolderMenuOpen(false)}
+              />
             )}
           </div>
         </div>
-      </FloatingPopover>
+      </DocumentBottomSheet>
     </div>
   );
 }

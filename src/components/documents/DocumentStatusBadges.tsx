@@ -1,20 +1,24 @@
 import {
   AlertCircle,
   Archive,
-  Ban,
   CheckCircle2,
   Clock,
-  FileClock,
   Loader2,
   XCircle,
 } from "@/components/icons/hugeicons";
 import type {
   DocumentLifecycleStatus,
-  DocumentRagRequestResponse,
   DocumentRagStatus,
   DocumentRequestStatus,
   DocumentRequestType,
 } from "@/types/document";
+export {
+  formatDateVi,
+  formatDistinguishingFilename,
+  formatFileSizeCompact,
+  summarizeDocumentRequests,
+  type DocumentRequestSummary,
+} from "@/validations/document.v3-helpers";
 
 export type DocumentProcessingCode =
   | "NOT_INDEXED"
@@ -88,13 +92,6 @@ export function getDocumentProcessingInfo(
   }
 }
 
-export function formatDateVi(value?: string | null): string {
-  if (!value) return "—";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "—";
-  return date.toLocaleDateString("vi-VN");
-}
-
 export function formatDateTimeVi(value?: string | null): string {
   if (!value) return "—";
   const date = new Date(value);
@@ -106,89 +103,6 @@ export function formatDateTimeVi(value?: string | null): string {
     hour: "2-digit",
     minute: "2-digit",
   });
-}
-
-const REQUEST_STATUS_PRIORITY: Record<DocumentRequestStatus, number> = {
-  PENDING: 3,
-  APPROVED: 2,
-  REJECTED: 1,
-};
-
-function parseTimestampMs(value?: string | null): number {
-  if (!value) return 0;
-  const ms = Date.parse(value);
-  return Number.isFinite(ms) ? ms : 0;
-}
-
-export interface DocumentRequestSummary {
-  latestRequest: DocumentRagRequestResponse | null;
-  displayRequest: DocumentRagRequestResponse | null;
-  hasPendingRequest: boolean;
-  hasApprovedAddRequest: boolean;
-  latestRejectedAddRequest: DocumentRagRequestResponse | null;
-}
-
-/**
- * Tổng hợp các yêu cầu của một tài liệu theo thời gian mới nhất,
- * tránh để lý do từ chối cũ ghi đè trạng thái PENDING hoặc APPROVED mới hơn.
- */
-export function summarizeDocumentRequests(
-  requests: DocumentRagRequestResponse[],
-  documentId: string
-): DocumentRequestSummary {
-  const docRequests = requests.filter((r) => r.documentId === documentId);
-
-  if (docRequests.length === 0) {
-    return {
-      latestRequest: null,
-      displayRequest: null,
-      hasPendingRequest: false,
-      hasApprovedAddRequest: false,
-      latestRejectedAddRequest: null,
-    };
-  }
-
-  const sorted = [...docRequests].sort((a, b) => {
-    const createdDiff =
-      parseTimestampMs(b.createdAt) - parseTimestampMs(a.createdAt);
-    if (createdDiff !== 0) return createdDiff;
-
-    const reviewedDiff =
-      parseTimestampMs(b.reviewedAt) - parseTimestampMs(a.reviewedAt);
-    if (reviewedDiff !== 0) return reviewedDiff;
-
-    return (
-      (REQUEST_STATUS_PRIORITY[b.status] ?? 0) -
-      (REQUEST_STATUS_PRIORITY[a.status] ?? 0)
-    );
-  });
-
-  const latestRequest = sorted[0] ?? null;
-  const pendingRequest = sorted.find((r) => r.status === "PENDING") ?? null;
-  const approvedAddRequest =
-    sorted.find((r) => r.requestType === "ADD" && r.status === "APPROVED") ??
-    null;
-
-  const hasPendingRequest = pendingRequest !== null;
-  const hasApprovedAddRequest = approvedAddRequest !== null;
-
-  const displayRequest = pendingRequest ?? latestRequest;
-
-  const latestRejectedAddRequest =
-    !hasPendingRequest &&
-    !hasApprovedAddRequest &&
-    latestRequest?.requestType === "ADD" &&
-    latestRequest.status === "REJECTED"
-      ? latestRequest
-      : null;
-
-  return {
-    latestRequest,
-    displayRequest,
-    hasPendingRequest,
-    hasApprovedAddRequest,
-    latestRejectedAddRequest,
-  };
 }
 
 /**
@@ -207,49 +121,27 @@ export function isPdfDocument(
   return false;
 }
 
-function normalizeTitleComparison(value: string): string {
-  return value
-    .replace(/\.(pdf|docx)$/i, "")
-    .replace(/[_-]+/g, " ")
-    .replace(/\s+/g, " ")
-    .trim()
-    .toLowerCase();
+export function getDocumentStatusDescription(
+  lifecycleStatus: DocumentLifecycleStatus,
+  ragStatus: DocumentRagStatus
+): string {
+  if (lifecycleStatus === "ARCHIVED" || ragStatus === "DISABLED") {
+    return "Đã ngừng sử dụng và lưu trữ lịch sử; không còn phục vụ Chatbot AI hay cho tải tệp.";
+  }
+  if (lifecycleStatus === "ACTIVE" && ragStatus === "READY") {
+    return "Đã hoàn tất xử lý và đang dùng làm nguồn tri thức cho Chatbot AI.";
+  }
+  if (lifecycleStatus === "DRAFT" && ragStatus === "PROCESSING") {
+    return "Yêu cầu thêm đã được duyệt; hệ thống đang trích xuất và lập chỉ mục, chưa dùng cho Chatbot.";
+  }
+  if (lifecycleStatus === "DRAFT" && ragStatus === "FAILED") {
+    return "Quá trình trích xuất hoặc nạp tri thức gặp lỗi; cần Quản trị viên xử lý lại.";
+  }
+  return "Bản nháp chưa đưa vào kho tri thức của Chatbot AI.";
 }
 
 /**
- * Tránh lặp lại tên tệp trong bảng khi tiêu đề hiển thị trùng với tên tệp gốc.
- */
-export function isTitleDuplicateOfFilename(
-  title?: string | null,
-  originalFilename?: string | null
-): boolean {
-  if (!title || !originalFilename) return false;
-  return normalizeTitleComparison(title) === normalizeTitleComparison(originalFilename);
-}
-
-export function DocumentFormatBadge({
-  filename,
-  mimeType,
-}: {
-  filename?: string | null;
-  mimeType?: string | null;
-}) {
-  const pdf = isPdfDocument(filename, mimeType);
-  return (
-    <span
-      className={`inline-flex shrink-0 items-center rounded-[var(--radius-xs)] border px-1.5 py-0.5 text-[10.5px] font-semibold leading-none tracking-[0.02em] ${
-        pdf
-          ? "border-[#FECACA] bg-[#FEF2F2] text-[#B91C1C]"
-          : "border-[#BFDBFE] bg-[#EFF6FF] text-[#1D4ED8]"
-      }`}
-    >
-      {pdf ? "PDF" : "DOCX"}
-    </span>
-  );
-}
-
-/**
- * Badge 5 trạng thái vận hành hợp nhất khớp 1:1 với DocumentPipelineBar.
+ * Badge 5 trạng thái vận hành hợp nhất khớp chuẩn Enterprise.
  */
 export function DocumentUnifiedStatusBadge({
   lifecycleStatus,
@@ -264,10 +156,10 @@ export function DocumentUnifiedStatusBadge({
     return (
       <span
         title={tooltip}
-        className="inline-flex items-center gap-1.5 rounded-[var(--radius-xs)] bg-[var(--status-archived-bg)] px-2 py-0.5 text-[12px] font-semibold text-[var(--status-archived-fg)] whitespace-nowrap"
+        className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-[#64748B] whitespace-nowrap"
       >
-        <Archive className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-        <span>Ngừng sử dụng</span>
+        <Archive className="h-3.5 w-3.5 shrink-0 text-[#64748B]" aria-hidden="true" />
+        <span>Đã lưu trữ</span>
       </span>
     );
   }
@@ -276,10 +168,10 @@ export function DocumentUnifiedStatusBadge({
     return (
       <span
         title={tooltip}
-        className="inline-flex items-center gap-1.5 rounded-[var(--radius-xs)] bg-[var(--status-active-bg)] px-2 py-0.5 text-[12px] font-semibold text-[var(--status-active-fg)] whitespace-nowrap"
+        className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-[#047857] whitespace-nowrap"
       >
-        <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-        <span>Đang hoạt động</span>
+        <span className="h-2 w-2 shrink-0 rounded-full bg-[#10B981]" aria-hidden="true" />
+        <span>Đang sử dụng</span>
       </span>
     );
   }
@@ -288,10 +180,10 @@ export function DocumentUnifiedStatusBadge({
     return (
       <span
         title={tooltip}
-        className="inline-flex items-center gap-1.5 rounded-[var(--radius-xs)] bg-[var(--status-processing-bg)] px-2 py-0.5 text-[12px] font-semibold text-[var(--status-processing-fg)] whitespace-nowrap"
+        className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-[#0E4DA4] whitespace-nowrap"
       >
-        <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" aria-hidden="true" />
-        <span>Đang nạp RAG</span>
+        <Loader2 className="h-3.5 w-3.5 shrink-0 motion-safe:animate-spin" aria-hidden="true" />
+        <span>Đang xử lý</span>
       </span>
     );
   }
@@ -300,10 +192,10 @@ export function DocumentUnifiedStatusBadge({
     return (
       <span
         title={tooltip}
-        className="inline-flex items-center gap-1.5 rounded-[var(--radius-xs)] bg-[var(--status-error-bg)] px-2 py-0.5 text-[12px] font-semibold text-[var(--status-error-fg)] whitespace-nowrap"
+        className="inline-flex items-center gap-1.5 rounded-[5px] bg-[#FEF2F2] px-2 py-0.5 text-[12px] font-medium text-[#B91C1C] whitespace-nowrap"
       >
         <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-        <span>Lỗi nạp RAG</span>
+        <span>Lỗi xử lý</span>
       </span>
     );
   }
@@ -312,9 +204,9 @@ export function DocumentUnifiedStatusBadge({
     return (
       <span
         title={tooltip}
-        className="inline-flex items-center gap-1.5 rounded-[var(--radius-xs)] bg-[var(--status-draft-bg)] px-2 py-0.5 text-[12px] font-semibold text-[var(--status-draft-fg)] whitespace-nowrap"
+        className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-[#475569] whitespace-nowrap"
       >
-        <FileClock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+        <span className="h-2 w-2 shrink-0 rounded-full bg-[#94A3B8]" aria-hidden="true" />
         <span>Bản nháp</span>
       </span>
     );
@@ -323,98 +215,12 @@ export function DocumentUnifiedStatusBadge({
   return (
     <span
       title={tooltip}
-      className="inline-flex items-center gap-1 text-[12px] font-medium text-[var(--ink-subtle)] whitespace-nowrap"
+      className="inline-flex items-center gap-1 text-[12.5px] font-medium text-[#64748B] whitespace-nowrap"
     >
       <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
       <span>Chưa sẵn sàng</span>
     </span>
   );
-}
-
-export function DocumentLifecycleBadge({
-  status,
-}: {
-  status: DocumentLifecycleStatus;
-}) {
-  switch (status) {
-    case "ACTIVE":
-      return (
-        <span className="inline-flex items-center gap-1.5 rounded-[var(--radius-xs)] bg-[var(--status-active-bg)] px-2 py-0.5 text-[12px] font-semibold text-[var(--status-active-fg)] whitespace-nowrap">
-          <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          <span>Hoạt động</span>
-        </span>
-      );
-    case "DRAFT":
-      return (
-        <span className="inline-flex items-center gap-1.5 rounded-[var(--radius-xs)] bg-[var(--status-draft-bg)] px-2 py-0.5 text-[12px] font-semibold text-[var(--status-draft-fg)] whitespace-nowrap">
-          <FileClock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          <span>Bản nháp</span>
-        </span>
-      );
-    case "ARCHIVED":
-      return (
-        <span className="inline-flex items-center gap-1.5 rounded-[var(--radius-xs)] bg-[var(--status-archived-bg)] px-2 py-0.5 text-[12px] font-semibold text-[var(--status-archived-fg)] whitespace-nowrap">
-          <Archive className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          <span>Lưu trữ</span>
-        </span>
-      );
-  }
-}
-
-export function DocumentProcessingBadge({
-  lifecycleStatus,
-  ragStatus,
-}: {
-  lifecycleStatus: DocumentLifecycleStatus;
-  ragStatus: DocumentRagStatus;
-}) {
-  const info = getDocumentProcessingInfo(lifecycleStatus, ragStatus);
-
-  switch (info.code) {
-    case "READY":
-      return (
-        <span className="inline-flex items-center gap-1 text-[12px] font-medium text-[var(--status-active-fg)] whitespace-nowrap">
-          <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          <span>{info.label}</span>
-        </span>
-      );
-    case "PROCESSING":
-      return (
-        <span className="inline-flex items-center gap-1.5 rounded-[var(--radius-xs)] bg-[var(--status-processing-bg)] px-2 py-0.5 text-[12px] font-semibold text-[var(--status-processing-fg)] whitespace-nowrap">
-          <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" aria-hidden="true" />
-          <span>{info.label}</span>
-        </span>
-      );
-    case "FAILED":
-      return (
-        <span className="inline-flex items-center gap-1.5 rounded-[var(--radius-xs)] bg-[var(--status-error-bg)] px-2 py-0.5 text-[12px] font-semibold text-[var(--status-error-fg)] whitespace-nowrap">
-          <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          <span>{info.label}</span>
-        </span>
-      );
-    case "STOPPED":
-      return (
-        <span className="inline-flex items-center gap-1 text-[12px] font-medium text-[var(--status-archived-fg)] whitespace-nowrap">
-          <Ban className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          <span>{info.label}</span>
-        </span>
-      );
-    case "UNCONFIRMED":
-      return (
-        <span className="inline-flex items-center gap-1 text-[12px] font-medium text-[var(--ink-subtle)] whitespace-nowrap">
-          <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          <span>{info.label}</span>
-        </span>
-      );
-    case "NOT_INDEXED":
-    default:
-      return (
-        <span className="inline-flex items-center gap-1 text-[12px] font-medium text-[var(--ink-subtle)] whitespace-nowrap">
-          <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          <span>{info.label}</span>
-        </span>
-      );
-  }
 }
 
 export function DocumentRequestStatusBadge({
@@ -425,23 +231,23 @@ export function DocumentRequestStatusBadge({
   switch (status) {
     case "PENDING":
       return (
-        <span className="inline-flex items-center gap-1.5 rounded-[var(--radius-xs)] bg-[var(--status-pending-bg)] px-2 py-0.5 text-[12px] font-semibold text-[var(--status-pending-fg)] whitespace-nowrap">
+        <span className="inline-flex items-center gap-1 rounded-[5px] bg-[#EFF6FF] px-2 py-0.5 text-[12px] font-medium text-[#0E4DA4] whitespace-nowrap">
           <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           <span>Chờ duyệt</span>
         </span>
       );
     case "APPROVED":
       return (
-        <span className="inline-flex items-center gap-1 text-[12px] font-medium text-[var(--status-active-fg)] whitespace-nowrap">
+        <span className="inline-flex items-center gap-1 text-[12.5px] font-medium text-[#047857] whitespace-nowrap">
           <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           <span>Đã duyệt</span>
         </span>
       );
     case "REJECTED":
       return (
-        <span className="inline-flex items-center gap-1.5 rounded-[var(--radius-xs)] bg-[var(--status-error-bg)] px-2 py-0.5 text-[12px] font-semibold text-[var(--status-error-fg)] whitespace-nowrap">
+        <span className="inline-flex items-center gap-1 rounded-[5px] bg-[#FEF2F2] px-2 py-0.5 text-[12px] font-medium text-[#B91C1C] whitespace-nowrap">
           <XCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          <span>Đã từ chối</span>
+          <span>Bị từ chối</span>
         </span>
       );
   }
@@ -455,19 +261,19 @@ export function DocumentRequestTypeBadge({
   switch (type) {
     case "ADD":
       return (
-        <span className="inline-flex items-center rounded-[var(--radius-xs)] border border-[var(--border-card-flat)] bg-[var(--surface-subtle)] px-2 py-0.5 text-[11.5px] font-medium text-[var(--ink-muted-hero)] whitespace-nowrap">
+        <span className="inline-flex items-center rounded-[5px] bg-[#F1F5F9] px-2 py-0.5 text-[12px] font-medium text-[#475569] whitespace-nowrap">
           Thêm mới
         </span>
       );
     case "UPDATE":
       return (
-        <span className="inline-flex items-center rounded-[var(--radius-xs)] border border-[var(--border-card-flat)] bg-[var(--surface-subtle)] px-2 py-0.5 text-[11.5px] font-medium text-[var(--ink-muted-hero)] whitespace-nowrap">
+        <span className="inline-flex items-center rounded-[5px] bg-[#F1F5F9] px-2 py-0.5 text-[12px] font-medium text-[#475569] whitespace-nowrap">
           Cập nhật
         </span>
       );
     case "DELETE":
       return (
-        <span className="inline-flex items-center rounded-[var(--radius-xs)] bg-[var(--status-error-bg)] px-2 py-0.5 text-[11.5px] font-semibold text-[var(--status-error-fg)] whitespace-nowrap">
+        <span className="inline-flex items-center rounded-[5px] bg-[#FFF7ED] px-2 py-0.5 text-[12px] font-medium text-[#9A3412] whitespace-nowrap">
           Ngừng sử dụng
         </span>
       );

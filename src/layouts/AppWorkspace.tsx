@@ -118,8 +118,10 @@ function AppWorkspaceContent({ children }: { children: ReactNode }) {
       role={workspaceDocRole}
     >
       <AppLayout
+        variant={isDocumentsRoute ? "documents" : "default"}
         sidebar={({ isCollapsed, closeMobileSidebar, toggleSidebar }) => (
           <AppSidebar
+            variant={isDocumentsRoute ? "documents" : "default"}
             currentUser={user}
             chatUnreadCount={totalUnreadCount}
             isConsultationDockOpen={canUseConsultationDock && isDockOpen}

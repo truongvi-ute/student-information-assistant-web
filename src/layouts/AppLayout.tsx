@@ -13,6 +13,7 @@ interface SidebarControls {
 interface AppLayoutProps {
   sidebar: (controls: SidebarControls) => ReactNode;
   children: ReactNode;
+  variant?: "default" | "documents";
 }
 
 const AppLayoutContext = createContext<SidebarControls | undefined>(undefined);
@@ -27,7 +28,7 @@ function getDesktopSnapshot() {
   return window.matchMedia("(min-width: 768px)").matches;
 }
 
-export function AppLayout({ sidebar, children }: AppLayoutProps) {
+export function AppLayout({ sidebar, children, variant = "default" }: AppLayoutProps) {
   const router = useRouter();
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [isMobileOpen, setIsMobileOpen] = useState(false);
@@ -55,14 +56,28 @@ export function AppLayout({ sidebar, children }: AppLayoutProps) {
     closeMobileSidebar: () => setIsMobileOpen(false),
   };
 
+  const isDocuments = variant === "documents";
+
   return (
     <AppLayoutContext.Provider value={controls}>
-      <div className="flex h-dvh w-full overflow-hidden bg-[var(--surface-mist)] text-[var(--ink-950)]">
+      <div
+        className={`flex h-dvh w-full overflow-hidden text-[var(--ink-950)] ${
+          isDocuments ? "bg-white" : "bg-[var(--surface-mist)]"
+        }`}
+      >
         <div
           inert={!isDesktop && !isMobileOpen}
-          className={`fixed inset-y-0 left-0 z-40 h-full w-[256px] shrink-0 transition-[width,transform] duration-200 md:relative ${
+          className={`fixed inset-y-0 left-0 z-40 h-full shrink-0 transition-[width,transform] duration-150 md:relative ${
+            isDocuments ? "w-[260px]" : "w-[256px]"
+          } ${
             isMobileOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0"
-          } ${isCollapsed ? "md:w-16" : "md:w-[256px]"}`}
+          } ${
+            isCollapsed
+              ? "md:w-16"
+              : isDocuments
+                ? "md:w-[240px]"
+                : "md:w-[256px]"
+          }`}
         >
           {sidebar(controls)}
         </div>

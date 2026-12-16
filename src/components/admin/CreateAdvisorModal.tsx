@@ -178,7 +178,7 @@ export function CreateAdvisorModal({ onClose, onCreated }: CreateAdvisorModalPro
         {error && <p role="alert" className="mt-3 text-red-700">{error}</p>}
         <div className="mt-6 flex justify-end gap-2">
           <Button type="button" variant="outline" disabled={busy} onClick={onClose}>Hủy</Button>
-          <Button type="submit" disabled={busy || !departments?.length}>
+          <Button type="submit" variant="ink" disabled={busy || !departments?.length}>
             {busy ? "Đang tạo…" : "Tạo tài khoản"}
           </Button>
         </div>

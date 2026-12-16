@@ -17,6 +17,9 @@ export default function NextApp({ Component, pageProps }: AppProps) {
   const isChatPage =
     router.pathname === ROUTES.PORTAL.CHAT ||
     router.pathname === ROUTES.PUBLIC.CHATBOT;
+  const isDocumentsPage =
+    router.pathname === ROUTES.ADMIN.DOCUMENTS ||
+    router.pathname === ROUTES.ADVISOR.DOCUMENTS;
   const isDashboardPage = routeConfig?.layout === "dashboard";
 
   const title = routeConfig?.title ?? "UTEChatBot";
@@ -36,8 +39,8 @@ export default function NextApp({ Component, pageProps }: AppProps) {
           <RouteGuard>
             {isChatPage || isDashboardPage ? (
               <AppWorkspace>
-                {isDashboardPage && !isChatPage ? (
-                  <DashboardLayout title={routeConfig?.title} plain={router.pathname === ROUTES.ADMIN.USERS}>
+                {isDashboardPage && !isChatPage && !isDocumentsPage ? (
+                  <DashboardLayout title={routeConfig?.title} plain={router.pathname === ROUTES.ADMIN.USERS || router.pathname === ROUTES.ADMIN.DEPARTMENTS}>
                     <Component {...pageProps} />
                   </DashboardLayout>
                 ) : (

@@ -120,7 +120,8 @@ function UserList() {
           Danh sách tài khoản
         </h2>
         <Button
-          className="h-10 w-full bg-[var(--ink-950)] px-3.5 text-[15px] hover:bg-[var(--ink-800)] active:bg-[var(--navy-950)] @lg:h-9 @lg:w-auto"
+          variant="ink"
+          className="h-10 w-full px-3.5 text-[15px] @lg:h-9 @lg:w-auto"
           onClick={() => setIsCreating(true)}
         >
           <Plus /> Thêm tư vấn viên

@@ -6,10 +6,14 @@ import {
   useState,
   type FormEvent,
 } from "react";
+import { createPortal } from "react-dom";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import {
   AlertCircle,
+  AlertTriangle,
+  Archive,
+  ArrowLeft,
   Check,
   Download,
   FileText,
@@ -17,7 +21,6 @@ import {
   RefreshCw,
   X,
 } from "@/components/icons/hugeicons";
-import { Button } from "@/components/ui/button";
 import { PdfHighlightViewer } from "@/components/chatbot/PdfHighlightViewer";
 import { ApiClientError } from "@/lib/api/api-error";
 import { documentService } from "@/services/document.service";
@@ -27,15 +30,15 @@ import type {
   DocumentRagRequestResponse,
 } from "@/types/document";
 import {
-  formatFileSize,
   normalizeDocumentDescription,
   validateDocumentDescription,
 } from "@/validations/document.validation";
 import {
-  DocumentLifecycleBadge,
-  DocumentProcessingBadge,
   DocumentRequestStatusBadge,
   DocumentRequestTypeBadge,
+  DocumentUnifiedStatusBadge,
+  formatDateTimeVi,
+  formatFileSizeCompact,
   isPdfDocument,
 } from "./DocumentStatusBadges";
 import {
@@ -43,7 +46,6 @@ import {
   DOC_BTN_MODAL_PRIMARY,
   DOC_BTN_MODAL_REJECT_OUTLINE,
   DOC_BTN_MODAL_SECONDARY,
-  DOC_MODAL_OVERLAY,
   DOC_MODAL_TEXTAREA,
 } from "./documentTableStyles";
 
@@ -114,7 +116,7 @@ const markdownComponents: Components = {
   ),
   li: ({ children }) => <li className="leading-relaxed">{children}</li>,
   table: ({ children }) => (
-    <div className="my-2 overflow-x-auto rounded-lg border border-[#E2E8F0] bg-white">
+    <div className="my-2 overflow-x-auto rounded-[6px] border border-[#E2E8F0] bg-white">
       <table className="w-full border-collapse text-left text-xs">
         {children}
       </table>
@@ -139,25 +141,12 @@ const markdownComponents: Components = {
     </blockquote>
   ),
   pre: ({ children }) => (
-    <pre className="scrollbar-navy my-2 overflow-x-auto rounded-lg bg-[#0F172A] p-3 text-xs text-[#F8FAFC]">
+    <pre className="scrollbar-navy my-2 overflow-x-auto rounded-[6px] bg-[#0F172A] p-3 text-xs text-[#F8FAFC]">
       {children}
     </pre>
   ),
   hr: () => <hr className="my-3 border-[#E2E8F0]" />,
 };
-
-function formatDateTimeVi(value?: string | null): string {
-  if (!value) return "—";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "—";
-  return date.toLocaleString("vi-VN", {
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
 
 function mapPreviewErrorMessage(err: unknown, isPdf: boolean): string {
   if (err instanceof ApiClientError) {
@@ -206,7 +195,7 @@ function getFocusableElements(container: HTMLElement): HTMLElement[] {
 }
 
 export function DocumentReviewModal(props: DocumentReviewModalProps) {
-  if (!props.open) return null;
+  if (!props.open || typeof document === "undefined") return null;
 
   const modalKey =
     props.request?.id ?? props.document?.documentId ?? "document-review-modal";
@@ -232,7 +221,7 @@ function DocumentReviewModalContent({
   onClearDecisionError,
 }: DocumentReviewModalProps) {
   const modalRef = useRef<HTMLDivElement | null>(null);
-  const closeButtonRef = useRef<HTMLButtonElement | null>(null);
+  const backButtonRef = useRef<HTMLButtonElement | null>(null);
   const rejectTextareaRef = useRef<HTMLTextAreaElement | null>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const downloadControllerRef = useRef<AbortController | null>(null);
@@ -247,6 +236,13 @@ function DocumentReviewModalContent({
     onAccessForbiddenRef.current = onAccessForbidden;
   });
 
+  const isDeleteRequest = Boolean(
+    request && request.status === "PENDING" && request.requestType === "DELETE"
+  );
+
+  const [mobilePane, setMobilePane] = useState<"CONTENT" | "INFO">(
+    isDeleteRequest ? "INFO" : "CONTENT"
+  );
   const [previewRetryCount, setPreviewRetryCount] = useState(0);
   const [loadState, setLoadState] = useState<PreviewLoadState | null>(null);
   const [pdfRenderState, setPdfRenderState] = useState<{
@@ -259,6 +255,7 @@ function DocumentReviewModalContent({
   const [isDownloadingReviewFile, setIsDownloadingReviewFile] = useState(false);
   const [reviewFileError, setReviewFileError] = useState<string | null>(null);
   const [hasDownloadedReviewFile, setHasDownloadedReviewFile] = useState(false);
+  const [hasConfirmedPdfReview, setHasConfirmedPdfReview] = useState(false);
   const [hasConfirmedDocxReview, setHasConfirmedDocxReview] = useState(false);
 
   const [isRejectFormOpen, setIsRejectFormOpen] = useState(false);
@@ -272,16 +269,27 @@ function DocumentReviewModalContent({
   const isPendingAddReview = Boolean(
     canReviewDecision && request?.requestType === "ADD"
   );
+  const isPendingDeleteReview = Boolean(
+    canReviewDecision && request?.requestType === "DELETE"
+  );
+
   const isEligibleForAdd = Boolean(
     doc &&
       doc.lifecycleStatus === "DRAFT" &&
       doc.ragStatus === "NOT_INDEXED"
   );
+  const isEligibleForDelete = Boolean(
+    doc &&
+      doc.lifecycleStatus === "ACTIVE" &&
+      doc.ragStatus === "READY"
+  );
+
   const isPdf = useMemo(
     () =>
       doc ? isPdfDocument(doc.originalFilename, doc.mimeType) : false,
     [doc]
   );
+
   const isEligiblePendingAddReview = Boolean(
     isPendingAddReview && isEligibleForAdd
   );
@@ -302,6 +310,7 @@ function DocumentReviewModalContent({
       !isStatusOnlyDoc &&
       (isPdf || doc.ragStatus === "READY")
   );
+
   const reviewRequestId = request?.id ?? null;
   const previewTargetKey = doc
     ? `${doc.documentId}:${doc.ragStatus}:${isPdf ? "pdf" : "docx"}:${isPdfPendingReview ? `review-${reviewRequestId ?? "none"}` : "view"}:${previewRetryCount}`
@@ -326,6 +335,7 @@ function DocumentReviewModalContent({
   const handlePdfRenderStateChange = useCallback(
     (state: { isRendering: boolean; renderError: string | null }) => {
       if (!previewTargetKey) return;
+      if (state.isRendering || state.renderError) setHasConfirmedPdfReview(false);
       setPdfRenderState((prev) => {
         if (
           prev &&
@@ -364,11 +374,13 @@ function DocumentReviewModalContent({
       !reviewFileError
   );
 
-  const isPreviewReadyForApproval = !isEligibleForAdd
-    ? false
-    : isPdf
-      ? isPdfPreviewReady
-      : isDocxReviewReady;
+  const isPreviewReadyForApproval = isPendingDeleteReview
+    ? isEligibleForDelete
+    : !isEligibleForAdd
+      ? false
+      : isPdf
+        ? isPdfPreviewReady && hasConfirmedPdfReview
+        : isDocxReviewReady;
 
   const handleRequestClose = useCallback(() => {
     if (isSubmitting) return;
@@ -382,7 +394,7 @@ function DocumentReviewModalContent({
     winDoc.body.style.overflow = "hidden";
 
     const focusFrame = window.requestAnimationFrame(() => {
-      closeButtonRef.current?.focus();
+      backButtonRef.current?.focus();
     });
 
     const objectUrls = activeObjectUrlsRef.current;
@@ -405,7 +417,7 @@ function DocumentReviewModalContent({
       objectUrls.clear();
 
       const prevEl = previousFocusRef.current;
-      if (prevEl && typeof prevEl.focus === "function") {
+      if (prevEl && typeof prevEl.focus === "function" && prevEl.isConnected) {
         prevEl.focus();
       }
     };
@@ -457,8 +469,9 @@ function DocumentReviewModalContent({
     onClearDecisionError,
   ]);
 
+  const previewDocumentId = doc?.documentId;
   useEffect(() => {
-    if (!shouldFetchContent || !doc || !previewTargetKey) {
+    if (!shouldFetchContent || !previewDocumentId || !previewTargetKey) {
       return;
     }
 
@@ -473,7 +486,7 @@ function DocumentReviewModalContent({
               ? await documentService.getReviewFile(reviewRequestId, {
                   signal: controller.signal,
                 })
-              : await documentService.previewDocument(doc.documentId, {
+              : await documentService.previewDocument(previewDocumentId, {
                   signal: controller.signal,
                 });
           const buffer = await res.blob.arrayBuffer();
@@ -487,7 +500,7 @@ function DocumentReviewModalContent({
           });
         } else {
           const res = await documentService.getDocumentContent(
-            doc.documentId,
+            previewDocumentId,
             {
               signal: controller.signal,
             }
@@ -513,7 +526,7 @@ function DocumentReviewModalContent({
           return;
         }
         if (err instanceof ApiClientError && err.status === 403) {
-          documentService.evictDocumentPreviewCache(doc.documentId);
+          documentService.evictDocumentPreviewCache(previewDocumentId);
           setLoadState({
             key: previewTargetKey,
             pdfBytes: null,
@@ -539,7 +552,7 @@ function DocumentReviewModalContent({
       controller.abort();
     };
   }, [
-    doc,
+    previewDocumentId,
     isPdf,
     isPdfPendingReview,
     previewTargetKey,
@@ -704,12 +717,15 @@ function DocumentReviewModalContent({
     if (isSubmitting) return;
     setLocalRejectError(null);
     onClearDecisionError?.();
+    setMobilePane("INFO");
     setIsRejectFormOpen(true);
   };
 
   useEffect(() => {
     if (isRejectFormOpen) {
-      rejectTextareaRef.current?.focus();
+      window.requestAnimationFrame(() => {
+        rejectTextareaRef.current?.focus();
+      });
     }
   }, [isRejectFormOpen]);
 
@@ -728,9 +744,9 @@ function DocumentReviewModalContent({
     await onReject(request, cleanReason);
   };
 
-  const modalTitle =
-    doc?.title || request?.documentTitle || "Xem chi tiết tài liệu";
-  const canShowPdfReviewDownloadButton = Boolean(doc && isPdfPendingReview);
+  const canShowReviewDownloadButton = Boolean(
+    doc && (isPdfPendingReview || isDocxPendingReview)
+  );
   const canShowDownloadButton = Boolean(
     doc &&
       !isEligiblePendingAddReview &&
@@ -738,420 +754,350 @@ function DocumentReviewModalContent({
       !isStatusOnlyDoc &&
       doc.allowDownload
   );
+
   const canApprove = Boolean(
-    isPendingAddReview &&
-      isEligibleForAdd &&
-      !invalidDescription &&
+    canReviewDecision &&
       !isSubmitting &&
       !isDocumentLoading &&
       !documentLoadError &&
       doc &&
-      isPreviewReadyForApproval
+      ((isPendingAddReview &&
+        isEligibleForAdd &&
+        !invalidDescription &&
+        isPreviewReadyForApproval) ||
+        (isPendingDeleteReview && isEligibleForDelete))
   );
   const activeRejectError = localRejectError || decisionError;
 
   const handleApproveClick = () => {
-    if (
-      !canApprove ||
-      !isEligibleForAdd ||
-      !isPreviewReadyForApproval ||
-      !doc ||
-      !request ||
-      request.status !== "PENDING" ||
-      request.requestType !== "ADD" ||
-      !onApprove
-    ) {
-      return;
-    }
+    if (!canApprove || !request || !onApprove) return;
     void onApprove(request);
   };
 
-  const approvalFooterHint = (() => {
+  const approvalConsequenceNote = (() => {
+    if (isPendingDeleteReview) {
+      return null;
+    }
     if (!doc || isDocumentLoading) {
       return "Đang tải thông tin tài liệu trước khi xét duyệt.";
     }
     if (documentLoadError) {
-      return "Không thể phê duyệt khi chưa tải được thông tin tài liệu.";
+      return "Chưa thể phê duyệt vì chưa tải được thông tin tài liệu.";
     }
     if (!isEligibleForAdd) {
-      return "Chỉ tài liệu bản nháp chưa xử lý mới có thể phê duyệt yêu cầu thêm mới.";
+      return "Chỉ tài liệu Bản nháp chưa xử lý mới có thể phê duyệt yêu cầu thêm mới.";
     }
     if (invalidDescription) {
       const reason = normalizeDocumentDescription(doc.description)
         ? "Mô tả vượt quá 2.000 ký tự."
         : "Tài liệu chưa có mô tả.";
-      return `${reason} Hãy từ chối kèm lý do để Tư vấn viên cập nhật.`;
+      return `${reason} Cần từ chối kèm lý do để Tư vấn viên cập nhật.`;
     }
     if (isPdf) {
       if (!isPdfPreviewReady) {
         return activePreviewError || pdfRenderState?.renderError
-          ? "Không thể phê duyệt khi xem trước PDF bị lỗi."
-          : "Đang tải nội dung PDF trước khi có thể phê duyệt.";
+          ? "Không thể phê duyệt khi tệp PDF chưa mở được. Hãy thử tải lại hoặc từ chối kèm lý do."
+          : "Đang mở tệp PDF để kiểm tra.";
       }
     } else if (!hasDownloadedReviewFile) {
       return reviewFileError
         ? "Không thể phê duyệt khi tải tệp Word kiểm tra bị lỗi."
-        : "Tải tệp Word để kiểm tra nội dung trước khi phê duyệt.";
+        : "Bước 1: Tải tệp Word về kiểm tra. Bước 2: Tích xác nhận đã kiểm tra để bật Phê duyệt.";
     } else if (!hasConfirmedDocxReview) {
-      return "Tích xác nhận đã kiểm tra nội dung tệp Word để bật Phê duyệt.";
+      return "Tích xác nhận đã kiểm tra nội dung tệp Word để bật nút Phê duyệt.";
     }
-    return "Phê duyệt sẽ bắt đầu xử lý RAG; Chatbot chỉ dùng tài liệu khi đạt Sẵn sàng sử dụng.";
+    return "Sau khi duyệt, hệ thống sẽ xử lý tài liệu. Chatbot chỉ sử dụng tài liệu khi xử lý thành công.";
   })();
 
-  return (
+  const pdfConfirmation = isPdfPendingReview && !isRejectFormOpen && !invalidDescription && (
+    <label className="mb-3 flex items-center gap-2 text-[13px] font-medium text-[var(--ink-950)]">
+      <input
+        type="checkbox"
+        checked={hasConfirmedPdfReview}
+        disabled={!isPdfPreviewReady || isSubmitting}
+        onChange={(event) => setHasConfirmedPdfReview(event.target.checked)}
+        className="size-4 shrink-0 accent-[var(--ink-950)]"
+      />
+      Tôi đã kiểm tra nội dung tệp PDF
+    </label>
+  );
+
+  const topTitleFilename = doc?.originalFilename || request?.documentTitle || "Tài liệu";
+  const topTitleDoc = doc?.title || request?.documentTitle || "Xem tài liệu";
+
+  return createPortal(
     <div
-      className={`${DOC_MODAL_OVERLAY} p-2 sm:p-4`}
-      onClick={handleRequestClose}
+      ref={modalRef}
       role="dialog"
       aria-modal="true"
-      aria-labelledby="document-review-modal-title"
+      aria-labelledby="review-workspace-title"
+      className="fixed inset-0 z-50 flex flex-col bg-white text-[#0F172A]"
     >
-      <div
-        ref={modalRef}
-        className="doc-modal-panel flex h-[94dvh] sm:h-[90dvh] w-full max-w-5xl flex-col overflow-hidden rounded-[var(--radius-md)] border border-[var(--border-card-flat)] border-t-2 border-t-[var(--navy-950)] bg-white [box-shadow:var(--shadow-floating)]"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Header */}
-        <header className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-card-flat)] bg-[var(--surface-subtle)] px-6 py-4">
-          <div className="flex min-w-0 flex-1 items-start gap-2.5">
-            <FileText
-              className="mt-0.5 h-5 w-5 shrink-0 text-[var(--cobalt-start)]"
-              aria-hidden="true"
-            />
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <h3
-                  id="document-review-modal-title"
-                  className="font-display truncate text-base font-bold text-[var(--ink-950)] sm:text-lg"
-                >
-                  {modalTitle}
-                </h3>
-                {request && (
-                  <DocumentRequestTypeBadge type={request.requestType} />
-                )}
-                {request && (
-                  <DocumentRequestStatusBadge status={request.status} />
-                )}
-              </div>
-              <p className="mt-0.5 truncate text-[12.5px] text-[var(--ink-subtle)]">
-                {doc
-                  ? `${doc.originalFilename} · ${formatFileSize(doc.sizeBytes)}`
-                  : isDocumentLoading
-                    ? "Đang tải thông tin tài liệu..."
-                    : "Thiếu thông tin chi tiết tài liệu"}
-              </p>
-            </div>
-          </div>
+      {/* Thanh đầu toàn màn hình */}
+      <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-[#E2E8F0] bg-white px-3 sm:px-5">
+        <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+          <button
+            ref={backButtonRef}
+            type="button"
+            disabled={isSubmitting}
+            onClick={handleRequestClose}
+            className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-[6px] border border-[#E2E8F0] bg-white px-2.5 text-[13px] font-medium text-[#0F172A] hover:bg-[#F8FAFC] disabled:opacity-50 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+          >
+            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+            <span>{canReviewDecision ? "Chờ xét duyệt" : "Quay lại"}</span>
+          </button>
 
-          <div className="flex items-center gap-2">
-            {canShowPdfReviewDownloadButton ? (
-              <Button
+          <div className="min-w-0">
+            <p
+              id="review-workspace-title"
+              title={topTitleFilename}
+              className="truncate font-mono text-[13px] font-semibold text-[#0F172A]"
+            >
+              {topTitleFilename}
+            </p>
+            {doc && (
+              <p className="text-[11.5px] text-[#64748B] tabular-nums">
+                {formatFileSizeCompact(doc.sizeBytes)}
+              </p>
+            )}
+          </div>
+        </div>
+
+        <div className="flex shrink-0 items-center gap-2">
+          {canShowReviewDownloadButton ? (
+            <button
+              type="button"
+              disabled={isDownloadingReviewFile || isSubmitting}
+              onClick={() => void handleDownloadReviewFile()}
+              title={
+                doc && !doc.allowDownload
+                  ? "Tệp gốc dùng để Quản trị viên kiểm tra trước khi duyệt; sinh viên không được tải."
+                  : undefined
+              }
+              className="inline-flex h-9 items-center gap-1.5 rounded-[6px] border border-[#E2E8F0] bg-white px-3 text-[13px] font-medium text-[#0F172A] hover:bg-[#F8FAFC] disabled:opacity-50 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+            >
+              {isDownloadingReviewFile ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Download className="h-3.5 w-3.5 text-[#64748B]" />
+              )}
+              <span className="hidden sm:inline">
+                {hasDownloadedReviewFile ? "Tải lại tệp kiểm tra" : "Tải tệp kiểm tra"}
+              </span>
+              <span className="sm:hidden">Tải tệp</span>
+            </button>
+          ) : (
+            canShowDownloadButton && (
+              <button
                 type="button"
-                variant="outline"
-                size="sm"
-                disabled={isDownloadingReviewFile || isSubmitting}
-                onClick={() => void handleDownloadReviewFile()}
-                title={
-                  doc && !doc.allowDownload
-                    ? "Tệp gốc dùng để Quản trị viên kiểm tra trước khi duyệt; sinh viên không được tải."
-                    : undefined
-                }
-                className="h-8 gap-1.5 text-xs"
+                disabled={isDownloading || isSubmitting}
+                onClick={() => void handleDownloadOriginal()}
+                className="inline-flex h-9 items-center gap-1.5 rounded-[6px] border border-[#E2E8F0] bg-white px-3 text-[13px] font-medium text-[#0F172A] hover:bg-[#F8FAFC] disabled:opacity-50 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
               >
-                {isDownloadingReviewFile ? (
+                {isDownloading ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
                 ) : (
-                  <Download className="h-3.5 w-3.5" />
+                  <Download className="h-3.5 w-3.5 text-[#64748B]" />
                 )}
-                <span>
-                  {hasDownloadedReviewFile
-                    ? "Tải lại tệp kiểm tra"
-                    : "Tải tệp kiểm tra"}
-                </span>
-              </Button>
-            ) : (
-              canShowDownloadButton && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={isDownloading || isSubmitting}
-                  onClick={() => void handleDownloadOriginal()}
-                  className="h-8 gap-1.5 text-xs"
-                >
-                  {isDownloading ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  ) : (
-                    <Download className="h-3.5 w-3.5" />
-                  )}
-                  <span>Tải tệp gốc</span>
-                </Button>
-              )
-            )}
-            <Button
-              ref={closeButtonRef}
-              type="button"
-              variant="ghost"
-              size="icon"
-              disabled={isSubmitting}
-              onClick={handleRequestClose}
-              aria-label="Đóng cửa sổ xem tài liệu"
-              className="h-8 w-8"
-            >
-              <X className="h-4 w-4" />
-            </Button>
-          </div>
-        </header>
+                <span className="hidden sm:inline">Tải tệp gốc</span>
+                <span className="sm:hidden">Tải tệp</span>
+              </button>
+            )
+          )}
+        </div>
+      </header>
 
-        {(downloadError || (isPdfPendingReview && reviewFileError)) && (
-          <div
-            role="alert"
-            className="border-b border-[#FECACA] bg-[#FEF2F2] px-4 py-2 text-xs text-[#B91C1C] sm:px-5"
-          >
-            {isPdfPendingReview && reviewFileError
-              ? reviewFileError
-              : downloadError}
-          </div>
-        )}
+      {(downloadError || (isPdfPendingReview && reviewFileError)) && (
+        <div
+          role="alert"
+          className="shrink-0 border-b border-[#FECACA] bg-[#FEF2F2] px-4 py-2 text-[12.5px] text-[#B91C1C] sm:px-5"
+        >
+          {isPdfPendingReview && reviewFileError ? reviewFileError : downloadError}
+        </div>
+      )}
 
-        {/* Body: Metadata + Preview */}
-        <div className="min-h-0 flex-1 overflow-y-auto lg:flex lg:overflow-hidden">
-          {/* Cột thông tin */}
-          <section
-            aria-label="Thông tin tài liệu"
-            className="border-b border-[#E2E8F0] bg-white p-4 lg:w-80 lg:shrink-0 lg:overflow-y-auto lg:border-r lg:border-b-0"
-          >
-            <h4 className="font-display text-xs font-semibold text-[#3B4D66]">
-              Thông tin tài liệu
-            </h4>
+      {/* Chuyển pane trên mobile (< lg) mà không unmount PDF viewer */}
+      <div className="flex shrink-0 border-b border-[#E2E8F0] bg-[#F8FAFC] px-3 lg:hidden">
+        <button
+          type="button"
+          onClick={() => setMobilePane("CONTENT")}
+          className={`relative px-3 py-2.5 text-[13px] font-semibold cursor-pointer ${
+            mobilePane === "CONTENT" ? "text-[#0E4DA4]" : "text-[#64748B]"
+          }`}
+        >
+          <span>Nội dung</span>
+          {mobilePane === "CONTENT" && (
+            <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-[2px] bg-[#0E4DA4]" />
+          )}
+        </button>
+        <button
+          type="button"
+          onClick={() => setMobilePane("INFO")}
+          className={`relative px-3 py-2.5 text-[13px] font-semibold cursor-pointer ${
+            mobilePane === "INFO" ? "text-[#0E4DA4]" : "text-[#64748B]"
+          }`}
+        >
+          <span>{request ? "Thông tin yêu cầu" : "Thông tin tài liệu"}</span>
+          {mobilePane === "INFO" && (
+            <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-[2px] bg-[#0E4DA4]" />
+          )}
+        </button>
+      </div>
 
-            {isDocumentLoading && !doc ? (
-              <div className="mt-4 flex items-center gap-2 text-xs text-[#64748B]">
-                <Loader2 className="h-4 w-4 animate-spin text-[#1D4ED8]" />
-                <span>Đang tải thông tin tài liệu...</span>
-              </div>
-            ) : !doc ? (
-              <div
-                role="alert"
-                className="mt-3 rounded-lg border border-[#FECACA] bg-[#FEF2F2] p-3 text-xs text-[#B91C1C]"
-              >
-                <p className="font-medium">Không có dữ liệu tài liệu</p>
+      {/* Thân chia 2 cột desktop (~72% trái nội dung, ~28% phải quyết định) */}
+      <div className="flex min-h-0 flex-1 flex-col lg:flex-row lg:overflow-hidden">
+        {/* Cột trái: Nội dung tài liệu */}
+        <section
+          aria-label="Nội dung tài liệu"
+          className={`min-h-0 flex-1 flex-col bg-[#F8FAFC] lg:flex lg:overflow-hidden ${
+            mobilePane === "CONTENT" ? "flex" : "hidden"
+          }`}
+        >
+          {isDocumentLoading && !doc ? (
+            <div className="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-[13px] text-[#64748B]">
+              <Loader2 className="h-5 w-5 animate-spin text-[#0E4DA4]" />
+              <span>Đang tải thông tin tài liệu…</span>
+            </div>
+          ) : !doc ? (
+            <div className="flex flex-1 items-center justify-center p-6">
+              <div className="max-w-md rounded-[8px] border border-[#E2E8F0] bg-white p-5 text-center text-[13px] text-[#475569]">
+                <AlertCircle className="mx-auto h-6 w-6 text-[#B91C1C]" />
+                <p className="mt-2 font-semibold text-[#0F172A]">
+                  Chưa thể mở nội dung tài liệu
+                </p>
                 <p className="mt-1 leading-relaxed">
                   {documentLoadError ||
-                    "Không tìm thấy dữ liệu chi tiết của tài liệu tương ứng với yêu cầu này."}
+                    "Không tìm thấy dữ liệu tài liệu để xác định định dạng tệp."}
                 </p>
-                <Button
+                <button
                   type="button"
-                  variant="outline"
-                  size="sm"
                   disabled={isDocumentLoading || isSubmitting}
                   onClick={onRetryLoadDocument}
-                  className="mt-2.5 h-7 gap-1.5 border-[#FCA5A5] bg-white px-2.5 text-xs text-[#B91C1C] hover:bg-[#FEF2F2]"
+                  className="mt-3 inline-flex h-8 items-center gap-1.5 rounded-[6px] border border-[#E2E8F0] bg-white px-3 text-[12.5px] font-medium text-[#0F172A] hover:bg-[#F8FAFC] cursor-pointer"
                 >
-                  <RefreshCw className="h-3 w-3" />
+                  <RefreshCw className="h-3.5 w-3.5" />
                   <span>Thử lại</span>
-                </Button>
+                </button>
               </div>
-            ) : (
-              <dl className="mt-3 space-y-3 text-xs">
-                <div>
-                  <dt className="text-[#64748B]">Tên tài liệu</dt>
-                  <dd className="mt-0.5 font-medium text-[#0F172A] break-words">
-                    {doc.title}
-                  </dd>
-                </div>
-
-                <div>
-                  <dt className="text-[#64748B]">Mô tả</dt>
-                  <dd className="mt-0.5 whitespace-pre-wrap text-[#334155] break-words">
-                    {normalizeDocumentDescription(doc.description) || "Không có mô tả."}
-                  </dd>
-                </div>
-
-                <div>
-                  <dt className="text-[#64748B]">Tên tệp</dt>
-                  <dd className="mt-0.5 font-mono text-[11px] text-[#0F172A] break-all">
-                    {doc.originalFilename}
-                  </dd>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <dt className="text-[#64748B]">Dung lượng</dt>
-                    <dd className="mt-0.5 font-medium text-[#0F172A]">
-                      {formatFileSize(doc.sizeBytes)}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="text-[#64748B]">Quyền tải</dt>
-                    <dd className="mt-0.5 font-medium text-[#0F172A]">
-                      {doc.allowDownload
-                        ? "Cho phép sinh viên tải"
-                        : "Không cho phép tải"}
-                    </dd>
-                  </div>
-                </div>
-
-                <div>
-                  <dt className="text-[#64748B]">
-                    {request ? "Người gửi" : "Người tải lên"}
-                  </dt>
-                  <dd className="mt-0.5 font-medium text-[#0F172A] break-words">
-                    {request?.requestedByName || doc.uploadedByName || "—"}
-                    {doc.uploadedByEmail && (
-                      <span className="block font-normal text-[11px] text-[#64748B]">
-                        {doc.uploadedByEmail}
-                      </span>
-                    )}
-                  </dd>
-                </div>
-
-                <div>
-                  <dt className="text-[#64748B]">
-                    {request ? "Ngày gửi yêu cầu" : "Ngày tải lên"}
-                  </dt>
-                  <dd className="mt-0.5 text-[#334155]">
-                    {formatDateTimeVi(request?.createdAt ?? doc.createdAt)}
-                  </dd>
-                </div>
-
-                <div>
-                  <dt className="text-[#64748B]">Trạng thái tài liệu</dt>
-                  <dd className="mt-1 flex flex-wrap gap-1.5">
-                    <DocumentLifecycleBadge status={doc.lifecycleStatus} />
-                    <DocumentProcessingBadge
-                      lifecycleStatus={doc.lifecycleStatus}
-                      ragStatus={doc.ragStatus}
-                    />
-                  </dd>
-                </div>
-              </dl>
-            )}
-          </section>
-
-          {/* Khung xem nội dung kiểm tra */}
-          <section
-            aria-label="Nội dung kiểm tra tài liệu"
-            className="flex min-h-[340px] flex-1 flex-col bg-[#F8FAFC] lg:min-h-0 lg:overflow-hidden"
-          >
-            {isDocumentLoading && !doc ? (
-              <div className="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-xs text-[#64748B]">
-                <Loader2 className="h-5 w-5 animate-spin text-[#1D4ED8]" />
-                <span>Đang tải thông tin kiểm tra...</span>
+            </div>
+          ) : isArchivedDoc ? (
+            <div className="flex flex-1 items-center justify-center p-6">
+              <div className="max-w-md rounded-[8px] border border-[#E2E8F0] bg-white p-5 text-center">
+                <FileText className="mx-auto h-7 w-7 text-[#64748B]" />
+                <h4 className="mt-2.5 text-[14px] font-semibold text-[#0F172A]">
+                  Tài liệu đã lưu trữ
+                </h4>
+                <p className="mt-1.5 text-[13px] leading-relaxed text-[#64748B]">
+                  Tài liệu này đã ngừng sử dụng nên hệ thống khóa thao tác mở nội dung và tải tệp gốc.
+                </p>
               </div>
-            ) : !doc ? (
+            </div>
+          ) : isStatusOnlyDoc ? (
+            <div className="flex flex-1 items-center justify-center p-6">
+              <div className="max-w-md rounded-[8px] border border-[#E2E8F0] bg-white p-5 text-center">
+                <FileText className="mx-auto h-7 w-7 text-[#64748B]" />
+                <h4 className="mt-2.5 text-[14px] font-semibold text-[#0F172A]">
+                  {doc.ragStatus === "PROCESSING"
+                    ? "Tài liệu đang được xử lý"
+                    : "Tài liệu gặp lỗi xử lý"}
+                </h4>
+                <p className="mt-1.5 text-[13px] leading-relaxed text-[#64748B]">
+                  {doc.ragStatus === "PROCESSING"
+                    ? "Trong trạng thái Đang xử lý, Tư vấn viên chỉ theo dõi trạng thái và thông tin tài liệu."
+                    : "Trong trạng thái Lỗi xử lý, Tư vấn viên chỉ theo dõi trạng thái chờ Quản trị viên xử lý lại."}
+                </p>
+              </div>
+            </div>
+          ) : isPdf ? (
+            isPreviewLoading ? (
+              <div className="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-[13px] text-[#64748B]">
+                <Loader2 className="h-5 w-5 animate-spin text-[#0E4DA4]" />
+                <span>Đang tải tệp PDF gốc…</span>
+              </div>
+            ) : activePreviewError ? (
               <div className="flex flex-1 items-center justify-center p-6">
-                <div className="max-w-md rounded-xl border border-[#E2E8F0] bg-white p-5 text-center text-xs text-[#475569]">
+                <div
+                  role="alert"
+                  className="max-w-md rounded-[8px] border border-[#FECACA] bg-white p-5 text-center text-[13px]"
+                >
                   <AlertCircle className="mx-auto h-6 w-6 text-[#B91C1C]" />
-                  <p className="mt-2 font-medium text-[#0F172A]">
-                    Chưa thể mở nội dung tài liệu
+                  <p className="mt-2 font-semibold text-[#0F172A]">
+                    Không thể hiển thị tệp PDF
                   </p>
-                  <p className="mt-1 leading-relaxed">
-                    {documentLoadError ||
-                      "Không tìm thấy dữ liệu tài liệu để xác định định dạng tệp."}
-                  </p>
-                </div>
-              </div>
-            ) : isArchivedDoc ? (
-              <div className="flex flex-1 items-center justify-center p-6">
-                <div className="max-w-md rounded-xl border border-[#E2E8F0] bg-white p-5 text-center">
-                  <FileText className="mx-auto h-7 w-7 text-[#64748B]" />
-                  <h4 className="mt-2.5 text-sm font-semibold text-[#0F172A]">
-                    Tài liệu đã ngừng sử dụng (Lưu trữ)
-                  </h4>
-                  <p className="mt-1.5 text-xs leading-relaxed text-[#475569]">
-                    Tài liệu này đã chuyển sang trạng thái Lưu trữ nên hệ thống đã khóa thao tác mở xem nội dung và tải tệp gốc.
-                  </p>
-                </div>
-              </div>
-            ) : isStatusOnlyDoc ? (
-              <div className="flex flex-1 items-center justify-center p-6">
-                <div className="max-w-md rounded-xl border border-[#E2E8F0] bg-white p-5 text-center">
-                  <FileText className="mx-auto h-7 w-7 text-[#64748B]" />
-                  <h4 className="mt-2.5 text-sm font-semibold text-[#0F172A]">
-                    {doc.ragStatus === "PROCESSING"
-                      ? "Tài liệu đang được xử lý RAG"
-                      : "Tài liệu xử lý RAG thất bại"}
-                  </h4>
-                  <p className="mt-1.5 text-xs leading-relaxed text-[#475569]">
-                    {doc.ragStatus === "PROCESSING"
-                      ? "Trong trạng thái Đang xử lý, Tư vấn viên chỉ theo dõi trạng thái và thông tin tài liệu. Chức năng mở nội dung và tải tệp đang được khóa."
-                      : "Trong trạng thái Xử lý thất bại, Tư vấn viên chỉ theo dõi trạng thái để chờ Quản trị viên xử lý lại. Chức năng mở nội dung và tải tệp đang được khóa."}
-                  </p>
-                </div>
-              </div>
-            ) : isPdf ? (
-              isPreviewLoading ? (
-                <div className="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-xs text-[#64748B]">
-                  <Loader2 className="h-5 w-5 animate-spin text-[#1D4ED8]" />
-                  <span>Đang tải tệp PDF gốc...</span>
-                </div>
-              ) : activePreviewError ? (
-                <div className="flex flex-1 items-center justify-center p-6">
-                  <div
-                    role="alert"
-                    className="max-w-md rounded-xl border border-[#FECACA] bg-[#FEF2F2] p-5 text-center text-xs text-[#B91C1C]"
-                  >
-                    <p className="font-medium">Không thể hiển thị tệp PDF</p>
-                    <p className="mt-1">{activePreviewError}</p>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => setPreviewRetryCount((c) => c + 1)}
-                      className="mt-3 h-8 gap-1.5 border-[#FCA5A5] bg-white text-xs text-[#B91C1C] hover:bg-[#FEF2F2]"
-                    >
-                      <RefreshCw className="h-3.5 w-3.5" />
-                      <span>Thử lại</span>
-                    </Button>
-                  </div>
-                </div>
-              ) : activePdfBytes ? (
-                <div className="min-h-0 flex-1 overflow-hidden">
-                  <PdfHighlightViewer
-                    key={previewTargetKey ?? doc.documentId}
-                    pdfBytes={activePdfBytes}
-                    hitChunks={EMPTY_HIT_CHUNKS}
-                    onRenderStateChange={handlePdfRenderStateChange}
-                    onRetry={() => setPreviewRetryCount((c) => c + 1)}
-                  />
-                </div>
-              ) : null
-            ) : isDocxPendingReview ? (
-              <div className="flex flex-1 items-center justify-center p-4 sm:p-6">
-                <div className="w-full max-w-md rounded-xl border border-[#E2E8F0] bg-white p-5 text-center shadow-xs">
-                  <FileText className="mx-auto h-7 w-7 text-[#1D4ED8]" />
-                  <h4 className="mt-2.5 text-sm font-semibold text-[#0F172A]">
-                    Kiểm tra nội dung tệp Word (.docx)
-                  </h4>
-                  <p className="mt-1.5 text-xs leading-relaxed text-[#475569]">
-                    Trình duyệt chưa hỗ trợ hiển thị trực tiếp tệp Word. Vui lòng
-                    tải tệp kiểm tra về máy để mở xem nội dung trước khi phê duyệt.
-                  </p>
-                  {!doc.allowDownload && (
-                    <p className="mt-1.5 text-[11px] text-[#64748B]">
-                      Quyền tải này chỉ phục vụ Quản trị viên xét duyệt; sinh viên
-                      vẫn không được phép tải tệp gốc.
+                  <p className="mt-1 text-[#B91C1C]">{activePreviewError}</p>
+                  {isPendingAddReview && (
+                    <p className="mt-2 text-[12px] text-[#64748B]">
+                      Chưa thể phê duyệt khi chưa xem được nội dung PDF. Bạn có thể thử tải lại hoặc từ chối kèm lý do.
                     </p>
                   )}
+                  <button
+                    type="button"
+                    onClick={() => setPreviewRetryCount((c) => c + 1)}
+                    className="mt-3 inline-flex h-8 items-center gap-1.5 rounded-[6px] border border-[#FECACA] bg-white px-3 text-[12.5px] font-medium text-[#B91C1C] hover:bg-[#FEF2F2] cursor-pointer"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" />
+                    <span>Thử lại</span>
+                  </button>
+                </div>
+              </div>
+            ) : activePdfBytes ? (
+              <div className="min-h-0 flex-1 overflow-hidden">
+                <PdfHighlightViewer
+                  key={previewTargetKey ?? doc.documentId}
+                  pdfBytes={activePdfBytes}
+                  hitChunks={EMPTY_HIT_CHUNKS}
+                  layoutVariant="document"
+                  onRenderStateChange={handlePdfRenderStateChange}
+                  onRetry={() => setPreviewRetryCount((c) => c + 1)}
+                />
+              </div>
+            ) : null
+          ) : isDocxPendingReview ? (
+            <div className="flex flex-1 items-center justify-center p-4 sm:p-6">
+              <div className="w-full max-w-lg rounded-[8px] border border-[#E2E8F0] bg-white p-6">
+                <div className="flex items-start gap-3">
+                  <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-[6px] bg-[#EFF6FF] text-[#0E4DA4]">
+                    <FileText className="h-5 w-5" />
+                  </span>
+                  <div>
+                    <h4 className="font-display text-[16px] font-bold text-[#0F172A]">
+                      Kiểm tra tệp Word (.docx) trước khi duyệt
+                    </h4>
+                    <p className="mt-1 text-[13px] leading-relaxed text-[#64748B]">
+                      Trình duyệt chưa hiển thị trực tiếp định dạng DOCX. Hãy thực hiện lần lượt hai bước dưới đây để bật nút Phê duyệt.
+                    </p>
+                  </div>
+                </div>
 
-                  {reviewFileError && (
-                    <div
-                      role="alert"
-                      className="mt-3 rounded-lg border border-[#FECACA] bg-[#FEF2F2] px-3 py-2 text-left text-xs text-[#B91C1C]"
-                    >
-                      {reviewFileError}
+                {reviewFileError && (
+                  <div
+                    role="alert"
+                    className="mt-4 rounded-[6px] border border-[#FECACA] bg-[#FEF2F2] px-3 py-2.5 text-[12.5px] text-[#B91C1C]"
+                  >
+                    {reviewFileError}
+                  </div>
+                )}
+
+                <div className="mt-5 space-y-3">
+                  {/* Bước 1 */}
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-[6px] border border-[#E2E8F0] bg-[#F8FAFC] p-3.5">
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[13px] font-semibold text-[#0F172A]">
+                        1. Tải tệp kiểm tra về máy
+                      </p>
+                      <p className="mt-0.5 truncate text-[12px] text-[#64748B]">
+                        {doc.originalFilename} · {formatFileSizeCompact(doc.sizeBytes)}
+                      </p>
                     </div>
-                  )}
-
-                  <div className="mt-4">
-                    <Button
+                    <button
                       type="button"
-                      variant={hasDownloadedReviewFile ? "outline" : "default"}
-                      size="sm"
                       disabled={isDownloadingReviewFile || isSubmitting}
                       onClick={() => void handleDownloadReviewFile()}
-                      className="gap-1.5 text-xs"
+                      className={
+                        hasDownloadedReviewFile
+                          ? DOC_BTN_MODAL_SECONDARY
+                          : DOC_BTN_MODAL_PRIMARY
+                      }
                     >
                       {isDownloadingReviewFile ? (
                         <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -1159,19 +1105,21 @@ function DocumentReviewModalContent({
                         <Download className="h-3.5 w-3.5" />
                       )}
                       <span>
-                        {hasDownloadedReviewFile
-                          ? "Tải lại tệp kiểm tra"
-                          : "Tải tệp để kiểm tra"}
+                        {hasDownloadedReviewFile ? "Tải lại tệp" : "Tải tệp kiểm tra"}
                       </span>
-                    </Button>
+                    </button>
                   </div>
 
+                  {/* Bước 2 */}
                   <label
                     htmlFor="confirm-docx-content-reviewed"
-                    className={`mt-4 flex items-start gap-2.5 rounded-lg border p-3 text-left text-xs transition-colors ${
-                      !invalidDescription && hasDownloadedReviewFile && !isDownloadingReviewFile && !isSubmitting
-                        ? "cursor-pointer border-[#CBD5E1] bg-[#F8FAFC] text-[#0F172A]"
-                        : "cursor-not-allowed border-[#E2E8F0] bg-[#F8FAFC]/60 text-[#94A3B8]"
+                    className={`flex items-start gap-3 rounded-[6px] border p-3.5 text-[13px] transition-colors ${
+                      !invalidDescription &&
+                      hasDownloadedReviewFile &&
+                      !isDownloadingReviewFile &&
+                      !isSubmitting
+                        ? "cursor-pointer border-[#0E4DA4]/40 bg-white text-[#0F172A]"
+                        : "cursor-not-allowed border-[#E2E8F0] bg-[#F8FAFC] text-[#94A3B8]"
                     }`}
                   >
                     <input
@@ -1187,147 +1135,304 @@ function DocumentReviewModalContent({
                       onChange={(e) =>
                         setHasConfirmedDocxReview(e.target.checked)
                       }
-                      className="mt-0.5 h-4 w-4 shrink-0 rounded border-[#CBD5E1] accent-[#1D4ED8] disabled:cursor-not-allowed"
+                      className="mt-0.5 h-4 w-4 shrink-0 rounded border-[#CBD5E1] accent-[#0E4DA4] disabled:cursor-not-allowed"
                     />
                     <span className="leading-relaxed">
-                      <span className="block font-medium">
-                        Tôi đã mở và kiểm tra nội dung tệp Word này
+                      <span className="block font-semibold">
+                        2. Tôi đã mở và kiểm tra nội dung tệp Word này
                       </span>
-                      <span className="text-[11px] text-[#64748B]">
+                      <span className="mt-0.5 block text-[12px] text-[#64748B]">
                         {invalidDescription
-                          ? "Chưa thể phê duyệt do mô tả không hợp lệ."
+                          ? "Không thể phê duyệt do mô tả tài liệu không hợp lệ."
                           : hasDownloadedReviewFile
-                          ? "Tích xác nhận sau khi đã kiểm tra để bật nút Phê duyệt."
-                          : "Cần tải tệp kiểm tra về máy trước khi tích xác nhận."}
+                            ? "Tích chọn sau khi kiểm tra xong để bật nút Phê duyệt."
+                            : "Hoàn tất Bước 1 trước khi tích xác nhận."}
                       </span>
                     </span>
                   </label>
                 </div>
               </div>
-            ) : doc.ragStatus !== "READY" ? (
-              <div className="flex flex-1 items-center justify-center p-6">
-                <div className="max-w-md rounded-xl border border-[#E2E8F0] bg-white p-5 text-center">
-                  <FileText className="mx-auto h-7 w-7 text-[#64748B]" />
-                  <h4 className="mt-2.5 text-sm font-semibold text-[#0F172A]">
-                    Chưa hỗ trợ xem trực tiếp tệp Word (.docx)
-                  </h4>
-                  <p className="mt-1.5 text-xs leading-relaxed text-[#475569]">
-                    {doc.ragStatus === "PROCESSING"
-                      ? "Tài liệu Word (.docx) chưa hoàn tất trích xuất nội dung nên chưa thể hiển thị trực tiếp trong luồng này."
-                      : doc.ragStatus === "FAILED"
-                        ? "Quá trình trích xuất nội dung của tài liệu Word (.docx) gặp lỗi nên chưa có bản xem trước trực tiếp."
-                        : "Tài liệu Word (.docx) chưa qua bước trích xuất nội dung nên chưa hỗ trợ xem trực tiếp trong luồng này."}
-                  </p>
-                  <p className="mt-2 text-[11px] text-[#64748B]">
-                    Bạn vẫn có thể xem thông tin tài liệu ở khung bên cạnh.
-                  </p>
-                </div>
+            </div>
+          ) : doc.ragStatus !== "READY" ? (
+            <div className="flex flex-1 items-center justify-center p-6">
+              <div className="max-w-md rounded-[8px] border border-[#E2E8F0] bg-white p-5 text-center">
+                <FileText className="mx-auto h-7 w-7 text-[#64748B]" />
+                <h4 className="mt-2.5 text-[14px] font-semibold text-[#0F172A]">
+                  Chưa có bản xem trước cho tệp Word (.docx)
+                </h4>
+                <p className="mt-1.5 text-[13px] leading-relaxed text-[#64748B]">
+                  {doc.ragStatus === "PROCESSING"
+                    ? "Tài liệu Word (.docx) chưa hoàn tất trích xuất nội dung."
+                    : doc.ragStatus === "FAILED"
+                      ? "Quá trình trích xuất nội dung của tài liệu Word (.docx) gặp lỗi."
+                      : "Tài liệu Word (.docx) chưa qua bước trích xuất nội dung."}
+                </p>
               </div>
-            ) : isPreviewLoading ? (
-              <div className="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-xs text-[#64748B]">
-                <Loader2 className="h-5 w-5 animate-spin text-[#1D4ED8]" />
-                <span>Đang tải nội dung tài liệu...</span>
-              </div>
-            ) : activePreviewError ? (
-              <div className="flex flex-1 items-center justify-center p-6">
-                <div
-                  role="alert"
-                  className="max-w-md rounded-xl border border-[#FECACA] bg-[#FEF2F2] p-5 text-center text-xs text-[#B91C1C]"
-                >
-                  <p className="font-medium">Không thể tải nội dung</p>
-                  <p className="mt-1">{activePreviewError}</p>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setPreviewRetryCount((c) => c + 1)}
-                    className="mt-3 h-8 gap-1.5 border-[#FCA5A5] bg-white text-xs text-[#B91C1C] hover:bg-[#FEF2F2]"
-                  >
-                    <RefreshCw className="h-3.5 w-3.5" />
-                    <span>Thử lại</span>
-                  </Button>
-                </div>
-              </div>
-            ) : !activeMarkdownContent?.trim() ? (
-              <div className="flex flex-1 items-center justify-center p-6">
-                <div className="max-w-md rounded-xl border border-[#E2E8F0] bg-white p-5 text-center text-xs text-[#475569]">
-                  <p className="font-medium text-[#0F172A]">
-                    Chưa có nội dung trích xuất để hiển thị
-                  </p>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setPreviewRetryCount((c) => c + 1)}
-                    className="mt-3 h-8 gap-1.5 text-xs"
-                  >
-                    <RefreshCw className="h-3.5 w-3.5" />
-                    <span>Thử lại</span>
-                  </Button>
-                </div>
-              </div>
-            ) : (
-              <div className="min-h-0 flex-1 overflow-y-auto bg-white px-5 py-4 sm:px-6">
-                <div className="mx-auto max-w-3xl text-sm break-words">
-                  <ReactMarkdown
-                    remarkPlugins={[remarkGfm]}
-                    components={markdownComponents}
-                  >
-                    {activeMarkdownContent}
-                  </ReactMarkdown>
-                </div>
-              </div>
-            )}
-          </section>
-        </div>
-
-        {/* Footer */}
-        {canReviewDecision ? (
-          <footer className="border-t border-[var(--border-card-flat)] bg-[var(--surface-subtle)] px-6 py-4">
-            {!isRejectFormOpen && decisionError && (
+            </div>
+          ) : isPreviewLoading ? (
+            <div className="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-[13px] text-[#64748B]">
+              <Loader2 className="h-5 w-5 animate-spin text-[#0E4DA4]" />
+              <span>Đang tải nội dung tài liệu…</span>
+            </div>
+          ) : activePreviewError ? (
+            <div className="flex flex-1 items-center justify-center p-6">
               <div
                 role="alert"
-                className="mb-3 rounded-[var(--radius-sm)] border border-[var(--status-error-fg)]/35 bg-[var(--status-error-bg)] px-3.5 py-2 text-[13px] font-medium text-[var(--status-error-fg)]"
+                className="max-w-md rounded-[8px] border border-[#FECACA] bg-white p-5 text-center text-[13px]"
               >
-                {decisionError}
+                <p className="font-semibold text-[#0F172A]">Không thể tải nội dung</p>
+                <p className="mt-1 text-[#B91C1C]">{activePreviewError}</p>
+                <button
+                  type="button"
+                  onClick={() => setPreviewRetryCount((c) => c + 1)}
+                  className="mt-3 inline-flex h-8 items-center gap-1.5 rounded-[6px] border border-[#FECACA] bg-white px-3 text-[12.5px] font-medium text-[#B91C1C] hover:bg-[#FEF2F2] cursor-pointer"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" />
+                  <span>Thử lại</span>
+                </button>
               </div>
-            )}
+            </div>
+          ) : !activeMarkdownContent?.trim() ? (
+            <div className="flex flex-1 items-center justify-center p-6">
+              <div className="max-w-md rounded-[8px] border border-[#E2E8F0] bg-white p-5 text-center text-[13px] text-[#64748B]">
+                <p className="font-semibold text-[#0F172A]">
+                  Chưa có nội dung trích xuất để hiển thị
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setPreviewRetryCount((c) => c + 1)}
+                  className="mt-3 inline-flex h-8 items-center gap-1.5 rounded-[6px] border border-[#E2E8F0] bg-white px-3 text-[12.5px] font-medium text-[#0F172A] hover:bg-[#F8FAFC] cursor-pointer"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" />
+                  <span>Thử lại</span>
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="doc-thin-scrollbar min-h-0 flex-1 overflow-y-auto bg-white px-5 py-5 sm:px-8">
+              <div className="mx-auto max-w-3xl text-[14.5px] leading-relaxed break-words">
+                <ReactMarkdown
+                  remarkPlugins={[remarkGfm]}
+                  components={markdownComponents}
+                >
+                  {activeMarkdownContent}
+                </ReactMarkdown>
+              </div>
+            </div>
+          )}
+        </section>
 
-            {isRejectFormOpen ? (
-              <form onSubmit={handleRejectSubmit} className="space-y-3">
-                {activeRejectError && (
-                  <div
-                    role="alert"
-                    className="rounded-[var(--radius-sm)] border border-[var(--status-error-fg)]/35 bg-[var(--status-error-bg)] px-3.5 py-2 text-[13px] font-medium text-[var(--status-error-fg)]"
-                  >
-                    {activeRejectError}
+        {/* Cột phải: Thông tin yêu cầu & Quyết định (~28%, 380-408px trên desktop) */}
+        <aside
+          aria-label="Thông tin và quyết định xét duyệt"
+          className={`min-h-0 flex-col border-t border-[#E2E8F0] bg-white lg:flex lg:w-[392px] xl:w-[408px] lg:shrink-0 lg:border-t-0 lg:border-l ${
+            mobilePane === "INFO" ? "flex flex-1 lg:flex-none" : "hidden"
+          }`}
+        >
+          <div className="doc-thin-scrollbar min-h-0 flex-1 overflow-y-auto px-5 py-4">
+            {isDocumentLoading && !doc ? (
+              <div className="flex items-center gap-2 text-[13px] text-[#64748B]">
+                <Loader2 className="h-4 w-4 animate-spin text-[#0E4DA4]" />
+                <span>Đang tải thông tin…</span>
+              </div>
+            ) : !doc ? (
+              <div
+                role="alert"
+                className="rounded-[6px] border border-[#FECACA] bg-[#FEF2F2] p-3.5 text-[13px] text-[#B91C1C]"
+              >
+                <p className="font-semibold">Không có dữ liệu tài liệu</p>
+                <p className="mt-1">
+                  {documentLoadError ||
+                    "Không tìm thấy dữ liệu chi tiết tương ứng với yêu cầu này."}
+                </p>
+                <button
+                  type="button"
+                  disabled={isDocumentLoading || isSubmitting}
+                  onClick={onRetryLoadDocument}
+                  className="mt-2.5 inline-flex h-8 items-center gap-1.5 rounded-[6px] border border-[#FECACA] bg-white px-2.5 text-[12px] font-medium text-[#B91C1C] cursor-pointer"
+                >
+                  <RefreshCw className="h-3 w-3" />
+                  <span>Thử lại</span>
+                </button>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {/* Ngữ cảnh yêu cầu / trạng thái gọn */}
+                <div className="flex flex-wrap items-center gap-2">
+                  {request ? (
+                    <>
+                      <DocumentRequestTypeBadge type={request.requestType} />
+                      <DocumentRequestStatusBadge status={request.status} />
+                    </>
+                  ) : (
+                    <DocumentUnifiedStatusBadge
+                      lifecycleStatus={doc.lifecycleStatus}
+                      ragStatus={doc.ragStatus}
+                    />
+                  )}
+                </div>
+
+                {/* Tên tài liệu (chỉ hiện 1 lần ở cột quyết định) */}
+                <div>
+                  <h2 className="font-display text-[17px] font-semibold leading-snug text-[#0F172A] [overflow-wrap:anywhere]">
+                    {topTitleDoc}
+                  </h2>
+                </div>
+
+                {/* Metadata */}
+                <dl className="divide-y divide-[#F1F5F9] border-t border-[#E2E8F0] text-[13px]">
+                  {request && (
+                    <div className="py-2.5">
+                      <dt className="text-[12px] font-medium text-[#64748B]">
+                        Trạng thái tài liệu
+                      </dt>
+                      <dd className="mt-1">
+                        <DocumentUnifiedStatusBadge
+                          lifecycleStatus={doc.lifecycleStatus}
+                          ragStatus={doc.ragStatus}
+                        />
+                      </dd>
+                    </div>
+                  )}
+                  <div className="py-2.5">
+                    <dt className="text-[12px] font-medium text-[#64748B]">
+                      {request ? "Người gửi yêu cầu" : "Người tải lên"}
+                    </dt>
+                    <dd className="mt-0.5 font-medium text-[#0F172A] [overflow-wrap:anywhere]">
+                      {request?.requestedByName || doc.uploadedByName || "—"}
+                      {doc.uploadedByEmail && (
+                        <span className="block text-[12px] font-normal text-[#64748B] break-all">
+                          {doc.uploadedByEmail}
+                        </span>
+                      )}
+                    </dd>
+                  </div>
+
+                  <div className="py-2.5">
+                    <dt className="text-[12px] font-medium text-[#64748B]">
+                      {request ? "Ngày gửi yêu cầu" : "Ngày tạo"}
+                    </dt>
+                    <dd className="mt-0.5 font-medium text-[#0F172A] tabular-nums">
+                      {formatDateTimeVi(request?.createdAt ?? doc.createdAt)}
+                    </dd>
+                  </div>
+
+                  <div className="py-2.5">
+                    <dt className="text-[12px] font-medium text-[#64748B]">
+                      Quyền tải tệp gốc
+                    </dt>
+                    <dd className="mt-0.5 font-medium text-[#0F172A]">
+                      {doc.allowDownload
+                        ? "Cho phép sinh viên tải tệp gốc"
+                        : "Hạn chế tải tệp gốc"}
+                    </dd>
+                  </div>
+
+                  <div className="py-2.5">
+                    <dt className="text-[12px] font-medium text-[#64748B]">Mô tả</dt>
+                    <dd className="mt-1 whitespace-pre-wrap leading-relaxed text-[#334155] [overflow-wrap:anywhere]">
+                      {normalizeDocumentDescription(doc.description) || "Chưa có mô tả."}
+                    </dd>
+                  </div>
+                </dl>
+
+                {/* Hậu quả quyết định */}
+                {isPendingDeleteReview && (
+                  <div className="rounded-[6px] border border-[#FECACA] bg-[#FEF2F2] p-3.5 text-[12.5px] text-[#7F1D1D]">
+                    <div className="flex items-start gap-2">
+                      <AlertTriangle
+                        className="mt-0.5 h-4 w-4 shrink-0 text-[#B91C1C]"
+                        aria-hidden="true"
+                      />
+                      <div className="space-y-1.5">
+                        <p className="font-semibold text-[#991B1B]">
+                          Hậu quả khi phê duyệt ngừng sử dụng
+                        </p>
+                        <ul className="list-disc space-y-1 pl-4 leading-relaxed">
+                          <li>Ngừng phục vụ Chatbot AI và gỡ dữ liệu khỏi chỉ mục tìm kiếm.</li>
+                          <li>Ngừng xem trước và tải tệp gốc từ kho tài liệu.</li>
+                          <li>Vẫn giữ thông tin nguồn cũ trong các hội thoại trước đó.</li>
+                          <li>Trạng thái Đã lưu trữ không thể khôi phục lại.</li>
+                        </ul>
+                      </div>
+                    </div>
                   </div>
                 )}
 
-                <div>
-                  <label
-                    htmlFor="document-reject-reason"
-                    className="mb-1.5 block text-[13px] font-semibold text-[var(--ink-950)]"
+                {isPendingAddReview && approvalConsequenceNote && (
+                  <div
+                    className={`rounded-[6px] border p-3 text-[12.5px] leading-relaxed ${
+                      invalidDescription ||
+                      activePreviewError ||
+                      pdfRenderState?.renderError ||
+                      reviewFileError
+                        ? "border-[#FECACA] bg-[#FEF2F2] text-[#991B1B]"
+                        : "border-[#E2E8F0] bg-[#F8FAFC] text-[#475569]"
+                    }`}
                   >
-                    Lý do từ chối <span className="text-[var(--status-error-fg)]">*</span>
-                  </label>
-                  <textarea
-                    id="document-reject-reason"
-                    ref={rejectTextareaRef}
-                    rows={2}
-                    disabled={isSubmitting}
-                    value={rejectionReason}
-                    onChange={(e) => {
-                      setRejectionReason(e.target.value);
-                      if (localRejectError) setLocalRejectError(null);
-                      onClearDecisionError?.();
-                    }}
-                    placeholder="Nhập lý do để Tư vấn viên nắm rõ và điều chỉnh..."
-                    className={DOC_MODAL_TEXTAREA}
-                  />
-                </div>
+                    {approvalConsequenceNote}
+                  </div>
+                )}
 
-                <div className="flex flex-wrap items-center justify-end gap-2">
+                {/* Form nhập lý do từ chối ngay trong panel phải */}
+                {canReviewDecision && isRejectFormOpen && (
+                  <form
+                    id="review-reject-form"
+                    onSubmit={handleRejectSubmit}
+                    className="space-y-2.5 rounded-[6px] border border-[#FECACA] bg-[#FEF2F2]/40 p-3.5"
+                  >
+                    {activeRejectError && (
+                      <div
+                        role="alert"
+                        className="rounded-[5px] border border-[#FECACA] bg-[#FEF2F2] px-3 py-2 text-[12.5px] font-medium text-[#B91C1C]"
+                      >
+                        {activeRejectError}
+                      </div>
+                    )}
+
+                    <div>
+                      <label
+                        htmlFor="document-reject-reason"
+                        className="mb-1.5 block text-[13px] font-semibold text-[#0F172A]"
+                      >
+                        Lý do từ chối <span className="text-[#B91C1C]">*</span>
+                      </label>
+                      <textarea
+                        id="document-reject-reason"
+                        ref={rejectTextareaRef}
+                        rows={3}
+                        disabled={isSubmitting}
+                        value={rejectionReason}
+                        onChange={(e) => {
+                          setRejectionReason(e.target.value);
+                          if (localRejectError) setLocalRejectError(null);
+                          onClearDecisionError?.();
+                        }}
+                        placeholder="Nhập lý do để Tư vấn viên nắm rõ và điều chỉnh…"
+                        className={DOC_MODAL_TEXTAREA}
+                      />
+                    </div>
+                  </form>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Thanh hành động bám đáy panel (Desktop) */}
+          {canReviewDecision ? (
+            <footer className="hidden shrink-0 border-t border-[#E2E8F0] bg-[#F8FAFC] px-5 py-3.5 lg:block">
+              {pdfConfirmation}
+              {!isRejectFormOpen && decisionError && (
+                <div
+                  role="alert"
+                  className="mb-3 rounded-[6px] border border-[#FECACA] bg-[#FEF2F2] px-3 py-2 text-[12.5px] font-medium text-[#B91C1C]"
+                >
+                  {decisionError}
+                </div>
+              )}
+
+              {isRejectFormOpen ? (
+                <div className="flex items-center justify-end gap-2">
                   <button
                     type="button"
                     disabled={isSubmitting}
@@ -1342,6 +1447,7 @@ function DocumentReviewModalContent({
                   </button>
                   <button
                     type="submit"
+                    form="review-reject-form"
                     disabled={isSubmitting}
                     className={DOC_BTN_MODAL_DANGER}
                   >
@@ -1351,19 +1457,8 @@ function DocumentReviewModalContent({
                     <span>Xác nhận từ chối</span>
                   </button>
                 </div>
-              </form>
-            ) : (
-              <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
-                <p className={`text-[12.5px] ${invalidDescription ? "text-[var(--status-error-fg)]" : "text-[var(--ink-subtle)]"}`}>{approvalFooterHint}</p>
-                <div className="flex flex-wrap items-center justify-end gap-2 shrink-0">
-                  <button
-                    type="button"
-                    disabled={isSubmitting}
-                    onClick={handleRequestClose}
-                    className={DOC_BTN_MODAL_SECONDARY}
-                  >
-                    Đóng
-                  </button>
+              ) : (
+                <div className="flex items-center justify-end gap-2">
                   <button
                     type="button"
                     disabled={isSubmitting || isDocumentLoading}
@@ -1377,40 +1472,148 @@ function DocumentReviewModalContent({
                     type="button"
                     disabled={!canApprove}
                     onClick={handleApproveClick}
-                    className={DOC_BTN_MODAL_PRIMARY}
+                    className={
+                      isPendingDeleteReview
+                        ? DOC_BTN_MODAL_DANGER
+                        : DOC_BTN_MODAL_PRIMARY
+                    }
                   >
                     {submittingAction === "APPROVE" ? (
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : isPendingDeleteReview ? (
+                      <Archive className="h-3.5 w-3.5" />
                     ) : (
                       <Check className="h-3.5 w-3.5" />
                     )}
-                    <span>Phê duyệt</span>
+                    <span>
+                      {isPendingDeleteReview
+                        ? "Phê duyệt ngừng sử dụng"
+                        : "Phê duyệt"}
+                    </span>
                   </button>
                 </div>
-              </div>
-            )}
-          </footer>
-        ) : (
-          <footer className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-[var(--border-card-flat)] bg-[var(--surface-subtle)] px-6 py-4">
-            {onRequestDiscontinuation && (
+              )}
+            </footer>
+          ) : (
+            <footer className="hidden shrink-0 items-center justify-end gap-2 border-t border-[#E2E8F0] bg-[#F8FAFC] px-5 py-3.5 lg:flex">
+              {onRequestDiscontinuation && (
+                <button
+                  type="button"
+                  onClick={onRequestDiscontinuation}
+                  className={DOC_BTN_MODAL_REJECT_OUTLINE}
+                >
+                  Đề nghị ngừng sử dụng
+                </button>
+              )}
               <button
                 type="button"
-                onClick={onRequestDiscontinuation}
+                onClick={handleRequestClose}
+                className={DOC_BTN_MODAL_SECONDARY}
+              >
+                Đóng
+              </button>
+            </footer>
+          )}
+        </aside>
+      </div>
+
+      {/* Thanh hành động bám đáy cho Mobile (< lg) để quyết định luôn dễ chạm khi đọc PDF */}
+      {canReviewDecision ? (
+        <footer className="shrink-0 border-t border-[#E2E8F0] bg-white px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:hidden">
+          {pdfConfirmation}
+          {!isRejectFormOpen && decisionError && (
+            <div
+              role="alert"
+              className="mb-2.5 rounded-[6px] border border-[#FECACA] bg-[#FEF2F2] px-3 py-2 text-[12.5px] font-medium text-[#B91C1C]"
+            >
+              {decisionError}
+            </div>
+          )}
+
+          {isRejectFormOpen ? (
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                disabled={isSubmitting}
+                onClick={() => {
+                  setIsRejectFormOpen(false);
+                  setLocalRejectError(null);
+                  onClearDecisionError?.();
+                }}
+                className={`${DOC_BTN_MODAL_SECONDARY} flex-1`}
+              >
+                Quay lại
+              </button>
+              <button
+                type="submit"
+                form="review-reject-form"
+                disabled={isSubmitting}
+                className={`${DOC_BTN_MODAL_DANGER} flex-1`}
+              >
+                {submittingAction === "REJECT" && (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                )}
+                <span>Xác nhận từ chối</span>
+              </button>
+            </div>
+          ) : (
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                disabled={isSubmitting || isDocumentLoading}
+                onClick={handleOpenRejectForm}
                 className={DOC_BTN_MODAL_REJECT_OUTLINE}
               >
-                Đề nghị ngừng sử dụng
+                <X className="h-3.5 w-3.5" />
+                <span>Từ chối</span>
               </button>
-            )}
+              <button
+                type="button"
+                disabled={!canApprove}
+                onClick={handleApproveClick}
+                className={`${
+                  isPendingDeleteReview
+                    ? DOC_BTN_MODAL_DANGER
+                    : DOC_BTN_MODAL_PRIMARY
+                } flex-1`}
+              >
+                {submittingAction === "APPROVE" ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : isPendingDeleteReview ? (
+                  <Archive className="h-3.5 w-3.5" />
+                ) : (
+                  <Check className="h-3.5 w-3.5" />
+                )}
+                <span>
+                  {isPendingDeleteReview
+                    ? "Phê duyệt ngừng sử dụng"
+                    : "Phê duyệt"}
+                </span>
+              </button>
+            </div>
+          )}
+        </footer>
+      ) : (
+        <footer className="flex shrink-0 items-center justify-end gap-2 border-t border-[#E2E8F0] bg-white px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:hidden">
+          {onRequestDiscontinuation && (
             <button
               type="button"
-              onClick={handleRequestClose}
-              className={DOC_BTN_MODAL_SECONDARY}
+              onClick={onRequestDiscontinuation}
+              className={DOC_BTN_MODAL_REJECT_OUTLINE}
             >
-              Đóng
+              Đề nghị ngừng sử dụng
             </button>
-          </footer>
-        )}
-      </div>
-    </div>
+          )}
+          <button
+            type="button"
+            onClick={handleRequestClose}
+            className={DOC_BTN_MODAL_SECONDARY}
+          >
+            Đóng
+          </button>
+        </footer>
+      )}
+    </div>,
+    window.document.body
   );
 }

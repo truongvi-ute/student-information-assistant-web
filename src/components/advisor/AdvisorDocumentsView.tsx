@@ -1,47 +1,35 @@
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useRouter } from "next/router";
-import { DocumentOrganizationControls } from "@/components/documents/DocumentOrganizationControls";
 import {
-  DocumentFolderAssignButton,
-  DocumentFolderBadges,
-  DocumentSelectAllCheckbox,
-  DocumentSelection,
-} from "@/components/documents/DocumentFolderActions";
-import { DocumentBulkActionBar } from "@/components/documents/DocumentBulkActionBar";
-import { useDocumentWorkspace } from "@/contexts/DocumentWorkspaceContext";
-import { Fragment, useState, useMemo, useEffect, useCallback, useRef, useId } from "react";
-import { motion, useReducedMotion } from "framer-motion";
-import {
-  Upload,
-  ShieldAlert,
-  CheckCircle2,
-  X,
-  Loader2,
   AlertCircle,
-  RefreshCw,
+  Ban,
+  CheckCircle2,
   ChevronDown,
+  Download,
+  Edit2,
+  Eye,
+  FolderPlus,
+  Loader2,
   Lock,
-  MoreHorizontal,
+  Menu,
+  Plus,
+  RefreshCw,
+  Send,
+  ShieldAlert,
+  Trash2,
+  X,
 } from "@/components/icons/hugeicons";
 import { useAuth } from "@/contexts/AuthContext";
-import { DocumentUploadModal } from "@/components/documents/DocumentUploadModal";
-import { DocumentUpdateRequestModal } from "@/components/documents/DocumentUpdateRequestModal";
-import { DocumentDeleteRequestModal } from "@/components/documents/DocumentDeleteRequestModal";
-import { DocumentReviewModal } from "@/components/documents/DocumentReviewModal";
-import {
-  DocumentPipelineBar,
-  matchesDocumentStageFilter,
-  type DocumentStageFilter,
-} from "@/components/documents/DocumentPipelineBar";
-import {
-  DocumentFormatBadge,
-  DocumentRequestStatusBadge,
-  DocumentRequestTypeBadge,
-  DocumentUnifiedStatusBadge,
-  formatDateTimeVi,
-  formatDateVi,
-  isTitleDuplicateOfFilename,
-  summarizeDocumentRequests,
-} from "@/components/documents/DocumentStatusBadges";
+import { useAppLayout } from "@/layouts/AppLayout";
+import { useDocumentWorkspace } from "@/contexts/DocumentWorkspaceContext";
+import { useDocumentSync } from "@/hooks/useDocumentSync";
 import { documentService } from "@/services/document.service";
 import { ApiClientError } from "@/lib/api/api-error";
 import type {
@@ -50,22 +38,63 @@ import type {
   DocumentRagRequestResponse,
   DocumentUploadResponse,
 } from "@/types/document";
+import { isRemovedDraft, matchesDocumentOwnerPure } from "@/validations/document.v3-helpers";
+import { hasDocumentMetadataChanges, validateDocumentDescription } from "@/validations/document.validation";
+import { DocumentNotifications } from "@/components/documents/DocumentNotifications";
+import { DocumentOrganizationControls } from "@/components/documents/DocumentOrganizationControls";
+import { DocumentFolderBreadcrumb } from "@/components/documents/DocumentFolderBreadcrumb";
+import { DocumentTableSkeleton } from "@/components/documents/DocumentTableSkeleton";
 import {
-  formatFileSize,
-  normalizeOptionalDescription,
-  validateDocumentDescription,
-} from "@/validations/document.validation";
+  DocumentFolderBadges,
+  FolderAssignSheet,
+} from "@/components/documents/DocumentFolderActions";
 import {
+  DocumentMobileSelectionBar,
+  DocumentRowSelectSlot,
+  DocumentTableSelectionHeader,
+} from "@/components/documents/DocumentSelectionControls";
+import { DocumentBulkActionBar } from "@/components/documents/DocumentBulkActionBar";
+import { DocumentUploadModal } from "@/components/documents/DocumentUploadModal";
+import { DocumentUpdateRequestModal } from "@/components/documents/DocumentUpdateRequestModal";
+import { DocumentDeleteRequestModal } from "@/components/documents/DocumentDeleteRequestModal";
+import { DocumentReviewModal } from "@/components/documents/DocumentReviewModal";
+import { FloatingPopover } from "@/components/documents/FloatingPopover";
+import { DocumentQuickInfoDrawer } from "@/components/documents/DocumentQuickInfoDrawer";
+import {
+  DocumentRowActionsMenu,
+  type DocumentRowActionItem,
+} from "@/components/documents/DocumentRowActionsMenu";
+import {
+  matchesDocumentStageFilter,
+  type DocumentStageFilter,
+} from "@/components/documents/DocumentPipelineBar";
+import {
+  DEFAULT_DOCUMENT_EXTRA_FILTERS,
+  applyDocumentExtraFilters,
+  findDuplicateDocumentTitles,
+  type DocumentExtraFilters,
+} from "@/components/documents/documentFilters";
+import {
+  DocumentRequestStatusBadge,
+  DocumentRequestTypeBadge,
+  DocumentUnifiedStatusBadge,
+  formatDateTimeVi,
+  formatDateVi,
+  formatDistinguishingFilename,
+  formatFileSizeCompact,
+  isPdfDocument,
+  summarizeDocumentRequests,
+} from "@/components/documents/DocumentStatusBadges";
+import {
+  DOC_BTN_COMPACT_PRIMARY,
   DOC_BTN_HEADER_PRIMARY,
-  DOC_BTN_HEADER_SECONDARY,
-  DOC_BTN_MOBILE_MODIFIER,
+  DOC_BTN_ICON_ONLY,
   DOC_BTN_MODAL_PRIMARY,
   DOC_BTN_MODAL_SECONDARY,
+  DOC_BTN_ROW_ACTION_PRIMARY,
   DOC_BTN_ROW_NEUTRAL,
-  DOC_CARD_SURFACE,
   DOC_EMPTY_STATE_CARD,
   DOC_ERROR_STATE_CARD,
-  DOC_MOBILE_CARD,
   DOC_MODAL_BODY,
   DOC_MODAL_CLOSE_BTN,
   DOC_MODAL_FOOTER,
@@ -76,116 +105,90 @@ import {
   DOC_TABLE_HEAD,
   DOC_TABLE_HEAD_CELL,
   DOC_TABLE_ROW,
+  DOC_TABLE_ROW_SELECTED,
 } from "@/components/documents/documentTableStyles";
 
 const REQUEST_TYPE_SHORT_LABELS: Record<DocumentRagRequestResponse["requestType"], string> = {
   ADD: "Thêm mới",
   UPDATE: "Cập nhật",
-  DELETE: "Ngừng dùng",
+  DELETE: "Ngừng sử dụng",
 };
 
-const REQUEST_TYPE_LABELS = {
-  ADD: "Thêm mới",
-  UPDATE: "Cập nhật",
-  DELETE: "Đề nghị ngừng sử dụng",
-};
-
-function isActiveReadyDocument(doc: DocumentItem) {
-  return doc.lifecycleStatus === "ACTIVE" && doc.ragStatus === "READY";
-}
-
-function DraftActionsMenu({
-  title,
-  secondaryLabel,
-  onSecondaryAction,
-  onDelete,
+function ReviewResult({
+  request,
+  onOpen,
 }: {
-  title: string;
-  secondaryLabel: string;
-  onSecondaryAction?: () => void;
-  onDelete: () => void;
+  request: DocumentRagRequestResponse;
+  onOpen: () => void;
 }) {
-  const menuId = useId();
-  const triggerRef = useRef<HTMLButtonElement>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
-  const firstItemRef = useRef<HTMLButtonElement>(null);
-  const lastItemRef = useRef<HTMLButtonElement>(null);
-  const itemClass =
-    "block min-h-10 w-full cursor-pointer px-3 py-2 text-left text-[13px] focus-visible:bg-[var(--surface-subtle)] focus-visible:outline-none hover:bg-[var(--surface-subtle)]";
+  const anchor = useRef<HTMLButtonElement>(null);
+  const [preview, setPreview] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const reason = request.status === "REJECTED" && request.rejectionReason?.trim();
+  const kind = REQUEST_TYPE_SHORT_LABELS[request.requestType];
 
-  function selectAction(action: () => void) {
-    menuRef.current?.hidePopover();
-    triggerRef.current?.focus();
-    action();
-  }
+  useEffect(() => () => clearTimeout(timer.current), []);
+
+  const show = () => {
+    clearTimeout(timer.current);
+    if (reason) setPreview(true);
+  };
+  const close = () => {
+    clearTimeout(timer.current);
+    setPreview(false);
+  };
+  const leave = () => {
+    clearTimeout(timer.current);
+    timer.current = setTimeout(close, 160);
+  };
 
   return (
     <>
       <button
-        ref={triggerRef}
+        ref={anchor}
         type="button"
-        popoverTarget={menuId}
-        aria-label={`Thao tác khác cho ${title}`}
-        aria-haspopup="menu"
-        className={`${DOC_BTN_ROW_NEUTRAL} w-10 min-h-10 px-0 @4xl:w-8 @4xl:min-h-8`}
-      >
-        <MoreHorizontal className="size-4" aria-hidden="true" />
-      </button>
-      <div
-        ref={menuRef}
-        id={menuId}
-        popover="auto"
-        role="menu"
-        aria-label={`Thao tác bản nháp ${title}`}
-        onToggle={(event) => {
-          if (event.newState === "open") (firstItemRef.current ?? lastItemRef.current)?.focus();
+        className="inline-flex min-h-10 @4xl:min-h-8 items-center gap-1 whitespace-nowrap rounded-md cursor-pointer hover:underline focus-visible:outline-2 focus-visible:outline-[#0E4DA4]"
+        aria-haspopup="dialog"
+        onPointerEnter={(event) => {
+          if (event.pointerType === "mouse") show();
         }}
-        onKeyDown={(event) => {
-          switch (event.key) {
-            case "ArrowDown":
-            case "ArrowUp":
-              event.preventDefault();
-              (event.target === firstItemRef.current ? lastItemRef : firstItemRef).current?.focus();
-              break;
-            case "Home":
-            case "End":
-              event.preventDefault();
-              (event.key === "Home" ? firstItemRef : lastItemRef).current?.focus();
-              break;
-            case "Tab":
-              menuRef.current?.hidePopover();
-              triggerRef.current?.focus();
-              break;
-          }
+        onPointerLeave={leave}
+        onFocus={(event) => {
+          if (event.currentTarget.matches(":focus-visible")) show();
         }}
-        className="fixed inset-auto m-0 mt-1.5 w-max max-w-[calc(100vw-1rem)] rounded-[var(--radius-sm)] border border-[var(--border-card-flat)] bg-white p-1 text-[var(--ink-950)] [box-shadow:var(--shadow-floating)] [position-area:bottom_span-left] [position-try-fallbacks:flip-block,flip-inline,flip-block_flip-inline]"
+        onBlur={close}
+        onClick={() => {
+          close();
+          onOpen();
+        }}
       >
-        {onSecondaryAction && (
-          <>
-            <button
-              ref={firstItemRef}
-              type="button"
-              role="menuitem"
-              tabIndex={-1}
-              className={`${itemClass} rounded-[var(--radius-xs)]`}
-              onClick={() => selectAction(onSecondaryAction)}
-            >
-              {secondaryLabel}
-            </button>
-            <div role="separator" className="my-1 border-t border-[var(--border-row)]" />
-          </>
+        <span className="sr-only">Xem yêu cầu {kind}. </span>
+        {request.status === "APPROVED" ? (
+          <span className="inline-flex items-center gap-1 text-[12.5px] text-[#475569]">
+            <CheckCircle2 className="size-3.5" aria-hidden="true" />
+            Đã duyệt
+          </span>
+        ) : (
+          <DocumentRequestStatusBadge status={request.status} />
         )}
-        <button
-          ref={lastItemRef}
-          type="button"
-          role="menuitem"
-          tabIndex={-1}
-          className={`${itemClass} rounded-[var(--radius-xs)] text-[var(--status-error-fg)]`}
-          onClick={() => selectAction(onDelete)}
-        >
-          Xóa bản nháp
-        </button>
-      </div>
+        {request.requestType !== "ADD" && (
+          <span aria-hidden="true" className="text-[12px] text-[#64748B]">
+            · {request.requestType === "DELETE" ? "Ngừng dùng" : kind}
+          </span>
+        )}
+        {reason && <span className="sr-only">Lý do từ chối. {reason}</span>}
+      </button>
+      {reason && preview && (
+        <FloatingPopover open anchorRef={anchor} onClose={() => queueMicrotask(close)} widthClass="w-72" ariaLabel="Lý do từ chối">
+          <div onMouseEnter={show} onMouseLeave={leave} className="p-4 text-left text-[13px] leading-5 whitespace-normal [overflow-wrap:anywhere]">
+            <p className="font-semibold">Lý do từ chối</p>
+            <p className="mt-1 whitespace-pre-wrap text-[#334155]">{reason}</p>
+            <p className="mt-2 text-[12px] text-[#64748B]">
+              {[request.reviewedByName, request.reviewedAt && formatDateTimeVi(request.reviewedAt)].filter(Boolean).join(" · ")}
+            </p>
+          </div>
+        </FloatingPopover>
+      )}
     </>
   );
 }
@@ -195,6 +198,10 @@ type AdvisorDocTab = "DOCUMENTS" | "REQUESTS";
 interface ConfirmAddState {
   doc: DocumentItem;
   previousRejectedRequest: DocumentRagRequestResponse | null;
+}
+
+function isActiveReadyDocument(doc: DocumentItem) {
+  return doc.lifecycleStatus === "ACTIVE" && doc.ragStatus === "READY";
 }
 
 function getFocusableElements(container: HTMLElement): HTMLElement[] {
@@ -248,7 +255,7 @@ function ConfirmAddRequestModal({
       window.cancelAnimationFrame(focusFrame);
       winDoc.body.style.overflow = prevOverflow;
       const prevEl = previousFocusRef.current;
-      if (prevEl && typeof prevEl.focus === "function") {
+      if (prevEl && typeof prevEl.focus === "function" && prevEl.isConnected) {
         prevEl.focus();
       }
     };
@@ -258,9 +265,7 @@ function ConfirmAddRequestModal({
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.preventDefault();
-        if (!isSubmitting) {
-          onClose();
-        }
+        if (!isSubmitting) onClose();
         return;
       }
 
@@ -310,16 +315,16 @@ function ConfirmAddRequestModal({
             <div>
               <h3
                 id="confirm-add-request-title"
-                className="font-display text-[20px] font-bold leading-snug tracking-[-0.015em] text-[var(--ink-950)]"
+                className="font-display text-[18px] font-bold leading-snug text-[#0F172A]"
               >
                 {isResend
                   ? "Gửi lại yêu cầu thêm tài liệu"
                   : "Gửi yêu cầu thêm tài liệu"}
               </h3>
-              <p className="mt-1 text-[13.5px] leading-relaxed text-[var(--ink-muted-hero)]">
+              <p className="mt-1 text-[13px] leading-relaxed text-[#64748B]">
                 {isResend
-                  ? "Xác nhận gửi lại yêu cầu thêm tài liệu này để Quản trị viên xem xét lại."
-                  : "Sau khi gửi, Quản trị viên sẽ kiểm tra tài liệu trước khi đưa vào xử lý cho Chatbot."}
+                  ? "Xác nhận gửi lại yêu cầu để Quản trị viên xem xét lại tài liệu này."
+                  : "Sau khi gửi, Quản trị viên sẽ kiểm tra nội dung trước khi đưa vào xử lý cho Chatbot AI."}
               </p>
             </div>
             <button
@@ -339,60 +344,52 @@ function ConfirmAddRequestModal({
           {errorMessage && (
             <div
               role="alert"
-              className="rounded-[var(--radius-sm)] border border-[var(--status-error-fg)]/35 bg-[var(--status-error-bg)] p-3 text-[13px] font-medium text-[var(--status-error-fg)]"
+              className="rounded-[6px] border border-[#FECACA] bg-[#FEF2F2] p-3 text-[13px] font-medium text-[#B91C1C]"
             >
               {errorMessage}
             </div>
           )}
 
           {isResend && previousRejectedRequest && (
-            <div className="rounded-[var(--radius-sm)] border border-[var(--status-error-fg)]/35 bg-[var(--status-error-bg)] p-3.5 text-[13px] text-[var(--status-error-fg)]">
+            <div className="rounded-[6px] border border-[#FECACA] bg-[#FEF2F2] p-3.5 text-[13px] text-[#B91C1C]">
               <p className="font-semibold">
                 Lý do từ chối lần trước
                 {previousRejectedRequest.reviewedAt
                   ? ` (${formatDateVi(previousRejectedRequest.reviewedAt)})`
                   : ""}
               </p>
-              <p className="mt-1 whitespace-pre-wrap leading-relaxed text-[var(--ink-950)]">
+              <p className="mt-1 whitespace-pre-wrap leading-relaxed text-[#0F172A]">
                 {previousRejectedRequest.rejectionReason?.trim() ||
                   "Không có ghi chú lý do."}
               </p>
             </div>
           )}
 
-          <dl className="grid grid-cols-1 gap-x-4 gap-y-2.5 border-y border-[var(--border-row)] py-3.5 sm:grid-cols-[120px_1fr]">
-            <dt className="text-[13px] font-medium text-[var(--ink-subtle)]">
-              Tên tài liệu
-            </dt>
-            <dd className="text-[14px] font-semibold text-[var(--ink-950)] [overflow-wrap:anywhere]">
+          <dl className="grid grid-cols-1 gap-x-4 gap-y-2.5 border-y border-[#E2E8F0] py-3.5 sm:grid-cols-[120px_1fr]">
+            <dt className="text-[12.5px] font-medium text-[#64748B]">Tên tài liệu</dt>
+            <dd className="text-[13.5px] font-semibold text-[#0F172A] [overflow-wrap:anywhere]">
               {doc.title}
             </dd>
 
-            <dt className="text-[13px] font-medium text-[var(--ink-subtle)]">
-              Tên tệp
-            </dt>
-            <dd className="text-[14px] font-semibold text-[var(--ink-950)] [overflow-wrap:anywhere]">
+            <dt className="text-[12.5px] font-medium text-[#64748B]">Tên tệp</dt>
+            <dd className="text-[13.5px] font-medium text-[#0F172A] [overflow-wrap:anywhere]">
               {doc.originalFilename}{" "}
-              <span className="whitespace-nowrap font-normal text-[var(--ink-subtle)] tabular-nums">
-                ({formatFileSize(doc.sizeBytes)})
+              <span className="whitespace-nowrap font-normal text-[#64748B] tabular-nums">
+                ({formatFileSizeCompact(doc.sizeBytes)})
               </span>
             </dd>
 
-            <dt className="text-[13px] font-medium text-[var(--ink-subtle)]">
-              Quyền tải về
-            </dt>
-            <dd className="text-[14px] font-semibold text-[var(--ink-950)]">
+            <dt className="text-[12.5px] font-medium text-[#64748B]">Quyền tải về</dt>
+            <dd className="text-[13.5px] font-medium text-[#0F172A]">
               {doc.allowDownload
                 ? "Cho phép sinh viên tải"
-                : "Không cho phép tải"}
+                : "Hạn chế tải tệp gốc"}
             </dd>
 
             {doc.description && (
               <>
-                <dt className="text-[13px] font-medium text-[var(--ink-subtle)]">
-                  Mô tả
-                </dt>
-                <dd className="text-[14px] font-medium text-[var(--ink-950)] [overflow-wrap:anywhere]">
+                <dt className="text-[12.5px] font-medium text-[#64748B]">Mô tả</dt>
+                <dd className="text-[13.5px] text-[#334155] [overflow-wrap:anywhere]">
                   {doc.description}
                 </dd>
               </>
@@ -425,10 +422,55 @@ function ConfirmAddRequestModal({
 }
 
 export function AdvisorDocumentsView() {
-  const router = useRouter();
   const { user } = useAuth();
-  const shouldReduceMotion = useReducedMotion();
-  const [activeTab, setActiveTab] = useState<AdvisorDocTab>("DOCUMENTS");
+  const router = useRouter();
+  const { openSidebar } = useAppLayout();
+  const workspace = useDocumentWorkspace();
+  const { reloadFolders, syncViewSnapshot, exitSelectionMode, pruneSelection } =
+    workspace;
+
+  const activeTab: AdvisorDocTab =
+    router.query.tab === "requests" ? "REQUESTS" : "DOCUMENTS";
+
+  const pendingRequestId = useRef<string | null>(null);
+  const scrollToRequestId = useRef<string | null>(null);
+  const mainScrollRef = useRef<HTMLDivElement>(null);
+  const savedDocScrollRef = useRef(0);
+
+  const setActiveTab = useCallback(
+    (tab: AdvisorDocTab) => {
+      if (tab === activeTab) return;
+      pendingRequestId.current = null;
+      scrollToRequestId.current = null;
+      exitSelectionMode();
+      if (activeTab === "DOCUMENTS" && mainScrollRef.current) {
+        savedDocScrollRef.current = mainScrollRef.current.scrollTop;
+      }
+      const query = { ...router.query };
+      delete query.requestId;
+      if (tab === "REQUESTS") {
+        query.tab = "requests";
+      } else {
+        delete query.tab;
+      }
+      void router.push({ pathname: router.pathname, query }, undefined, {
+        shallow: true,
+      });
+    },
+    [activeTab, exitSelectionMode, router]
+  );
+
+  useEffect(() => {
+    if (activeTab === "DOCUMENTS" && mainScrollRef.current) {
+      const targetTop = savedDocScrollRef.current;
+      window.requestAnimationFrame(() => {
+        if (mainScrollRef.current) {
+          mainScrollRef.current.scrollTop = targetTop;
+        }
+      });
+    }
+  }, [activeTab]);
+
   const [documents, setDocuments] = useState<DocumentItem[]>([]);
   const [requests, setRequests] = useState<DocumentRagRequestResponse[]>([]);
   const [isDocumentsLoading, setIsDocumentsLoading] = useState(true);
@@ -438,6 +480,9 @@ export function AdvisorDocumentsView() {
   const [isRefreshing, setIsRefreshing] = useState(false);
 
   const [stageFilter, setStageFilter] = useState<DocumentStageFilter>("ALL");
+  const [extraFilters, setExtraFilters] = useState<DocumentExtraFilters>(
+    DEFAULT_DOCUMENT_EXTRA_FILTERS
+  );
 
   const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
   const [bannerMessage, setBannerMessage] = useState<{
@@ -445,54 +490,58 @@ export function AdvisorDocumentsView() {
     type: "info" | "success" | "error";
     loading?: boolean;
     retryConflict?: boolean;
+    ctaDocumentId?: string;
+  } | null>(null);
+  const [recentlySavedDraftIds, setRecentlySavedDraftIds] = useState<Set<string>>(
+    () => new Set()
+  );
+
+  const [quickInfoDocId, setQuickInfoDocId] = useState<string | null>(null);
+  const [rowFolderTarget, setRowFolderTarget] = useState<{
+    doc: DocumentItem;
+    anchorEl: HTMLElement | null;
   } | null>(null);
 
-  const [confirmingAdd, setConfirmingAdd] = useState<ConfirmAddState | null>(
-    null
-  );
+  const [confirmingAdd, setConfirmingAdd] = useState<ConfirmAddState | null>(null);
   const [isSubmittingAdd, setIsSubmittingAdd] = useState(false);
   const [addModalError, setAddModalError] = useState<string | null>(null);
   const submittingAddRef = useRef(false);
 
-  const [editingUpdateDoc, setEditingUpdateDoc] = useState<DocumentItem | null>(
-    null
-  );
+  const [editingUpdateDoc, setEditingUpdateDoc] = useState<DocumentItem | null>(null);
   const [isSubmittingUpdate, setIsSubmittingUpdate] = useState(false);
   const [updateModalError, setUpdateModalError] = useState<string | null>(null);
   const submittingUpdateRef = useRef(false);
 
-  const [confirmingDeleteDoc, setConfirmingDeleteDoc] =
-    useState<DocumentItem | null>(null);
+  const [confirmingDeleteDoc, setConfirmingDeleteDoc] = useState<DocumentItem | null>(null);
   const [isSubmittingDelete, setIsSubmittingDelete] = useState(false);
   const [deleteModalError, setDeleteModalError] = useState<string | null>(null);
   const submittingDeleteRef = useRef(false);
+
   const [expandedRequestIds, setExpandedRequestIds] = useState<Set<string>>(
     () => new Set()
   );
-  const [viewingDocumentId, setViewingDocumentId] = useState<string | null>(
-    null
-  );
+  const [viewingDocumentId, setViewingDocumentId] = useState<string | null>(null);
+
   const isMountedRef = useRef(true);
   const reloadSeqRef = useRef(0);
-  const workspace = useDocumentWorkspace();
-  const { reloadFolders, syncViewSnapshot } = workspace;
 
-  const pendingRequestId = useRef<string | null>(null);
-  const scrollToRequestId = useRef<string | null>(null);
   const documentsSeq = useRef(0);
   const requestsSeq = useRef(0);
 
-  const fetchDocuments = useCallback(async (): Promise<boolean> => {
+  const fetchDocuments = useCallback(async (silent = false): Promise<boolean> => {
     const seq = ++documentsSeq.current;
     try {
-      setIsDocumentsLoading(true);
-      setDocumentsError(null);
+      if (!silent) {
+        setIsDocumentsLoading(true);
+        setDocumentsError(null);
+      }
       const data = await documentService.getDocuments();
-      if (seq !== documentsSeq.current) return false;
+      if (seq !== documentsSeq.current || !isMountedRef.current) return false;
+      setDocumentsError(null);
       setDocuments(data);
       return true;
     } catch (err: unknown) {
-      if (seq !== documentsSeq.current) return false;
+      if (seq !== documentsSeq.current || silent) return false;
       if (err instanceof ApiClientError) {
         setDocumentsError(err.message);
       } else {
@@ -504,14 +553,18 @@ export function AdvisorDocumentsView() {
     }
   }, []);
 
-  const fetchRequests = useCallback(async (): Promise<boolean> => {
+  const fetchRequests = useCallback(async (silent = false): Promise<boolean> => {
     const seq = ++requestsSeq.current;
     try {
-      setIsRequestsLoading(true);
-      setRequestsError(null);
+      if (!silent) {
+        setIsRequestsLoading(true);
+        setRequestsError(null);
+      }
       const data = await documentService.getMyRequests();
       if (seq !== requestsSeq.current || !isMountedRef.current) return false;
+      setRequestsError(null);
       setRequests(data);
+      if (silent) return true;
       const id = pendingRequestId.current;
       if (id) {
         pendingRequestId.current = null;
@@ -526,7 +579,7 @@ export function AdvisorDocumentsView() {
       }
       return true;
     } catch (err: unknown) {
-      if (seq !== requestsSeq.current) return false;
+      if (seq !== requestsSeq.current || silent) return false;
       if (err instanceof ApiClientError) {
         setRequestsError(err.message);
       } else {
@@ -537,6 +590,13 @@ export function AdvisorDocumentsView() {
       if (seq === requestsSeq.current) setIsRequestsLoading(false);
     }
   }, [router]);
+
+  const initialLoadReady = useDocumentSync({
+    hasProcessing: documents.some((doc) => doc.ragStatus === "PROCESSING"),
+    busy: isDocumentsLoading || isRequestsLoading || isSubmittingAdd || isSubmittingUpdate || isSubmittingDelete,
+    fetchDocuments,
+    fetchRequests,
+  });
 
   const reloadAfterConflict = useCallback(async () => {
     const seq = ++reloadSeqRef.current;
@@ -585,13 +645,12 @@ export function AdvisorDocumentsView() {
   const hasLoaded = useRef(false);
   const requestId = router.query.requestId;
   useEffect(() => {
-    if (!router.isReady || (!requestId && hasLoaded.current)) return;
+    if (!router.isReady || !initialLoadReady || (!requestId && hasLoaded.current)) return;
     hasLoaded.current = true;
     pendingRequestId.current = typeof requestId === "string" ? requestId : null;
-    if (pendingRequestId.current) setActiveTab("REQUESTS");
     void fetchDocuments();
     void fetchRequests();
-  }, [router.isReady, requestId, fetchDocuments, fetchRequests]);
+  }, [router.isReady, initialLoadReady, requestId, fetchDocuments, fetchRequests]);
 
   useEffect(() => {
     const id = scrollToRequestId.current;
@@ -616,6 +675,11 @@ export function AdvisorDocumentsView() {
     [documentMap, viewingDocumentId]
   );
 
+  const quickInfoDocument = useMemo(
+    () => (quickInfoDocId ? documentMap.get(quickInfoDocId) ?? null : null),
+    [documentMap, quickInfoDocId]
+  );
+
   const handleViewerAccessForbidden = useCallback(async () => {
     const seq = ++reloadSeqRef.current;
     const [docOk, reqOk] = await Promise.all([
@@ -632,28 +696,53 @@ export function AdvisorDocumentsView() {
   }, [fetchDocuments, fetchRequests]);
 
   const ensureDocumentsTab = useCallback(() => {
-    pendingRequestId.current = null;
-    scrollToRequestId.current = null;
-    if (router.query.requestId) {
-      void router.replace({ pathname: router.pathname }, undefined, { shallow: true });
-    }
     setActiveTab("DOCUMENTS");
-  }, [router]);
+  }, [setActiveTab]);
 
   useEffect(() => {
     syncViewSnapshot({
       documents,
       advisorRequests: requests,
+      advisorRequestsStatus: isRequestsLoading
+        ? "loading"
+        : requestsError
+          ? "error"
+          : "ready",
       currentUserId: user?.id,
       currentUserEmail: user?.email,
+      activeSection: activeTab,
       onEnsureDocumentsTab: ensureDocumentsTab,
     });
-  }, [syncViewSnapshot, documents, requests, user?.id, user?.email, ensureDocumentsTab]);
+  }, [
+    syncViewSnapshot,
+    documents,
+    requests,
+    isRequestsLoading,
+    requestsError,
+    user?.id,
+    user?.email,
+    activeTab,
+    ensureDocumentsTab,
+  ]);
+
+  const documentsAfterExtraFilters = useMemo(
+    () => applyDocumentExtraFilters(workspace.scopedDocuments, extraFilters),
+    [workspace.scopedDocuments, extraFilters]
+  );
 
   const filteredDocuments = useMemo(
-    () => workspace.scopedDocuments.filter((doc) => matchesDocumentStageFilter(doc, stageFilter)),
-    [workspace.scopedDocuments, stageFilter]
+    () =>
+      documentsAfterExtraFilters.filter((doc) =>
+        matchesDocumentStageFilter(doc, stageFilter)
+      ),
+    [documentsAfterExtraFilters, stageFilter]
   );
+
+  const duplicateTitles = useMemo(
+    () => findDuplicateDocumentTitles(filteredDocuments),
+    [filteredDocuments]
+  );
+
   const visibleDocumentIds = useMemo(
     () => filteredDocuments.map((doc) => doc.documentId),
     [filteredDocuments]
@@ -662,6 +751,22 @@ export function AdvisorDocumentsView() {
     () => visibleDocumentIds.filter((id) => workspace.selected.has(id)),
     [visibleDocumentIds, workspace.selected]
   );
+
+  useEffect(() => {
+    pruneSelection(visibleDocumentIds);
+  }, [pruneSelection, visibleDocumentIds]);
+
+  useEffect(() => {
+    if (activeTab !== "DOCUMENTS" || !workspace.isSelectionMode) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      if (window.document.querySelector('[role="dialog"]')) return;
+      event.preventDefault();
+      exitSelectionMode();
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [activeTab, exitSelectionMode, workspace.isSelectionMode]);
 
   const sortedRequests = useMemo(() => {
     return [...requests].sort((a, b) => {
@@ -679,76 +784,108 @@ export function AdvisorDocumentsView() {
     }
     const multi = new Set<string>();
     for (const [key, count] of counts) {
-      if (count > 1) {
-        multi.add(key);
-      }
+      if (count > 1) multi.add(key);
     }
     return multi;
   }, [requests]);
 
   if (user && user.role !== "ADVISOR") {
     return (
-      <div className="rounded-md border border-red-200 bg-red-50 p-5 text-center">
-        <ShieldAlert className="mx-auto h-8 w-8 text-red-600" />
-        <h2 className="mt-2 text-sm font-semibold text-red-800">
+      <div className="m-6 rounded-[8px] border border-[#FECACA] bg-[#FEF2F2] p-6 text-center">
+        <ShieldAlert className="mx-auto h-8 w-8 text-[#B91C1C]" />
+        <h2 className="mt-2 text-sm font-semibold text-[#B91C1C]">
           Không có quyền truy cập
         </h2>
-        <p className="mt-1 text-xs text-red-600">
+        <p className="mt-1 text-xs text-[#7F1D1D]">
           Trang này chỉ dành cho tài khoản Tư vấn viên.
         </p>
       </div>
     );
   }
 
-  const isOwnedByCurrentAdvisor = (doc: DocumentItem): boolean => {
-    if (!user) return false;
-    const currentUserId =
-      user.id !== undefined && user.id !== null
-        ? String(user.id).trim().toLowerCase()
-        : "";
-    const uploaderId = doc.uploadedById?.trim().toLowerCase() ?? "";
+  const isOwnedByCurrentAdvisor = (doc: DocumentItem) =>
+    matchesDocumentOwnerPure(doc, user?.id, user?.email);
 
-    if (currentUserId && uploaderId) {
-      return currentUserId === uploaderId;
-    }
-    if (uploaderId && !currentUserId) {
-      return false;
+  const isOwnUnindexedDraft = (doc: DocumentItem) =>
+    isOwnedByCurrentAdvisor(doc) &&
+    doc.lifecycleStatus === "DRAFT" &&
+    doc.ragStatus === "NOT_INDEXED";
+
+  const canOpenFullContent = (doc: DocumentItem) =>
+    isActiveReadyDocument(doc) || isOwnUnindexedDraft(doc);
+
+  const canRequestDiscontinuation = (doc: DocumentItem) =>
+    isActiveReadyDocument(doc) &&
+    isOwnedByCurrentAdvisor(doc) &&
+    !isRequestsLoading &&
+    !requestsError &&
+    !summarizeDocumentRequests(requests, doc.documentId).hasPendingRequest;
+
+  const getDraftCapabilities = (doc: DocumentItem) => {
+    const summary = summarizeDocumentRequests(requests, doc.documentId);
+    if (
+      !isOwnUnindexedDraft(doc) ||
+      isDocumentsLoading || documentsError ||
+      isRequestsLoading || requestsError ||
+      summary.hasPendingRequest || summary.hasApprovedAddRequest
+    ) {
+      return {
+        canEdit: false,
+        canSendAdd: false,
+        canResendAdd: false,
+        canDelete: false,
+        needsDescription: false,
+        previousRejectedRequest: null,
+      };
     }
 
-    const currentUserEmail = user.email?.trim().toLowerCase() ?? "";
-    const uploaderEmail = doc.uploadedByEmail?.trim().toLowerCase() ?? "";
-    return Boolean(
-      currentUserEmail && uploaderEmail && currentUserEmail === uploaderEmail
-    );
+    const previousRejectedRequest = summary.latestRejectedAddRequest;
+    const needsDescription = Boolean(validateDocumentDescription(doc.description));
+
+    return {
+      canEdit: true,
+      canSendAdd: !needsDescription && !previousRejectedRequest,
+      canResendAdd: !needsDescription && Boolean(previousRejectedRequest),
+      canDelete: true,
+      needsDescription,
+      previousRejectedRequest,
+    };
+  };
+
+  const getRequestActions = (req: DocumentRagRequestResponse) => {
+    const doc = documentMap.get(req.documentId);
+    const caps = doc && req.status === "REJECTED" && req.requestType === "ADD"
+      ? getDraftCapabilities(doc)
+      : null;
+    return {
+      doc,
+      isDraftRemoved: isRemovedDraft(req),
+      canActOnRejectedAdd: caps?.previousRejectedRequest?.id === req.id,
+      canResend: caps?.canResendAdd,
+    };
   };
 
   const handleUploadSuccess = (uploaded: DocumentUploadResponse) => {
-    const newDoc: DocumentItem = {
-      ...uploaded,
-      uploadedById:
-        user?.id !== undefined && user?.id !== null && String(user.id).trim()
-          ? String(user.id)
-          : null,
-      uploadedByName: user?.fullName || user?.email || "Tư vấn viên",
-      uploadedByEmail: user?.email,
-    };
-    setDocuments((prev) => [newDoc, ...prev]);
+    void fetchDocuments();
     reloadSeqRef.current += 1;
     setBannerMessage({
-      text: `Đã tải lên tài liệu "${uploaded.title}". Bạn có thể gửi yêu cầu để Quản trị viên xét duyệt.`,
+      text: `Đã lưu bản nháp “${uploaded.title}”.`,
       type: "success",
+      ctaDocumentId: uploaded.documentId,
     });
   };
 
   const handleConfirmSendAddRequest = async () => {
     if (!confirmingAdd || submittingAddRef.current) return;
 
-    const targetDoc = confirmingAdd.doc;
+    const targetDoc = documentMap.get(confirmingAdd.doc.documentId);
+    if (!targetDoc) {
+      setAddModalError("Không tìm thấy thông tin tài liệu.");
+      return;
+    }
     const isResend = confirmingAdd.previousRejectedRequest !== null;
 
-    const isOwner = isOwnedByCurrentAdvisor(targetDoc);
-
-    if (!isOwner) {
+    if (!isOwnedByCurrentAdvisor(targetDoc)) {
       setAddModalError(
         !targetDoc.uploadedById && !targetDoc.uploadedByEmail
           ? "Thiếu thông tin người tải lên, không thể gửi yêu cầu."
@@ -762,6 +899,15 @@ export function AdvisorDocumentsView() {
       return;
     }
 
+    const caps = getDraftCapabilities(targetDoc);
+    if (
+      (!caps.canSendAdd && !caps.canResendAdd) ||
+      caps.previousRejectedRequest?.id !== confirmingAdd.previousRejectedRequest?.id
+    ) {
+      setAddModalError("Trạng thái tài liệu đã thay đổi. Vui lòng kiểm tra lại danh sách.");
+      return;
+    }
+
     submittingAddRef.current = true;
     setIsSubmittingAdd(true);
     setAddModalError(null);
@@ -770,11 +916,17 @@ export function AdvisorDocumentsView() {
       await documentService.createAddRequest(targetDoc.documentId);
       const docTitle = targetDoc.title;
       setConfirmingAdd(null);
+      setRecentlySavedDraftIds((prev) => {
+        if (!prev.has(targetDoc.documentId)) return prev;
+        const next = new Set(prev);
+        next.delete(targetDoc.documentId);
+        return next;
+      });
       reloadSeqRef.current += 1;
       setBannerMessage({
         text: isResend
-          ? `Đã gửi lại yêu cầu thêm tài liệu "${docTitle}". Vui lòng chờ Quản trị viên xét duyệt.`
-          : `Đã gửi yêu cầu thêm tài liệu "${docTitle}" thành công. Vui lòng chờ Quản trị viên xét duyệt.`,
+          ? `Đã gửi lại yêu cầu thêm tài liệu “${docTitle}”. Vui lòng chờ Quản trị viên xét duyệt.`
+          : `Đã gửi yêu cầu thêm tài liệu “${docTitle}”. Vui lòng chờ Quản trị viên xét duyệt.`,
         type: "success",
       });
       await Promise.all([fetchRequests(), fetchDocuments()]);
@@ -812,11 +964,16 @@ export function AdvisorDocumentsView() {
   ) => {
     if (!editingUpdateDoc || submittingUpdateRef.current) return;
 
-    const targetDoc = editingUpdateDoc;
-    if (!isOwnedByCurrentAdvisor(targetDoc)) {
-      setUpdateModalError(
-        "Bạn chỉ có thể sửa bản nháp do chính mình tải lên."
-      );
+    const targetDoc = documentMap.get(editingUpdateDoc.documentId);
+    if (!targetDoc || !getDraftCapabilities(targetDoc).canEdit) {
+      setUpdateModalError("Không thể sửa bản nháp này. Vui lòng kiểm tra lại trạng thái tài liệu.");
+      return;
+    }
+    if (
+      targetDoc.updatedAt !== editingUpdateDoc.updatedAt ||
+      hasDocumentMetadataChanges(editingUpdateDoc, targetDoc)
+    ) {
+      setUpdateModalError("Bản nháp đã được cập nhật ở phiên khác. Vui lòng mở lại bản nháp để xem thông tin mới.");
       return;
     }
 
@@ -827,10 +984,16 @@ export function AdvisorDocumentsView() {
     try {
       await documentService.updateDraft(targetDoc.documentId, payload);
       setEditingUpdateDoc(null);
+      setRecentlySavedDraftIds((prev) => {
+        const next = new Set(prev);
+        next.add(targetDoc.documentId);
+        return next;
+      });
       reloadSeqRef.current += 1;
       setBannerMessage({
-        text: "Đã lưu thông tin bản nháp.",
+        text: `Đã lưu thông tin bản nháp “${payload.title}”.`,
         type: "success",
+        ctaDocumentId: targetDoc.documentId,
       });
       await Promise.all([fetchRequests(), fetchDocuments()]);
     } catch (err: unknown) {
@@ -839,9 +1002,7 @@ export function AdvisorDocumentsView() {
           setEditingUpdateDoc(null);
           await reloadAfterConflict();
         } else if (err.status === 403) {
-          setUpdateModalError(
-            "Bạn chỉ có thể sửa bản nháp do chính mình tải lên."
-          );
+          setUpdateModalError("Bạn chỉ có thể sửa bản nháp do chính mình tải lên.");
         } else if (err.status === 404) {
           setUpdateModalError("Không tìm thấy thông tin tài liệu.");
         } else {
@@ -888,8 +1049,8 @@ export function AdvisorDocumentsView() {
       reloadSeqRef.current += 1;
       setBannerMessage({
         text: isDraft
-          ? "Đã xóa bản nháp."
-          : "Đã gửi yêu cầu ngừng sử dụng. Tài liệu vẫn hoạt động cho đến khi được duyệt.",
+          ? "Đã xóa bản nháp (lịch sử các yêu cầu bị từ chối vẫn được giữ)."
+          : "Đã gửi yêu cầu ngừng sử dụng. Tài liệu vẫn đang sử dụng cho đến khi Quản trị viên phê duyệt.",
         type: "success",
       });
       await Promise.all([fetchRequests(), fetchDocuments()]);
@@ -922,14 +1083,144 @@ export function AdvisorDocumentsView() {
     }
   };
 
-  const renderRequestCell = (doc: DocumentItem, compact = false) => {
-    if (isRequestsLoading) {
-      return <span className="text-[12px] text-[var(--ink-subtle)]">Đang kiểm tra...</span>;
+  const handleDownloadDocument = async (doc: DocumentItem) => {
+    try {
+      const { blob, filename } = await documentService.downloadDocument(doc.documentId);
+      const url = URL.createObjectURL(blob);
+      const link = window.document.createElement("a");
+      link.href = url;
+      link.download = filename || doc.originalFilename || doc.title;
+      window.document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (err: unknown) {
+      setBannerMessage({
+        text:
+          err instanceof ApiClientError
+            ? err.message
+            : "Không thể tải tệp gốc. Vui lòng thử lại.",
+        type: "error",
+      });
+    }
+  };
+
+  const buildRowActionItems = (doc: DocumentItem): DocumentRowActionItem[] => {
+    const caps = getDraftCapabilities(doc);
+    const items: DocumentRowActionItem[] = [
+      {
+        id: "info",
+        label: "Xem thông tin nhanh",
+        icon: <Eye className="h-4 w-4" />,
+        onSelect: () => setQuickInfoDocId(doc.documentId),
+      },
+    ];
+
+    if (canOpenFullContent(doc)) {
+      items.push({
+        id: "view-content",
+        label: "Xem nội dung đầy đủ",
+        icon: <Eye className="h-4 w-4" />,
+        onSelect: () => setViewingDocumentId(doc.documentId),
+      });
     }
 
+    const isStatusLocked =
+      doc.lifecycleStatus === "DRAFT" &&
+      (doc.ragStatus === "PROCESSING" || doc.ragStatus === "FAILED");
+    if (doc.allowDownload && doc.lifecycleStatus !== "ARCHIVED" && !isStatusLocked) {
+      items.push({
+        id: "download",
+        label: "Tải tệp gốc",
+        icon: <Download className="h-4 w-4" />,
+        onSelect: () => void handleDownloadDocument(doc),
+      });
+    }
+
+    items.push({
+      id: "folder",
+      label: "Xếp vào thư mục",
+      icon: <FolderPlus className="h-4 w-4" />,
+      onSelect: (triggerEl) => {
+        setRowFolderTarget({ doc, anchorEl: triggerEl ?? null });
+      },
+    });
+
+    if (caps.canEdit) {
+      items.push({
+        id: "edit",
+        label: caps.needsDescription ? "Bổ sung mô tả" : "Sửa bản nháp",
+        icon: <Edit2 className="h-4 w-4" />,
+        separatorBefore: true,
+        onSelect: () => {
+          setUpdateModalError(null);
+          setEditingUpdateDoc(doc);
+        },
+      });
+    }
+
+    if (caps.canSendAdd || caps.canResendAdd) {
+      items.push({
+        id: "submit-add",
+        label: caps.canResendAdd ? "Gửi lại yêu cầu" : "Gửi duyệt",
+        icon: <Send className="h-4 w-4" />,
+        onSelect: () => {
+          setAddModalError(null);
+          setConfirmingAdd({
+            doc,
+            previousRejectedRequest: caps.previousRejectedRequest,
+          });
+        },
+      });
+    }
+
+    if (caps.canDelete) {
+      items.push({
+        id: "delete-draft",
+        label: "Xóa bản nháp",
+        icon: <Trash2 className="h-4 w-4" />,
+        tone: "danger",
+        separatorBefore: true,
+        onSelect: () => {
+          setDeleteModalError(null);
+          setConfirmingDeleteDoc(doc);
+        },
+      });
+    }
+
+    if (canRequestDiscontinuation(doc)) {
+      items.push({
+        id: "request-delete",
+        label: "Đề nghị ngừng sử dụng",
+        icon: <Ban className="h-4 w-4" />,
+        tone: "danger",
+        separatorBefore: true,
+        onSelect: () => {
+          setDeleteModalError(null);
+          setConfirmingDeleteDoc(doc);
+        },
+      });
+    }
+
+    return items;
+  };
+
+  const renderRequestCell = (doc: DocumentItem) => {
+    if (isRequestsLoading) {
+      return <span className="text-[12px] text-[#64748B]">Đang kiểm tra…</span>;
+    }
     if (requestsError) {
       return (
-        <span className="text-[12px] text-[var(--status-error-fg)]">Không rõ trạng thái</span>
+        <div className="flex items-center gap-1.5 whitespace-nowrap text-[12px]">
+          <span className="text-[#B91C1C]">Không rõ trạng thái</span>
+          <button
+            type="button"
+            onClick={() => void fetchRequests()}
+            className="font-medium text-[#0E4DA4] hover:underline cursor-pointer"
+          >
+            Thử lại
+          </button>
+        </div>
       );
     }
 
@@ -937,136 +1228,100 @@ export function AdvisorDocumentsView() {
     const displayReq = summary.displayRequest;
 
     if (!displayReq) {
-      return (
-        <span className="inline-flex items-center text-[12px] font-medium text-[var(--ink-subtle)] whitespace-nowrap">
-          Chưa gửi
-        </span>
+      return isOwnUnindexedDraft(doc) ? (
+        <span className="text-[12.5px] text-[#64748B]">Chưa gửi</span>
+      ) : (
+        <span className="text-[12.5px] text-[#94A3B8]">—</span>
       );
     }
 
-    const isReadyForChatbot =
-      doc.lifecycleStatus === "ACTIVE" && doc.ragStatus === "READY";
-    const typeLabel = compact
-      ? REQUEST_TYPE_SHORT_LABELS[displayReq.requestType]
-      : REQUEST_TYPE_LABELS[displayReq.requestType];
-
     return (
-      <div className="min-w-0 space-y-0.5">
-        <div className="flex flex-wrap items-center gap-1.5 whitespace-nowrap">
-          <span className="text-[12px] font-medium text-[var(--ink-muted-hero)]">
-            {typeLabel}
-          </span>
-          <DocumentRequestStatusBadge status={displayReq.status} />
-        </div>
-        {displayReq.requestType === "ADD" &&
-          displayReq.status === "APPROVED" &&
-          !isReadyForChatbot && (
-            <p className="truncate text-[11.5px] text-[var(--ink-subtle)]">
-              {doc.ragStatus === "FAILED"
-                ? "Xử lý RAG thất bại"
-                : "Chưa sẵn sàng cho Chatbot"}
-            </p>
-          )}
-        {displayReq.status === "REJECTED" && displayReq.rejectionReason && (
-          <p
-            title={`Lý do từ chối: ${displayReq.rejectionReason}`}
-            className={
-              compact
-                ? "truncate text-[11.5px] text-[var(--ink-muted-hero)]"
-                : "max-w-xs text-[12px] text-[var(--ink-muted-hero)] [overflow-wrap:anywhere]"
-            }
-          >
-            <span className="font-medium">Lý do: </span>
-            {displayReq.rejectionReason}
-          </p>
-        )}
-      </div>
+      <ReviewResult
+        request={displayReq}
+        onOpen={() => setQuickInfoDocId(doc.documentId)}
+      />
     );
   };
 
-  const isOwnUnindexedDraft = (doc: DocumentItem) =>
-    isOwnedByCurrentAdvisor(doc) &&
-    doc.lifecycleStatus === "DRAFT" &&
-    doc.ragStatus === "NOT_INDEXED";
+  const renderDraftPrimaryButton = (doc: DocumentItem, mobileCompact = false) => {
+    const caps = getDraftCapabilities(doc);
+    if (!caps.canEdit && !caps.canSendAdd && !caps.canResendAdd) return null;
 
-  const canRequestDiscontinuation = (doc: DocumentItem) =>
-    isActiveReadyDocument(doc) &&
-    isOwnedByCurrentAdvisor(doc) &&
-    !isRequestsLoading &&
-    !requestsError &&
-    !summarizeDocumentRequests(requests, doc.documentId).hasPendingRequest;
+    const btnClass = mobileCompact
+      ? DOC_BTN_ROW_NEUTRAL
+      : DOC_BTN_ROW_ACTION_PRIMARY;
 
-  const renderDocumentTitle = (doc: DocumentItem, singleLine = false) =>
-    isActiveReadyDocument(doc) || isOwnUnindexedDraft(doc) ? (
-      <button
-        type="button"
-        title={doc.title}
-        onClick={() => setViewingDocumentId(doc.documentId)}
-        className={`max-w-full cursor-pointer rounded-sm text-left text-[var(--cobalt-start)] underline decoration-current/40 underline-offset-2 hover:decoration-current focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)] ${
-          singleLine ? "block w-full truncate" : "[overflow-wrap:anywhere]"
-        }`}
-      >
-        {doc.title}
-      </button>
-    ) : (
-      <span
-        title={doc.title}
-        className={singleLine ? "block w-full truncate" : "[overflow-wrap:anywhere]"}
-      >
-        {doc.title}
-      </span>
-    );
-
-  const renderDraftActions = (doc: DocumentItem) => {
-    if (!isOwnUnindexedDraft(doc) || isRequestsLoading || requestsError) return null;
-
-    const summary = summarizeDocumentRequests(requests, doc.documentId);
-    if (summary.hasPendingRequest || summary.hasApprovedAddRequest) return null;
-
-    const previousRejectedRequest = summary.latestRejectedAddRequest;
-    const needsDescription = Boolean(validateDocumentDescription(doc.description));
-    const editFirst = needsDescription || Boolean(previousRejectedRequest);
-    const editLabel = normalizeOptionalDescription(doc.description) ? "Sửa bản nháp" : "Bổ sung mô tả";
-    const openEdit = () => {
-      setUpdateModalError(null);
-      setEditingUpdateDoc(doc);
-    };
-    const openSubmit = () => {
-      setAddModalError(null);
-      setConfirmingAdd({ doc, previousRejectedRequest });
-    };
-
-    return (
-      <div className="inline-flex items-center justify-end gap-1.5">
+    if (caps.needsDescription) {
+      return (
         <button
           type="button"
-          onClick={editFirst ? openEdit : openSubmit}
-          className={`${DOC_BTN_ROW_NEUTRAL} min-h-10 font-semibold text-[var(--cobalt-start)] @4xl:min-h-8`}
-        >
-          {editFirst ? editLabel : "Gửi duyệt"}
-        </button>
-        <DraftActionsMenu
-          title={doc.title}
-          secondaryLabel={previousRejectedRequest ? "Gửi lại yêu cầu" : "Sửa bản nháp"}
-          onSecondaryAction={needsDescription ? undefined : previousRejectedRequest ? openSubmit : openEdit}
-          onDelete={() => {
-            setDeleteModalError(null);
-            setConfirmingDeleteDoc(doc);
+          onClick={() => {
+            setUpdateModalError(null);
+            setEditingUpdateDoc(doc);
           }}
-        />
-      </div>
-    );
-  };
+          className={btnClass}
+        >
+          Bổ sung mô tả
+        </button>
+      );
+    }
 
+    if (caps.previousRejectedRequest && !recentlySavedDraftIds.has(doc.documentId)) {
+      return (
+        <button
+          type="button"
+          onClick={() => {
+            setUpdateModalError(null);
+            setEditingUpdateDoc(doc);
+          }}
+          className={btnClass}
+        >
+          Sửa bản nháp
+        </button>
+      );
+    }
+
+    if (caps.canResendAdd) {
+      return (
+        <button
+          type="button"
+          onClick={() => {
+            setAddModalError(null);
+            setConfirmingAdd({
+              doc,
+              previousRejectedRequest: caps.previousRejectedRequest,
+            });
+          }}
+          className={btnClass}
+        >
+          Gửi lại
+        </button>
+      );
+    }
+
+    if (caps.canSendAdd) {
+      return (
+        <button
+          type="button"
+          onClick={() => {
+            setAddModalError(null);
+            setConfirmingAdd({ doc, previousRejectedRequest: null });
+          }}
+          className={btnClass}
+        >
+          Gửi duyệt
+        </button>
+      );
+    }
+
+    return null;
+  };
 
   const toggleRequestDetail = (requestId: string) => {
     setExpandedRequestIds((prev) => {
       const next = new Set(prev);
-      if (next.has(requestId)) {
-        next.delete(requestId);
-      } else {
-        next.add(requestId);
-      }
+      if (next.has(requestId)) next.delete(requestId);
+      else next.add(requestId);
       return next;
     });
   };
@@ -1078,508 +1333,568 @@ export function AdvisorDocumentsView() {
       : day;
   };
 
-  const renderRequestExpandedDetails = (
-    req: DocumentRagRequestResponse,
-    doc?: DocumentItem
-  ) => {
-    const proposedDescText =
-      normalizeOptionalDescription(req.proposedDescription) ?? "Không có mô tả";
-    const allowDownloadLabel =
-      req.proposedAllowDownload === null ||
-      req.proposedAllowDownload === undefined
-        ? "—"
-        : req.proposedAllowDownload
-          ? "Có"
-          : "Không";
+  const resetAllViewFilters = () => {
+    workspace.resetAllFilters();
+    setStageFilter("ALL");
+    setExtraFilters(DEFAULT_DOCUMENT_EXTRA_FILTERS);
+  };
 
-    return (
-      <div className="space-y-3 text-[13px] text-[var(--ink-muted-hero)]">
-        {req.requestType === "UPDATE" && (
-          <div className="space-y-1.5 rounded-[var(--radius-sm)] border border-[var(--border-card-flat)] bg-white p-3.5">
-            <p className="text-[12px] font-semibold text-[var(--ink-subtle)]">
-              Nội dung yêu cầu
-            </p>
-            <dl className="grid grid-cols-1 gap-x-6 gap-y-1.5 sm:grid-cols-[140px_1fr]">
-              <dt className="text-[var(--ink-subtle)]">Tên tài liệu</dt>
-              <dd className="font-semibold text-[var(--ink-950)] [overflow-wrap:anywhere]">
-                {req.proposedTitle?.trim() || "—"}
-              </dd>
-              <dt className="text-[var(--ink-subtle)]">Mô tả</dt>
-              <dd className="whitespace-pre-wrap text-[var(--ink-muted-hero)] [overflow-wrap:anywhere]">
-                {proposedDescText}
-              </dd>
-              <dt className="text-[var(--ink-subtle)]">Cho phép tải xuống</dt>
-              <dd className="font-semibold text-[var(--ink-950)]">{allowDownloadLabel}</dd>
-            </dl>
+  const bannerDoc = bannerMessage?.ctaDocumentId
+    ? documentMap.get(bannerMessage.ctaDocumentId)
+    : null;
+  const bannerCaps = bannerDoc ? getDraftCapabilities(bannerDoc) : null;
+  const quickInfoSummary = quickInfoDocument
+    ? summarizeDocumentRequests(requests, quickInfoDocument.documentId)
+    : null;
+  const quickInfoDraftCaps = quickInfoDocument
+    ? getDraftCapabilities(quickInfoDocument)
+    : null;
+
+  return (
+    <div className="flex h-full min-h-0 flex-col bg-white">
+      {/* Hàng 1: Tiêu đề + Làm mới (icon-only) + Tải tài liệu */}
+      <header className="flex h-14 shrink-0 items-center justify-between gap-1 border-b border-[#E2E8F0] px-4 sm:gap-3 sm:px-6">
+        <div className="flex min-w-0 items-center gap-1 sm:gap-2.5">
+          <button
+            type="button"
+            onClick={openSidebar}
+            aria-label="Mở thanh điều hướng"
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[6px] text-[#475569] hover:bg-[#F1F5F9] md:hidden cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+          >
+            <Menu className="h-5 w-5" aria-hidden="true" />
+          </button>
+          <h1 className="truncate font-display text-[16px] font-bold tracking-[-0.015em] text-[#0F172A] min-[400px]:text-[18px] sm:text-[20px]">
+            Quản lý tài liệu
+          </h1>
+        </div>
+
+        <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+          <button
+            type="button"
+            disabled={isRefreshing || isDocumentsLoading || isRequestsLoading}
+            onClick={() => void handleRefresh()}
+            title="Làm mới danh sách"
+            aria-label="Làm mới danh sách"
+            className={DOC_BTN_ICON_ONLY}
+          >
+            <RefreshCw
+              className={`h-4 w-4 ${isRefreshing ? "motion-safe:animate-spin text-[#0E4DA4]" : ""}`}
+              aria-hidden="true"
+            />
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              reloadSeqRef.current += 1;
+              setBannerMessage(null);
+              setIsUploadModalOpen(true);
+            }}
+            className={`${DOC_BTN_HEADER_PRIMARY} max-[375px]:w-10 max-[375px]:px-0 min-[375px]:max-sm:px-2.5`}
+            aria-label="Tải tài liệu lên"
+          >
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            <span className="hidden min-[375px]:inline sm:hidden">Tải lên</span>
+            <span className="hidden sm:inline">Tải tài liệu</span>
+          </button>
+          <DocumentNotifications />
+        </div>
+      </header>
+
+      {/* Hàng 2: Tabs */}
+      <div className="flex h-11 shrink-0 items-stretch gap-1 border-b border-[#E2E8F0] px-4 sm:px-6">
+        <button
+          type="button"
+          onClick={() => setActiveTab("DOCUMENTS")}
+          className={`relative inline-flex items-center gap-1.5 px-3 text-[13.5px] font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] ${
+            activeTab === "DOCUMENTS"
+              ? "text-[#0E4DA4]"
+              : "text-[#64748B] hover:text-[#0F172A]"
+          }`}
+        >
+          <span>Tài liệu</span>
+          <span className="text-[12px] font-medium tabular-nums text-[#64748B]">
+            ({documents.length})
+          </span>
+          {activeTab === "DOCUMENTS" && (
+            <span
+              aria-hidden="true"
+              className="absolute inset-x-0 bottom-0 h-[2px] bg-[#0E4DA4]"
+            />
+          )}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab("REQUESTS")}
+          className={`relative inline-flex items-center gap-1.5 px-3 text-[13.5px] font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] ${
+            activeTab === "REQUESTS"
+              ? "text-[#0E4DA4]"
+              : "text-[#64748B] hover:text-[#0F172A]"
+          }`}
+        >
+          <span>Yêu cầu đã gửi</span>
+          <span className="text-[12px] font-medium tabular-nums text-[#64748B]">
+            ({requests.length})
+          </span>
+          {activeTab === "REQUESTS" && (
+            <span
+              aria-hidden="true"
+              className="absolute inset-x-0 bottom-0 h-[2px] bg-[#0E4DA4]"
+            />
+          )}
+        </button>
+      </div>
+
+      {/* Hàng 3: Toolbar tìm kiếm & lọc cố định (khi ở tab Tài liệu) */}
+      {activeTab === "DOCUMENTS" && (
+        <div className="shrink-0 border-b border-[#E2E8F0] bg-white px-4 py-2.5 sm:px-6">
+          <DocumentOrganizationControls
+            stageFilter={stageFilter}
+            onSelectStageFilter={setStageFilter}
+            extraFilters={extraFilters}
+            onChangeExtraFilters={setExtraFilters}
+            onResetAllViewFilters={resetAllViewFilters}
+            documentsForStageCounts={documentsAfterExtraFilters}
+            visibleDocumentCount={visibleDocumentIds.length}
+          />
+        </div>
+      )}
+
+      {/* Nội dung cuộn */}
+      <div
+        ref={mainScrollRef}
+        className="doc-thin-scrollbar min-h-0 flex-1 overflow-y-auto bg-white"
+      >
+        {bannerMessage && (
+          <div className="px-4 pt-3 sm:px-6">
+            <div
+              role={bannerMessage.type === "error" ? "alert" : "status"}
+              className={`flex flex-wrap items-center justify-between gap-2 rounded-[6px] border px-3.5 py-2 text-[13px] ${
+                bannerMessage.type === "success"
+                  ? "border-[#BBF7D0] bg-[#ECFDF5] text-[#047857]"
+                  : bannerMessage.type === "info"
+                    ? "border-[#FDE68A] bg-[#FFFBEB] text-[#92400E]"
+                    : "border-[#FECACA] bg-[#FEF2F2] text-[#B91C1C]"
+              }`}
+            >
+              <div className="flex min-w-0 items-center gap-2">
+                {bannerMessage.loading ? (
+                  <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
+                ) : bannerMessage.type === "success" ? (
+                  <CheckCircle2 className="h-4 w-4 shrink-0" />
+                ) : (
+                  <AlertCircle className="h-4 w-4 shrink-0" />
+                )}
+                <span className="font-medium [overflow-wrap:anywhere]">
+                  {bannerMessage.text}
+                </span>
+              </div>
+              <div className="flex shrink-0 items-center gap-2">
+                {bannerDoc && bannerCaps && (bannerCaps.canSendAdd || bannerCaps.canResendAdd) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAddModalError(null);
+                      setConfirmingAdd({
+                        doc: bannerDoc,
+                        previousRejectedRequest: bannerCaps.previousRejectedRequest,
+                      });
+                    }}
+                    className={DOC_BTN_COMPACT_PRIMARY}
+                  >
+                    <Send className="h-3 w-3" aria-hidden="true" />
+                    <span>{bannerCaps.canResendAdd ? "Gửi lại" : "Gửi duyệt"}</span>
+                  </button>
+                )}
+                {bannerMessage.retryConflict && (
+                  <button
+                    type="button"
+                    onClick={() => void reloadAfterConflict()}
+                    className="font-semibold underline cursor-pointer"
+                  >
+                    Thử lại
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    reloadSeqRef.current += 1;
+                    setBannerMessage(null);
+                  }}
+                  aria-label="Đóng thông báo"
+                  className="rounded p-1 text-current/70 hover:text-current cursor-pointer"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
           </div>
         )}
 
-        <dl className="grid grid-cols-1 gap-x-6 gap-y-1.5 sm:grid-cols-[140px_1fr]">
-          {doc?.originalFilename && (
-            <>
-              <dt className="text-[var(--ink-subtle)]">Tên tệp</dt>
-              <dd className="text-[13px] font-medium text-[var(--ink-950)] [overflow-wrap:anywhere]">
-                {doc.originalFilename}
-              </dd>
-            </>
-          )}
-          <dt className="text-[var(--ink-subtle)]">Thời điểm gửi</dt>
-          <dd className="text-[var(--ink-950)]">{formatDateTimeVi(req.createdAt)}</dd>
-          {req.reviewedByName && (
-            <>
-              <dt className="text-[var(--ink-subtle)]">Người xét duyệt</dt>
-              <dd className="font-semibold text-[var(--ink-950)]">{req.reviewedByName}</dd>
-            </>
-          )}
-          {req.reviewedAt && (
-            <>
-              <dt className="text-[var(--ink-subtle)]">Thời điểm xét duyệt</dt>
-              <dd className="text-[var(--ink-950)]">{formatDateTimeVi(req.reviewedAt)}</dd>
-            </>
-          )}
-          {req.status === "REJECTED" && req.rejectionReason && (
-            <>
-              <dt className="text-[var(--ink-subtle)]">Lý do từ chối</dt>
-              <dd className="whitespace-pre-wrap text-[var(--ink-950)] [overflow-wrap:anywhere]">
-                {req.rejectionReason}
-              </dd>
-            </>
-          )}
-        </dl>
-      </div>
-    );
-  };
-
-  return (
-    <>
-      <div className="space-y-4">
-        {/* Header */}
-        <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-          <div>
-            <h2 className="font-display text-[22px] font-bold tracking-[-0.015em] text-[var(--ink-950)] sm:text-2xl">
-              Quản lý tài liệu
-            </h2>
-            <p className="mt-1 text-[13px] text-[var(--ink-muted-hero)]">
-              Tải lên tài liệu nháp (.pdf, .docx) và gửi yêu cầu thêm vào nguồn tri thức Chatbot.
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              disabled={isRefreshing || isDocumentsLoading || isRequestsLoading}
-              onClick={() => void handleRefresh()}
-              className={DOC_BTN_HEADER_SECONDARY}
+        {activeTab === "DOCUMENTS" && requestsError && !isRequestsLoading && (
+          <div className="px-4 pt-3 sm:px-6">
+            <div
+              role="alert"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-[6px] border border-[#FECACA] bg-[#FEF2F2] px-3.5 py-2 text-[13px] text-[#B91C1C]"
             >
-              <RefreshCw
-                className={`h-3.5 w-3.5 ${isRefreshing ? "animate-spin" : ""}`}
-              />
-              <span>Làm mới</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                reloadSeqRef.current += 1;
-                setBannerMessage(null);
-                setIsUploadModalOpen(true);
-              }}
-              className={DOC_BTN_HEADER_PRIMARY}
-            >
-              <Upload className="h-3.5 w-3.5" />
-              <span>Tải lên tài liệu</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Thông báo kết quả */}
-        {bannerMessage && (
-          <div
-            role={bannerMessage.type === "error" ? "alert" : "status"}
-            className={`flex items-center justify-between gap-2 rounded-[var(--radius-sm)] border px-4 py-2.5 text-[13px] ${
-              bannerMessage.type === "success"
-                ? "border-[var(--status-active-fg)]/30 bg-[var(--status-active-bg)] text-[var(--status-active-fg)]"
-                : bannerMessage.type === "info"
-                  ? "border-[var(--citation-amber-border)] bg-[var(--citation-amber-bg)] text-[var(--citation-amber-text)]"
-                  : "border-[var(--status-error-fg)]/35 bg-[var(--status-error-bg)] text-[var(--status-error-fg)]"
-            }`}
-          >
-            <div className="flex items-center gap-2">
-              {bannerMessage.loading ? (
-                <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
-              ) : bannerMessage.type === "success" ? (
-                <CheckCircle2 className="h-4 w-4 shrink-0" />
-              ) : (
-                <AlertCircle className="h-4 w-4 shrink-0" />
-              )}
-              <span className="font-medium">{bannerMessage.text}</span>
-            </div>
-            <div className="flex shrink-0 items-center gap-2.5">
-              {bannerMessage.retryConflict && (
-                <button
-                  type="button"
-                  onClick={() => void reloadAfterConflict()}
-                  className="font-semibold underline hover:brightness-90 cursor-pointer"
-                >
-                  Thử lại
-                </button>
-              )}
+              <span>
+                Không thể tải danh sách yêu cầu ({requestsError}). Tạm khóa gửi duyệt để tránh trùng lặp.
+              </span>
               <button
                 type="button"
-                onClick={() => {
-                  reloadSeqRef.current += 1;
-                  setBannerMessage(null);
-                }}
-                aria-label="Đóng thông báo"
-                className="rounded-md p-1 text-current/70 hover:text-current cursor-pointer"
+                onClick={() => void fetchRequests()}
+                className="font-semibold text-[#0E4DA4] hover:underline cursor-pointer"
               >
-                <X className="h-3.5 w-3.5" />
+                Thử lại
               </button>
             </div>
           </div>
         )}
 
-        {/* Cảnh báo lỗi tải yêu cầu khi đang ở Tab 1 */}
-        {activeTab === "DOCUMENTS" && requestsError && !isRequestsLoading && (
-          <div
-            role="alert"
-            className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-sm)] border border-[var(--status-error-fg)]/35 bg-[var(--status-error-bg)] px-4 py-2.5 text-[13px] text-[var(--status-error-fg)]"
-          >
-            <span>
-              Không thể tải danh sách yêu cầu ({requestsError}). Tạm khóa thao tác gửi duyệt để tránh trùng lặp.
-            </span>
-            <button
-              type="button"
-              onClick={() => void fetchRequests()}
-              className="font-semibold text-[var(--cobalt-start)] hover:underline cursor-pointer"
-            >
-              Thử lại
-            </button>
-          </div>
-        )}
-
-        {/* Tabs */}
-        <div className="flex border-b border-[var(--border-card-flat)]">
-          <button
-            type="button"
-            onClick={ensureDocumentsTab}
-            className={`relative px-4 py-2.5 text-[13.5px] font-semibold transition-colors duration-[120ms] cursor-pointer ${
-              activeTab === "DOCUMENTS"
-                ? "text-[var(--cobalt-start)]"
-                : "text-[var(--ink-muted-hero)] hover:text-[var(--ink-950)]"
-            }`}
-          >
-            <span>
-              Danh sách tài liệu (<span className="tabular-nums">{documents.length}</span>)
-            </span>
-            {activeTab === "DOCUMENTS" && (
-              <motion.span
-                layoutId="advisor-docs-tab-indicator"
-                transition={{
-                  duration: shouldReduceMotion ? 0 : 0.16,
-                  ease: [0.22, 1, 0.36, 1],
-                }}
-                aria-hidden="true"
-                className="absolute inset-x-0 bottom-0 h-[2px] bg-[var(--cobalt-start)]"
-              />
-            )}
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab("REQUESTS")}
-            className={`relative px-4 py-2.5 text-[13.5px] font-semibold transition-colors duration-[120ms] cursor-pointer ${
-              activeTab === "REQUESTS"
-                ? "text-[var(--cobalt-start)]"
-                : "text-[var(--ink-muted-hero)] hover:text-[var(--ink-950)]"
-            }`}
-          >
-            <span>
-              Yêu cầu đã gửi (<span className="tabular-nums">{requests.length}</span>)
-            </span>
-            {activeTab === "REQUESTS" && (
-              <motion.span
-                layoutId="advisor-docs-tab-indicator"
-                transition={{
-                  duration: shouldReduceMotion ? 0 : 0.16,
-                  ease: [0.22, 1, 0.36, 1],
-                }}
-                aria-hidden="true"
-                className="absolute inset-x-0 bottom-0 h-[2px] bg-[var(--cobalt-start)]"
-              />
-            )}
-          </button>
-        </div>
-
         {activeTab === "DOCUMENTS" ? (
           <>
-            {/* Thanh vòng đời 5 trạng thái & Tìm kiếm */}
-            <div className="space-y-3">
-              <DocumentPipelineBar
-                documents={workspace.scopedDocuments}
-                activeFilter={stageFilter}
-                onSelectFilter={setStageFilter}
-                layoutIdPrefix="advisor-docs"
-              />
-              <DocumentOrganizationControls
-                stageFilter={stageFilter}
-                onResetStageFilter={() => setStageFilter("ALL")}
-              />
-            </div>
-
-            {isDocumentsLoading ? (
-              <div className={DOC_EMPTY_STATE_CARD}>
-                <div className="inline-flex items-center gap-2">
-                  <Loader2 className="h-4 w-4 animate-spin text-[var(--cobalt-start)]" />
-                  <span>Đang tải danh sách tài liệu...</span>
+            <DocumentFolderBreadcrumb rootLabel="Quản lý tài liệu" />
+            {isDocumentsLoading ||
+            (workspace.smartView === "NEEDS_ATTENTION" && isRequestsLoading) ? (
+              <DocumentTableSkeleton role="ADVISOR" label="Đang tải danh sách tài liệu…" />
+            ) : documentsError ? (
+              <div className="p-4 sm:p-6">
+                <div className={DOC_ERROR_STATE_CARD}>
+                  <p>{documentsError}</p>
+                  <button
+                    type="button"
+                    onClick={() => void fetchDocuments()}
+                    className="mt-2 font-semibold text-[#0E4DA4] hover:underline cursor-pointer"
+                  >
+                    Thử lại
+                  </button>
                 </div>
               </div>
-            ) : documentsError ? (
-              <div className={DOC_ERROR_STATE_CARD}>
-                <p>{documentsError}</p>
-                <button
-                  type="button"
-                  onClick={() => void fetchDocuments()}
-                  className="mt-2 font-semibold text-[var(--cobalt-start)] hover:underline cursor-pointer"
-                >
-                  Thử lại
-                </button>
+            ) : workspace.smartView === "NEEDS_ATTENTION" && requestsError ? (
+              <div className="p-4 sm:p-6">
+                <div className={DOC_ERROR_STATE_CARD}>
+                  <p>
+                    Không thể xác định danh sách Cần xử lý vì lỗi tải trạng thái yêu cầu ({requestsError}).
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => void fetchRequests()}
+                    className="mt-2 font-semibold text-[#0E4DA4] hover:underline cursor-pointer"
+                  >
+                    Thử lại
+                  </button>
+                </div>
               </div>
             ) : filteredDocuments.length === 0 ? (
-              <div className={DOC_EMPTY_STATE_CARD}>
-                {workspace.activeFolder ? (
-                  <>
-                    <p>Không tìm thấy tài liệu phù hợp trong “{workspace.activeFolder.name}”.</p>
-                    <button type="button" className="mt-2 font-medium text-[var(--cobalt-start)] underline cursor-pointer" onClick={() => workspace.resetAllFilters()}>
-                      Xem tất cả tài liệu
-                    </button>
-                  </>
-                ) : documents.length === 0
-                  ? 'Chưa có tài liệu nào. Nhấn "Tải lên tài liệu" để thêm tệp mới.'
-                  : (
-                    <>
-                      <p>Không tìm thấy tài liệu phù hợp với bộ lọc hiện tại.</p>
+              <div className="p-4 sm:p-6">
+                <div className={DOC_EMPTY_STATE_CARD}>
+                  {documents.length === 0 ? (
+                    <div className="space-y-2">
+                      <p>Chưa có tài liệu nào trong kho.</p>
                       <button
                         type="button"
-                        className="mt-2 font-medium text-[var(--cobalt-start)] underline cursor-pointer"
-                        onClick={() => {
-                          workspace.resetAllFilters();
-                          setStageFilter("ALL");
-                        }}
+                        onClick={() => setIsUploadModalOpen(true)}
+                        className={DOC_BTN_HEADER_PRIMARY}
+                      >
+                        <Plus className="h-4 w-4" />
+                        <span>Tải tài liệu đầu tiên</span>
+                      </button>
+                    </div>
+                  ) : workspace.activeFolder &&
+                    stageFilter === "ALL" &&
+                    !workspace.query.trim() &&
+                    extraFilters.format === "ALL" &&
+                    extraFilters.download === "ALL" ? (
+                    <>
+                      <p>Thư mục “{workspace.activeFolder.name}” chưa có tài liệu.</p>
+                      <button
+                        type="button"
+                        className="mt-2 font-medium text-[#0E4DA4] hover:underline cursor-pointer"
+                        onClick={resetAllViewFilters}
+                      >
+                        Xem tất cả tài liệu
+                      </button>
+                    </>
+                  ) : workspace.query.trim() ? (
+                    <>
+                      <p>Không tìm thấy tài liệu phù hợp với từ khóa “{workspace.query.trim()}”.</p>
+                      <button
+                        type="button"
+                        className="mt-2 font-medium text-[#0E4DA4] hover:underline cursor-pointer"
+                        onClick={resetAllViewFilters}
+                      >
+                        Xóa tìm kiếm
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <p>Không tìm thấy tài liệu phù hợp với điều kiện lọc hiện tại.</p>
+                      <button
+                        type="button"
+                        className="mt-2 font-medium text-[#0E4DA4] hover:underline cursor-pointer"
+                        onClick={resetAllViewFilters}
                       >
                         Xóa bộ lọc
                       </button>
                     </>
                   )}
+                </div>
               </div>
             ) : (
               <>
-                {/* Mobile Card List */}
-                <div className="space-y-3 @4xl:hidden">
+                <DocumentMobileSelectionBar
+                  visibleIds={visibleDocumentIds}
+                  selectedCount={selectedDocumentIds.length}
+                />
+
+                {/* Mobile list (< @4xl) — vạch ngăn mảnh, 2-3 dòng gọn */}
+                <div
+                  className="divide-y divide-[#E2E8F0] border-b border-[#E2E8F0] bg-white @4xl:hidden"
+                >
                   {filteredDocuments.map((doc) => {
-                    const actionNode = renderDraftActions(doc);
-                    const showFilename = !isTitleDuplicateOfFilename(
-                      doc.title,
-                      doc.originalFilename
+                    const hasDuplicateTitle = duplicateTitles.has(
+                      doc.title.trim().toLowerCase()
                     );
+                    const hasFolders = workspace.foldersByDocId.has(doc.documentId);
+                    const summary = summarizeDocumentRequests(
+                      requests,
+                      doc.documentId
+                    );
+                    const primaryAction = renderDraftPrimaryButton(doc, true);
+                    const rowMenuItems = buildRowActionItems(doc);
+                    const isSelected = workspace.selected.has(doc.documentId);
+
                     return (
                       <div
                         key={doc.documentId}
-                        className={DOC_MOBILE_CARD}
+                        className={`px-4 py-3 space-y-1.5 transition-colors duration-150 ${
+                          isSelected ? "bg-[#EFF6FF]/75" : "bg-white"
+                        }`}
                       >
-                        <div>
-                          <div className="flex items-start gap-2">
-                            <DocumentSelection doc={doc} />
-                            <div className="mt-0.5 shrink-0">
-                              <DocumentFormatBadge
-                                filename={doc.originalFilename}
-                                mimeType={doc.mimeType}
+                        <div className="flex items-start gap-3">
+                          <div className="pt-0.5">
+                            <DocumentRowSelectSlot doc={doc} variant="mobile" />
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setQuickInfoDocId(doc.documentId)}
+                            className="line-clamp-2 min-w-0 flex-1 self-start text-left text-[14px] font-medium leading-[20px] text-[#0F172A] hover:text-[#0E4DA4] [overflow-wrap:anywhere] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] rounded-[4px]"
+                          >
+                            {doc.title}
+                          </button>
+                          <div className="-mr-1.5 -mt-1 shrink-0">
+                            <DocumentRowActionsMenu
+                              documentTitle={doc.title}
+                              items={rowMenuItems}
+                            />
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 pl-9 text-[12.5px] leading-[18px] text-[#64748B]">
+                          <span className="font-medium text-[#475569]">
+                            {isPdfDocument(doc.originalFilename, doc.mimeType)
+                              ? "PDF"
+                              : "DOCX"}
+                          </span>
+                          <span>·</span>
+                          <span className="tabular-nums">{formatFileSizeCompact(doc.sizeBytes)}</span>
+                          {hasFolders && (
+                            <>
+                              <span>·</span>
+                              <DocumentFolderBadges docId={doc.documentId} maxVisible={1} inline />
+                            </>
+                          )}
+                          <span>·</span>
+                          <span className="tabular-nums">{formatDateVi(doc.createdAt)}</span>
+                          {!doc.allowDownload && (
+                            <>
+                              <span>·</span>
+                              <span className="inline-flex items-center gap-0.5 text-[#475569]">
+                                <Lock className="h-3 w-3" aria-hidden="true" />
+                                Hạn chế tải
+                              </span>
+                            </>
+                          )}
+                        </div>
+
+                        {hasDuplicateTitle && (
+                          <p className="truncate pl-9 font-mono text-[11.5px] text-[#64748B]" title={doc.originalFilename}>
+                            {formatDistinguishingFilename(doc.originalFilename, 38)}
+                          </p>
+                        )}
+
+                        <div className="flex flex-wrap items-center justify-between gap-2 pl-9 pt-0.5">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <DocumentUnifiedStatusBadge
+                              lifecycleStatus={doc.lifecycleStatus}
+                              ragStatus={doc.ragStatus}
+                            />
+                            {isRequestsLoading ? (
+                              <span className="text-[11.5px] text-[#64748B]">Đang kiểm tra…</span>
+                            ) : requestsError ? (
+                              <span className="text-[11.5px] text-[#B91C1C]">Không rõ trạng thái</span>
+                            ) : summary.displayRequest ? (
+                              <ReviewResult
+                                request={summary.displayRequest}
+                                onOpen={() => setQuickInfoDocId(doc.documentId)}
                               />
-                            </div>
-                            <p className="min-w-0 flex-1 text-[14px] font-semibold text-[var(--ink-950)]">
-                              {renderDocumentTitle(doc)}
-                            </p>
+                            ) : isOwnUnindexedDraft(doc) ? (
+                              <span className="text-[11.5px] text-[#64748B]">Chưa gửi</span>
+                            ) : null}
                           </div>
-                          {showFilename && (
-                            <p className="mt-1 truncate pl-6 text-[12px] font-medium text-[var(--ink-muted-hero)]" title={doc.originalFilename}>
-                              {doc.originalFilename}
-                            </p>
-                          )}
-                          {doc.description && (
-                            <p className="mt-0.5 line-clamp-1 pl-6 text-[12.5px] text-[var(--ink-muted-hero)]">
-                              {doc.description}
-                            </p>
-                          )}
-                          <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 pl-6 text-[12px] text-[var(--ink-subtle)]">
-                            <span className="tabular-nums">{formatFileSize(doc.sizeBytes)}</span>
-                            <span>·</span>
-                            <span>{isOwnedByCurrentAdvisor(doc) ? "Tôi tải lên" : doc.uploadedByName || "—"}</span>
-                            {!doc.allowDownload && (
-                              <>
-                                <span>·</span>
-                                <span className="inline-flex items-center gap-0.5 font-medium text-[#475569]">
-                                  <Lock className="h-3 w-3" aria-hidden="true" />
-                                  Không cho tải
-                                </span>
-                              </>
-                            )}
-                          </div>
-                          <div className="pl-6">
-                            <DocumentFolderBadges docId={doc.documentId} maxVisible={2} />
-                          </div>
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-2">
-                          <DocumentUnifiedStatusBadge
-                            lifecycleStatus={doc.lifecycleStatus}
-                            ragStatus={doc.ragStatus}
-                            tooltip={
-                              doc.lifecycleStatus === "DRAFT" && doc.ragStatus === "FAILED"
-                                ? "Chờ Quản trị viên xử lý lại"
-                                : undefined
-                            }
-                          />
-                        </div>
-
-                        <div className="space-y-1.5 border-t border-[var(--border-row)] pt-2.5 text-[12px]">
-                          <div className="flex items-center justify-between gap-2 text-[var(--ink-subtle)]">
-                            <span>Yêu cầu gần nhất:</span>
-                            <span className="tabular-nums">
-                              {formatDateVi(doc.createdAt)}
-                            </span>
-                          </div>
-                          <div>{renderRequestCell(doc)}</div>
-                        </div>
-
-                        <div className="space-y-2 border-t border-[var(--border-row)] pt-2.5">
-                          <DocumentFolderAssignButton doc={doc} fullWidth />
-                          {actionNode}
+                          {primaryAction && <div className="shrink-0">{primaryAction}</div>}
                         </div>
                       </div>
                     );
                   })}
                 </div>
 
-                {/* Desktop Table */}
-                <div className={`hidden ${DOC_CARD_SURFACE} @4xl:block`}>
-                  <div className="doc-thin-scrollbar overflow-x-auto">
-                    <table className="w-full table-fixed text-left text-[13px]">
-                      <thead className={DOC_TABLE_HEAD}>
-                        <tr>
-                          <th className={DOC_TABLE_HEAD_CELL}>
-                            <div className="flex items-center gap-2.5">
-                              <DocumentSelectAllCheckbox visibleIds={visibleDocumentIds} />
-                              <span>Tài liệu</span>
-                            </div>
-                          </th>
-                          <th className={`w-[144px] ${DOC_TABLE_HEAD_CELL} whitespace-nowrap`}>
-                            Trạng thái
-                          </th>
-                          <th className={`w-[206px] ${DOC_TABLE_HEAD_CELL} whitespace-nowrap`}>
-                            Yêu cầu gần nhất
-                          </th>
-                          <th className={`w-[92px] ${DOC_TABLE_HEAD_CELL} whitespace-nowrap`}>
-                            Ngày tạo
-                          </th>
-                          <th className={`w-[224px] ${DOC_TABLE_HEAD_CELL} text-right whitespace-nowrap`}>
-                            Thao tác
-                          </th>
-                        </tr>
-                      </thead>
-                      <tbody className={DOC_TABLE_BODY}>
-                        {filteredDocuments.map((doc) => {
-                          const showFilename = !isTitleDuplicateOfFilename(
-                            doc.title,
-                            doc.originalFilename
-                          );
-                          const hasFolders = workspace.foldersByDocId.has(doc.documentId);
-                          return (
-                            <tr
-                              key={doc.documentId}
-                              className={DOC_TABLE_ROW}
-                            >
-                              <td className={`${DOC_TABLE_CELL} min-w-0 align-middle`}>
-                                <div className="flex items-center gap-2 min-w-0">
-                                  <DocumentSelection doc={doc} />
-                                  <DocumentFormatBadge
-                                    filename={doc.originalFilename}
-                                    mimeType={doc.mimeType}
-                                  />
-                                  <div className="min-w-0 flex-1 text-[13.5px] font-semibold leading-snug text-[var(--ink-950)]">
-                                    {renderDocumentTitle(doc, true)}
+                {/* Desktop Table (>= @4xl) — tràn biên phẳng, đầu cột bám sticky top-0 */}
+                <div
+                  className={`hidden @4xl:block ${
+                    selectedDocumentIds.length > 0 ? "pb-24" : ""
+                  }`}
+                >
+                  <table className="w-full table-fixed border-b border-[#E2E8F0] text-left text-[13.5px]">
+                    <thead className={DOC_TABLE_HEAD}>
+                      <tr>
+                        <th className={`${DOC_TABLE_HEAD_CELL} pl-6`}>
+                          <DocumentTableSelectionHeader
+                            visibleIds={visibleDocumentIds}
+                            selectedCount={selectedDocumentIds.length}
+                          />
+                        </th>
+                        <th className={`w-[144px] ${DOC_TABLE_HEAD_CELL} whitespace-nowrap`}>
+                          Trạng thái
+                        </th>
+                        <th className={`w-[176px] ${DOC_TABLE_HEAD_CELL} whitespace-nowrap`}>
+                          Xét duyệt
+                        </th>
+                        <th className={`w-[100px] ${DOC_TABLE_HEAD_CELL} whitespace-nowrap`}>
+                          Ngày tạo
+                        </th>
+                        <th className={`w-[164px] ${DOC_TABLE_HEAD_CELL} pr-6 text-right whitespace-nowrap`}>
+                          <span className="sr-only">Thao tác</span>
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody className={DOC_TABLE_BODY}>
+                      {filteredDocuments.map((doc) => {
+                        const hasDuplicateTitle = duplicateTitles.has(
+                          doc.title.trim().toLowerCase()
+                        );
+                        const hasFolders = workspace.foldersByDocId.has(
+                          doc.documentId
+                        );
+                        const primaryAction = renderDraftPrimaryButton(doc);
+                        const rowMenuItems = buildRowActionItems(doc);
+                        const isSelected = workspace.selected.has(doc.documentId);
+
+                        return (
+                          <tr
+                            key={doc.documentId}
+                            className={isSelected ? DOC_TABLE_ROW_SELECTED : DOC_TABLE_ROW}
+                          >
+                            <td className={`${DOC_TABLE_CELL} h-[64px] min-w-0 pl-6 align-middle`}>
+                              <div className="flex items-start gap-3 min-w-0">
+                                <div className="pt-0.5">
+                                  <DocumentRowSelectSlot doc={doc} variant="desktop" />
+                                </div>
+                                <div className="min-w-0 flex-1">
+                                  <button
+                                    type="button"
+                                    title={doc.title}
+                                    onClick={() => setQuickInfoDocId(doc.documentId)}
+                                    className="block max-w-full truncate text-left text-[14px] font-medium leading-[20px] text-[#0F172A] hover:text-[#0E4DA4] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] rounded-[4px]"
+                                  >
+                                    {doc.title}
+                                  </button>
+                                  <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-[12.5px] leading-[18px] text-[#64748B]">
+                                    <span className="shrink-0 font-medium text-[#475569]">
+                                      {isPdfDocument(doc.originalFilename, doc.mimeType)
+                                        ? "PDF"
+                                        : "DOCX"}
+                                    </span>
+                                    <span className="shrink-0 whitespace-nowrap tabular-nums">
+                                      {formatFileSizeCompact(doc.sizeBytes)}
+                                    </span>
+                                    {hasFolders && (
+                                      <>
+                                        <DocumentFolderBadges
+                                          docId={doc.documentId}
+                                          maxVisible={1}
+                                          inline
+                                        />
+                                      </>
+                                    )}
+                                    {hasDuplicateTitle && (
+                                      <>
+                                        <span
+                                          title={doc.originalFilename}
+                                          className="min-w-0 max-w-full truncate font-mono text-[11.5px] text-[#64748B]"
+                                        >
+                                          {formatDistinguishingFilename(doc.originalFilename, 30)}
+                                        </span>
+                                      </>
+                                    )}
+                                    {hasDuplicateTitle && !isOwnedByCurrentAdvisor(doc) && doc.uploadedByName && (
+                                      <>
+                                        <span className="shrink-0 truncate max-w-[120px]">
+                                          {doc.uploadedByName}
+                                        </span>
+                                      </>
+                                    )}
+                                    {!doc.allowDownload && (
+                                      <>
+                                        <span
+                                          title="Hạn chế tải tệp gốc"
+                                          aria-label="Hạn chế tải tệp gốc"
+                                          className="inline-flex shrink-0 items-center text-[#64748B]"
+                                        >
+                                          <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+                                        </span>
+                                      </>
+                                    )}
                                   </div>
                                 </div>
-                                <div className="mt-1 flex min-w-0 items-center gap-1.5 pl-6 text-[12px] text-[var(--ink-subtle)]">
-                                  <span className="shrink-0 whitespace-nowrap tabular-nums">
-                                    {formatFileSize(doc.sizeBytes)}
-                                  </span>
-                                  <span aria-hidden="true">·</span>
-                                  <span
-                                    title={doc.uploadedByEmail ?? undefined}
-                                    className="shrink-0 whitespace-nowrap"
-                                  >
-                                    {isOwnedByCurrentAdvisor(doc)
-                                      ? "Tôi tải lên"
-                                      : doc.uploadedByName || "—"}
-                                  </span>
-                                  {!doc.allowDownload && (
-                                    <>
-                                      <span aria-hidden="true">·</span>
-                                      <span className="inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap text-[11.5px] font-medium text-[#475569]">
-                                        <Lock className="h-3 w-3" aria-hidden="true" />
-                                        <span>Không cho tải</span>
-                                      </span>
-                                    </>
-                                  )}
-                                  {showFilename && (
-                                    <>
-                                      <span aria-hidden="true">·</span>
-                                      <span
-                                        title={doc.originalFilename}
-                                        className="min-w-0 truncate"
-                                      >
-                                        {doc.originalFilename}
-                                      </span>
-                                    </>
-                                  )}
-                                  {hasFolders && (
-                                    <>
-                                      <span aria-hidden="true">·</span>
-                                      <DocumentFolderBadges
-                                        docId={doc.documentId}
-                                        maxVisible={1}
-                                        inline
-                                      />
-                                    </>
-                                  )}
-                                </div>
-                              </td>
-                              <td className={`${DOC_TABLE_CELL} align-middle whitespace-nowrap`}>
-                                <DocumentUnifiedStatusBadge
-                                  lifecycleStatus={doc.lifecycleStatus}
-                                  ragStatus={doc.ragStatus}
-                                  tooltip={
-                                    doc.lifecycleStatus === "DRAFT" && doc.ragStatus === "FAILED"
-                                      ? "Chờ Quản trị viên xử lý lại"
-                                      : undefined
-                                  }
+                              </div>
+                            </td>
+
+                            <td className={`${DOC_TABLE_CELL} align-middle whitespace-nowrap`}>
+                              <DocumentUnifiedStatusBadge
+                                lifecycleStatus={doc.lifecycleStatus}
+                                ragStatus={doc.ragStatus}
+                                tooltip={
+                                  doc.lifecycleStatus === "DRAFT" &&
+                                  doc.ragStatus === "FAILED"
+                                    ? "Chờ Quản trị viên xử lý lại"
+                                    : undefined
+                                }
+                              />
+                            </td>
+
+                            <td className={`${DOC_TABLE_CELL} min-w-0 align-middle`}>
+                              {renderRequestCell(doc)}
+                            </td>
+
+                            <td className={`${DOC_TABLE_CELL} align-middle text-[12.5px] text-[#64748B] tabular-nums whitespace-nowrap`}>
+                              {formatDateVi(doc.createdAt)}
+                            </td>
+
+                            <td className={`${DOC_TABLE_CELL} pr-6 align-middle text-right whitespace-nowrap`}>
+                              <div className="inline-flex items-center justify-end gap-1.5">
+                                {primaryAction}
+                                <DocumentRowActionsMenu
+                                  documentTitle={doc.title}
+                                  items={rowMenuItems}
                                 />
-                              </td>
-                              <td className={`${DOC_TABLE_CELL} min-w-0 align-middle`}>
-                                {renderRequestCell(doc, true)}
-                              </td>
-                              <td className={`${DOC_TABLE_CELL} align-middle text-[12.5px] text-[var(--ink-muted-hero)] tabular-nums whitespace-nowrap`}>
-                                {formatDateVi(doc.createdAt)}
-                              </td>
-                              <td className={`${DOC_TABLE_CELL} align-middle text-right whitespace-nowrap`}>
-                                <div className="inline-flex items-center justify-end gap-1.5">
-                                  {renderDraftActions(doc)}
-                                  <DocumentFolderAssignButton doc={doc} compactIcon />
-                                </div>
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
                 </div>
 
                 <DocumentBulkActionBar selectedIds={selectedDocumentIds} />
@@ -1587,72 +1902,105 @@ export function AdvisorDocumentsView() {
             )}
           </>
         ) : isRequestsLoading ? (
-          <div className={DOC_EMPTY_STATE_CARD}>
-            <div className="inline-flex items-center gap-2">
-              <Loader2 className="h-4 w-4 animate-spin text-[var(--cobalt-start)]" />
-              <span>Đang tải danh sách yêu cầu...</span>
+          <DocumentTableSkeleton role="ADVISOR" rows={5} label="Đang tải danh sách yêu cầu…" />
+        ) : requestsError ? (
+          <div className="p-4 sm:p-6">
+            <div className={DOC_ERROR_STATE_CARD}>
+              <p>{requestsError}</p>
+              <button
+                type="button"
+                onClick={() => void fetchRequests()}
+                className="mt-2 font-semibold text-[#0E4DA4] hover:underline cursor-pointer"
+              >
+                Thử lại
+              </button>
             </div>
           </div>
-        ) : requestsError ? (
-          <div className={DOC_ERROR_STATE_CARD}>
-            <p>{requestsError}</p>
-            <button
-              type="button"
-              onClick={() => void fetchRequests()}
-              className="mt-2 font-semibold text-[var(--cobalt-start)] hover:underline cursor-pointer"
-            >
-              Thử lại
-            </button>
-          </div>
         ) : requests.length === 0 ? (
-          <div className={DOC_EMPTY_STATE_CARD}>
-            Chưa có yêu cầu nào được gửi.
+          <div className="p-4 sm:p-6">
+            <div className={DOC_EMPTY_STATE_CARD}>
+              Chưa có yêu cầu nào được gửi.
+            </div>
           </div>
         ) : (
           <>
-            {/* Mobile Card List */}
-            <div className="space-y-3 @4xl:hidden">
+            {/* Mobile Requests list */}
+            <div className="divide-y divide-[#E2E8F0] border-b border-[#E2E8F0] bg-white @4xl:hidden">
               {sortedRequests.map((req) => {
-                const doc = documentMap.get(req.documentId);
+                const { doc, isDraftRemoved, canActOnRejectedAdd, canResend } = getRequestActions(req);
                 const isExpanded = expandedRequestIds.has(req.id);
                 const detailId = `mobile-request-detail-${req.id}`;
+
                 return (
-                  <div
-                    key={req.id}
-                    className={DOC_MOBILE_CARD}
-                  >
+                  <div key={req.id} className="p-4 space-y-2">
                     <div className="flex items-start justify-between gap-2">
-                      <p className="min-w-0 line-clamp-2 text-[14px] font-semibold text-[var(--ink-950)] [overflow-wrap:anywhere]">
+                      <p className="min-w-0 flex-1 text-[14px] font-semibold leading-snug text-[#0F172A] [overflow-wrap:anywhere]">
                         {req.documentTitle}
                       </p>
                       <DocumentRequestTypeBadge type={req.requestType} />
                     </div>
 
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <DocumentRequestStatusBadge status={req.status} />
-                      <span className="text-[12px] text-[var(--ink-subtle)] tabular-nums">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <DocumentRequestStatusBadge status={req.status} />
+                        {isDraftRemoved && (
+                          <span className="rounded-[4px] border border-[#E2E8F0] bg-[#F8FAFC] px-1.5 py-0.5 text-[11px] font-medium text-[#64748B]">
+                            Bản nháp đã xóa
+                          </span>
+                        )}
+                      </div>
+                      <span className="text-[12px] text-[#64748B] tabular-nums">
                         {formatSentTime(req)}
                       </span>
                     </div>
 
                     {req.status === "REJECTED" && req.rejectionReason && (
-                      <p className="line-clamp-2 text-[13px] text-[var(--ink-muted-hero)] [overflow-wrap:anywhere]">
-                        <span className="font-semibold text-[var(--status-error-fg)]">Lý do: </span>
+                      <div className="rounded-[6px] border border-[#FECACA] bg-[#FEF2F2] px-3 py-2 text-[12.5px] text-[#991B1B] [overflow-wrap:anywhere]">
+                        <span className="font-semibold">Lý do từ chối: </span>
                         {req.rejectionReason}
-                      </p>
+                      </div>
                     )}
 
-                    <div className="flex justify-end border-t border-[var(--border-row)] pt-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                      {canActOnRejectedAdd && doc && (
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setUpdateModalError(null);
+                              setEditingUpdateDoc(doc);
+                            }}
+                            className={DOC_BTN_ROW_NEUTRAL}
+                          >
+                            Sửa bản nháp
+                          </button>
+                          {canResend && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setAddModalError(null);
+                                setConfirmingAdd({
+                                  doc,
+                                  previousRejectedRequest: req,
+                                });
+                              }}
+                              className={DOC_BTN_ROW_NEUTRAL}
+                            >
+                              Gửi lại
+                            </button>
+                          )}
+                        </div>
+                      )}
                       <button
                         type="button"
                         aria-expanded={isExpanded}
                         aria-controls={detailId}
                         onClick={() => toggleRequestDetail(req.id)}
-                        className={`${DOC_BTN_ROW_NEUTRAL} ${DOC_BTN_MOBILE_MODIFIER}`}
+                        className={`${DOC_BTN_ROW_NEUTRAL} ml-auto`}
                       >
                         <span>{isExpanded ? "Thu gọn" : "Chi tiết"}</span>
                         <ChevronDown
-                          className={`h-3.5 w-3.5 transition-transform duration-[120ms] ${
+                          className={`h-3.5 w-3.5 transition-transform duration-150 ${
                             isExpanded ? "rotate-180" : ""
                           }`}
                           aria-hidden="true"
@@ -1661,80 +2009,169 @@ export function AdvisorDocumentsView() {
                     </div>
 
                     {isExpanded && (
-                      <div
+                      <dl
                         id={detailId}
-                        className="border-t border-[var(--border-row)] pt-2.5"
+                        className="grid grid-cols-1 gap-y-1.5 border-t border-[#E2E8F0] pt-2.5 text-[12.5px] text-[#475569]"
                       >
-                        {renderRequestExpandedDetails(req, doc)}
-                      </div>
+                        {doc?.originalFilename && (
+                          <div>
+                            <dt className="text-[#64748B]">Tên tệp</dt>
+                            <dd className="font-mono text-[#0F172A] break-all">
+                              {doc.originalFilename}
+                            </dd>
+                          </div>
+                        )}
+                        <div>
+                          <dt className="text-[#64748B]">Thời điểm gửi</dt>
+                          <dd className="font-medium text-[#0F172A] tabular-nums">
+                            {formatDateTimeVi(req.createdAt)}
+                          </dd>
+                        </div>
+                        {req.reviewedByName && (
+                          <div>
+                            <dt className="text-[#64748B]">Người xét duyệt</dt>
+                            <dd className="font-medium text-[#0F172A]">
+                              {req.reviewedByName}
+                            </dd>
+                          </div>
+                        )}
+                        {req.reviewedAt && (
+                          <div>
+                            <dt className="text-[#64748B]">Thời điểm xử lý</dt>
+                            <dd className="font-medium text-[#0F172A] tabular-nums">
+                              {formatDateTimeVi(req.reviewedAt)}
+                            </dd>
+                          </div>
+                        )}
+                        {req.status === "REJECTED" && req.requestType === "DELETE" && (
+                          <p className="text-[12px] text-[#64748B]">
+                            Tài liệu vẫn đang sử dụng trong kho tri thức.
+                          </p>
+                        )}
+                      </dl>
                     )}
                   </div>
                 );
               })}
             </div>
 
-            {/* Desktop Table */}
-            <div className={`hidden ${DOC_CARD_SURFACE} @4xl:block`}>
-              <div className="doc-thin-scrollbar overflow-x-auto">
-                <table className="w-full table-fixed text-left text-[13px]">
-                  <thead className={DOC_TABLE_HEAD}>
-                    <tr>
-                      <th className={`w-[126px] ${DOC_TABLE_HEAD_CELL} whitespace-nowrap`}>
-                        Loại yêu cầu
-                      </th>
-                      <th className={DOC_TABLE_HEAD_CELL}>Tài liệu</th>
-                      <th className={`w-[126px] ${DOC_TABLE_HEAD_CELL} whitespace-nowrap`}>
-                        Ngày gửi
-                      </th>
-                      <th className={`w-[190px] lg:w-[220px] xl:w-[260px] ${DOC_TABLE_HEAD_CELL} whitespace-nowrap`}>
-                        Trạng thái
-                      </th>
-                      <th className={`w-[106px] ${DOC_TABLE_HEAD_CELL} text-right whitespace-nowrap`}>
-                        Chi tiết
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className={DOC_TABLE_BODY}>
-                    {sortedRequests.map((req) => {
-                      const doc = documentMap.get(req.documentId);
-                      const isExpanded = expandedRequestIds.has(req.id);
-                      const detailId = `request-detail-${req.id}`;
+            {/* Desktop Requests Table */}
+            <div className="hidden @4xl:block">
+              <table className="w-full table-fixed border-b border-[#E2E8F0] text-left text-[13.5px]">
+                <thead className={DOC_TABLE_HEAD}>
+                  <tr>
+                    <th className={`w-[144px] ${DOC_TABLE_HEAD_CELL} pl-6 whitespace-nowrap`}>
+                      Loại yêu cầu
+                    </th>
+                    <th className={DOC_TABLE_HEAD_CELL}>Tài liệu</th>
+                    <th className={`w-[132px] ${DOC_TABLE_HEAD_CELL} whitespace-nowrap`}>
+                      Thời điểm gửi
+                    </th>
+                    <th className={`w-[240px] ${DOC_TABLE_HEAD_CELL} whitespace-nowrap`}>
+                      Kết quả xét duyệt
+                    </th>
+                    <th className={`w-[244px] ${DOC_TABLE_HEAD_CELL} pr-6 text-right whitespace-nowrap`}>
+                      Thao tác
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className={DOC_TABLE_BODY}>
+                  {sortedRequests.map((req) => {
+                    const { doc, isDraftRemoved, canActOnRejectedAdd, canResend } = getRequestActions(req);
+                    const isExpanded = expandedRequestIds.has(req.id);
+                    const detailId = `request-detail-${req.id}`;
 
-                      return (
-                        <Fragment key={req.id}>
-                          <tr className={DOC_TABLE_ROW}>
-                            <td className={`${DOC_TABLE_CELL} align-top whitespace-nowrap`}>
-                              <DocumentRequestTypeBadge type={req.requestType} />
-                            </td>
-                            <td className={`${DOC_TABLE_CELL} align-top`}>
-                              <p
-                                className="line-clamp-2 text-[14px] font-semibold text-[var(--ink-950)] [overflow-wrap:anywhere]"
-                                title={req.documentTitle}
-                              >
-                                {req.documentTitle}
-                              </p>
-                            </td>
-                            <td className={`${DOC_TABLE_CELL} align-top text-[12.5px] text-[var(--ink-muted-hero)] tabular-nums whitespace-nowrap`}>
-                              {formatSentTime(req)}
-                            </td>
-                            <td className={`${DOC_TABLE_CELL} align-top`}>
-                              <div className="space-y-1">
+                    return (
+                      <Fragment key={req.id}>
+                        <tr className={DOC_TABLE_ROW}>
+                          <td className={`${DOC_TABLE_CELL} pl-6 align-top whitespace-nowrap`}>
+                            <DocumentRequestTypeBadge type={req.requestType} />
+                          </td>
+                          <td className={`${DOC_TABLE_CELL} min-w-0 align-top`}>
+                            <p
+                              className="text-[14px] font-semibold text-[#0F172A] [overflow-wrap:anywhere]"
+                              title={req.documentTitle}
+                            >
+                              {req.documentTitle}
+                            </p>
+                            <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[12px] text-[#64748B]">
+                              {doc?.originalFilename ? (
+                                <span className="truncate font-mono text-[11.5px]">
+                                  {doc.originalFilename}
+                                </span>
+                              ) : isDraftRemoved ? (
+                                <span className="rounded-[4px] border border-[#E2E8F0] bg-[#F8FAFC] px-1.5 py-0.5 text-[11px] font-medium text-[#64748B]">
+                                  Bản nháp đã xóa
+                                </span>
+                              ) : null}
+                            </div>
+                          </td>
+                          <td className={`${DOC_TABLE_CELL} align-top text-[12.5px] text-[#64748B] tabular-nums whitespace-nowrap`}>
+                            {formatSentTime(req)}
+                          </td>
+                          <td className={`${DOC_TABLE_CELL} align-top`}>
+                            <div className="space-y-1">
+                              <div className="flex flex-wrap items-center gap-1.5">
                                 <DocumentRequestStatusBadge status={req.status} />
-                                {req.status === "REJECTED" &&
-                                  req.rejectionReason && (
-                                    <p
-                                      className="line-clamp-2 text-[12.5px] leading-relaxed text-[var(--ink-muted-hero)] [overflow-wrap:anywhere]"
-                                      title={req.rejectionReason}
-                                    >
-                                      <span className="font-semibold text-[var(--status-error-fg)]">
-                                        Lý do:{" "}
-                                      </span>
-                                      {req.rejectionReason}
-                                    </p>
-                                  )}
+                                {req.reviewedByName && (
+                                  <span className="text-[12px] text-[#64748B]">
+                                    · {req.reviewedByName}
+                                  </span>
+                                )}
                               </div>
-                            </td>
-                            <td className={`${DOC_TABLE_CELL} align-top text-right whitespace-nowrap`}>
+                              {req.reviewedAt && (
+                                <p className="text-[11.5px] text-[#64748B] tabular-nums">
+                                  {formatDateTimeVi(req.reviewedAt)}
+                                </p>
+                              )}
+                              {req.status === "REJECTED" && req.rejectionReason && (
+                                <p
+                                  className="line-clamp-2 text-[12.5px] leading-relaxed text-[#991B1B] [overflow-wrap:anywhere]"
+                                  title={req.rejectionReason}
+                                >
+                                  <span className="font-semibold">Lý do: </span>
+                                  {req.rejectionReason}
+                                </p>
+                              )}
+                              {req.status === "REJECTED" &&
+                                req.requestType === "DELETE" && (
+                                  <p className="text-[11.5px] text-[#64748B]">
+                                    Tài liệu vẫn đang sử dụng.
+                                  </p>
+                                )}
+                            </div>
+                          </td>
+                          <td className={`${DOC_TABLE_CELL} pr-6 align-top text-right whitespace-nowrap`}>
+                            <div className="inline-flex items-center justify-end gap-1">
+                              {canActOnRejectedAdd && doc && (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setUpdateModalError(null);
+                                      setEditingUpdateDoc(doc);
+                                    }}
+                                    className={DOC_BTN_ROW_ACTION_PRIMARY}
+                                  >
+                                    Sửa bản nháp
+                                  </button>
+                                  {canResend && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setAddModalError(null);
+                                        setConfirmingAdd({
+                                          doc,
+                                          previousRejectedRequest: req,
+                                        });
+                                      }}
+                                      className={DOC_BTN_ROW_ACTION_PRIMARY}
+                                    >
+                                      Gửi lại
+                                    </button>
+                                  )}
+                                </>
+                              )}
                               <button
                                 type="button"
                                 aria-expanded={isExpanded}
@@ -1744,33 +2181,148 @@ export function AdvisorDocumentsView() {
                               >
                                 <span>{isExpanded ? "Thu gọn" : "Chi tiết"}</span>
                                 <ChevronDown
-                                  className={`h-3.5 w-3.5 transition-transform duration-[120ms] ${
+                                  className={`h-3.5 w-3.5 transition-transform duration-150 ${
                                     isExpanded ? "rotate-180" : ""
                                   }`}
                                   aria-hidden="true"
                                 />
                               </button>
+                            </div>
+                          </td>
+                        </tr>
+                        {isExpanded && (
+                          <tr id={detailId} className="bg-[#F8FAFC]">
+                            <td colSpan={5} className="px-6 py-3.5">
+                              <div className="flex flex-wrap items-start justify-between gap-4 text-[13px]">
+                                <dl className="grid grid-cols-1 gap-x-6 gap-y-1.5 sm:grid-cols-[140px_1fr]">
+                                  <dt className="text-[#64748B]">Thời điểm gửi</dt>
+                                  <dd className="text-[#0F172A] tabular-nums">
+                                    {formatDateTimeVi(req.createdAt)}
+                                  </dd>
+                                  {req.reviewedByName && (
+                                    <>
+                                      <dt className="text-[#64748B]">Người xét duyệt</dt>
+                                      <dd className="font-semibold text-[#0F172A]">
+                                        {req.reviewedByName}
+                                      </dd>
+                                    </>
+                                  )}
+                                  {req.reviewedAt && (
+                                    <>
+                                      <dt className="text-[#64748B]">Thời điểm xử lý</dt>
+                                      <dd className="text-[#0F172A] tabular-nums">
+                                        {formatDateTimeVi(req.reviewedAt)}
+                                      </dd>
+                                    </>
+                                  )}
+                                  {req.status === "REJECTED" && req.rejectionReason && (
+                                    <>
+                                      <dt className="text-[#64748B]">Lý do từ chối</dt>
+                                      <dd className="whitespace-pre-wrap text-[#991B1B] [overflow-wrap:anywhere]">
+                                        {req.rejectionReason}
+                                      </dd>
+                                    </>
+                                  )}
+                                </dl>
+                                {canActOnRejectedAdd && doc && (
+                                  <div className="flex items-center gap-2">
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setUpdateModalError(null);
+                                        setEditingUpdateDoc(doc);
+                                      }}
+                                      className={DOC_BTN_ROW_NEUTRAL}
+                                    >
+                                      Sửa bản nháp
+                                    </button>
+                                  </div>
+                                )}
+                              </div>
                             </td>
                           </tr>
-                          {isExpanded && (
-                            <tr id={detailId} className="bg-[var(--surface-subtle)]">
-                              <td colSpan={5} className="px-3.5 py-3.5">
-                                {renderRequestExpandedDetails(req, doc)}
-                              </td>
-                            </tr>
-                          )}
-                        </Fragment>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+                        )}
+                      </Fragment>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
           </>
         )}
       </div>
 
-      {/* Modal Upload */}
+      {/* Quick Info Panel bên phải */}
+      <DocumentQuickInfoDrawer
+        open={Boolean(quickInfoDocument)}
+        role="ADVISOR"
+        document={quickInfoDocument}
+        latestRequest={quickInfoSummary?.displayRequest ?? null}
+        isOwnedByCurrentAdvisor={
+          quickInfoDocument ? isOwnedByCurrentAdvisor(quickInfoDocument) : false
+        }
+        canOpenFullContent={
+          quickInfoDocument ? canOpenFullContent(quickInfoDocument) : false
+        }
+        canEditDraft={quickInfoDraftCaps?.canEdit}
+        canSendAddRequest={quickInfoDraftCaps?.canSendAdd}
+        canResendAddRequest={quickInfoDraftCaps?.canResendAdd}
+        preferEditOverResend={Boolean(
+          quickInfoDocument &&
+            quickInfoDraftCaps?.previousRejectedRequest &&
+            !recentlySavedDraftIds.has(quickInfoDocument.documentId)
+        )}
+        canDeleteDraft={quickInfoDraftCaps?.canDelete}
+        canRequestDiscontinuation={
+          quickInfoDocument ? canRequestDiscontinuation(quickInfoDocument) : false
+        }
+        onClose={() => setQuickInfoDocId(null)}
+        onOpenFullContent={() => {
+          if (quickInfoDocument) {
+            setViewingDocumentId(quickInfoDocument.documentId);
+          }
+        }}
+        onEditDraft={() => {
+          if (quickInfoDocument) {
+            setUpdateModalError(null);
+            setEditingUpdateDoc(quickInfoDocument);
+          }
+        }}
+        onSendAddRequest={() => {
+          if (quickInfoDocument) {
+            setAddModalError(null);
+            setConfirmingAdd({
+              doc: quickInfoDocument,
+              previousRejectedRequest:
+                quickInfoDraftCaps?.previousRejectedRequest ?? null,
+            });
+          }
+        }}
+        onDeleteDraft={() => {
+          if (quickInfoDocument) {
+            setDeleteModalError(null);
+            setConfirmingDeleteDoc(quickInfoDocument);
+          }
+        }}
+        onRequestDiscontinuation={() => {
+          if (quickInfoDocument) {
+            setDeleteModalError(null);
+            setConfirmingDeleteDoc(quickInfoDocument);
+          }
+        }}
+      />
+
+      {/* Row folder assignment popover / bottom sheet */}
+      {rowFolderTarget && (
+        <FolderAssignSheet
+          doc={rowFolderTarget.doc}
+          open={true}
+          anchorEl={rowFolderTarget.anchorEl}
+          onClose={() => setRowFolderTarget(null)}
+        />
+      )}
+
+      {/* Drawer Upload */}
       <DocumentUploadModal
         open={isUploadModalOpen}
         onClose={() => setIsUploadModalOpen(false)}
@@ -1795,7 +2347,7 @@ export function AdvisorDocumentsView() {
         />
       )}
 
-      {/* Modal Yêu cầu cập nhật metadata */}
+      {/* Drawer Sửa bản nháp */}
       <DocumentUpdateRequestModal
         open={editingUpdateDoc !== null}
         document={editingUpdateDoc}
@@ -1810,7 +2362,7 @@ export function AdvisorDocumentsView() {
         onSubmit={handleSaveDraft}
       />
 
-      {/* Modal Yêu cầu ngừng sử dụng tài liệu */}
+      {/* Modal Xóa bản nháp / Ngừng sử dụng */}
       <DocumentDeleteRequestModal
         open={confirmingDeleteDoc !== null}
         document={confirmingDeleteDoc}
@@ -1825,7 +2377,7 @@ export function AdvisorDocumentsView() {
         onConfirm={handleConfirmSendDeleteRequest}
       />
 
-      {/* Modal Xem chi tiết tài liệu (khóa nội dung khi PROCESSING / FAILED) */}
+      {/* Full-screen Viewer nội dung tài liệu */}
       <DocumentReviewModal
         open={viewingDocumentId !== null}
         request={null}
@@ -1846,6 +2398,6 @@ export function AdvisorDocumentsView() {
         }
         onClose={() => setViewingDocumentId(null)}
       />
-    </>
+    </div>
   );
 }

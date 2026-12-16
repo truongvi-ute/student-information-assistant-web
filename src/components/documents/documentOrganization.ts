@@ -1,5 +1,10 @@
 import { ApiClientError } from "@/lib/api/api-error";
 import type { DocumentItem, DocumentRagRequestResponse } from "@/types/document";
+import {
+  isAdvisorActionableDraft,
+  matchesDocumentOwnerPure,
+} from "@/validations/document.v3-helpers";
+export { isAdvisorActionableDraft };
 
 export const MAX_FOLDER_DEPTH = 5;
 export const FOLDERS_API = "/document-folders";
@@ -142,27 +147,15 @@ export function flattenFolderTree(
   return flat;
 }
 
-export function matchesDocumentOwner(
-  doc: DocumentItem,
-  userId?: string | number | null,
-  userEmail?: string | null
-): boolean {
-  const normalizedUserId =
-    userId !== undefined && userId !== null ? String(userId).trim().toLowerCase() : "";
-  const uploaderId = doc.uploadedById?.trim().toLowerCase() ?? "";
+export const matchesDocumentOwner = matchesDocumentOwnerPure;
 
-  if (normalizedUserId && uploaderId) return normalizedUserId === uploaderId;
-  if (uploaderId && !normalizedUserId) return false;
-
-  const normalizedUserEmail = userEmail?.trim().toLowerCase() ?? "";
-  const uploaderEmail = doc.uploadedByEmail?.trim().toLowerCase() ?? "";
-  return Boolean(normalizedUserEmail && uploaderEmail && normalizedUserEmail === uploaderEmail);
-}
+export type AdvisorRequestsStatus = "idle" | "loading" | "error" | "ready";
 
 export interface SmartViewMatchContext {
   currentUserId?: string | number | null;
   currentUserEmail?: string | null;
-  latestRequestByDocId?: Map<string, DocumentRagRequestResponse>;
+  advisorRequests?: DocumentRagRequestResponse[];
+  advisorRequestsStatus?: AdvisorRequestsStatus;
   foldersByDocId?: Map<string, DocumentFolder[]>;
 }
 
@@ -181,11 +174,15 @@ export function matchesSmartView(
     case "RAG_FAILED":
       return doc.lifecycleStatus === "DRAFT" && doc.ragStatus === "FAILED";
     case "NEEDS_ATTENTION": {
-      if (doc.lifecycleStatus === "DRAFT" && (doc.ragStatus === "NOT_INDEXED" || doc.ragStatus === "FAILED")) {
-        return true;
+      if (context.advisorRequestsStatus !== "ready") {
+        return false;
       }
-      const latestReq = context.latestRequestByDocId?.get(doc.documentId);
-      return latestReq?.status === "REJECTED";
+      return isAdvisorActionableDraft(
+        doc,
+        context.advisorRequests ?? [],
+        context.currentUserId,
+        context.currentUserEmail
+      );
     }
   }
 }

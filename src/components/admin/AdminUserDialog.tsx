@@ -167,7 +167,7 @@ export function UserStatusDialog({ user, onClose, onRefresh }: StatusDialogProps
       {error && <p role="alert" className="mt-3 text-red-700">{error}</p>}
       <div className="mt-6 flex justify-end gap-2">
         <Button variant="outline" disabled={busy} onClick={handleClose}>{retry ? "Đóng" : "Hủy"}</Button>
-        <Button variant={blocking && !retry ? "destructive" : "default"} disabled={busy} onClick={handleConfirm}>
+        <Button variant={blocking && !retry ? "destructive" : "ink"} disabled={busy} onClick={handleConfirm}>
           {busy ? "Đang xử lý…" : retry ? retryLabel : `${action} tài khoản`}
         </Button>
       </div>

@@ -348,7 +348,7 @@ export function ChatbotContainer() {
                     <>
                       Bạn có thể chuyển sang{" "}
                       <Link
-                        href={ROUTES.ADMIN.DASHBOARD}
+                        href={ROUTES.ADMIN.DOCUMENTS}
                         className="font-semibold underline"
                       >
                         Trang quản trị
