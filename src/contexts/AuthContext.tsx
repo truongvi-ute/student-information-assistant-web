@@ -21,6 +21,8 @@ interface AuthContextType {
   login: (token: string, refreshToken?: string, user?: UserProfile, redirectTo?: string) => void;
   logout: () => void;
   refreshProfile: () => Promise<void>;
+  applyProfile: (accountId: string, fullName: string | undefined, avatarChanged: boolean) => void;
+  avatarRevision: number;
   clearPostLoginRedirect: () => void;
 }
 
@@ -32,6 +34,7 @@ interface AuthProviderProps {
 
 export function AuthProvider({ children }: AuthProviderProps) {
   const [sessionRevision, setSessionRevision] = useState(0);
+  const [avatarRevision, setAvatarRevision] = useState(0);
   const [user, setUser] = useState<UserProfile | null>(null);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
@@ -190,6 +193,16 @@ export function AuthProvider({ children }: AuthProviderProps) {
     []
   );
 
+  function applyProfile(accountId: string, fullName: string | undefined, avatarChanged: boolean) {
+    if (!user || String(user.id) !== accountId || authStorage.getAccountId() !== accountId) return;
+    if (fullName && fullName !== user.fullName) {
+      const updated = { ...user, fullName };
+      authStorage.setUser(updated);
+      setUser(updated);
+    }
+    if (avatarChanged) setAvatarRevision((value) => value + 1);
+  }
+
   // Xóa thông tin đăng nhập.
   const logout = useCallback(() => {
     void authService.logout();
@@ -216,6 +229,8 @@ export function AuthProvider({ children }: AuthProviderProps) {
         login,
         logout,
         refreshProfile,
+        applyProfile,
+        avatarRevision,
         clearPostLoginRedirect,
         profileError,
       }}

@@ -82,10 +82,10 @@ export const ROUTE_CONFIGS: Record<string, RouteConfig> = {
   },
   [ROUTES.PORTAL.PROFILE]: {
     path: ROUTES.PORTAL.PROFILE,
-    title: "Hồ sơ cá nhân | UTEChatBot HCMUTE",
+    title: "Thông tin cá nhân",
     access: "protected",
     layout: "dashboard",
-    description: "Thông tin cá nhân, chuyên ngành, hệ đào tạo và niên khóa.",
+    description: "Xem và cập nhật thông tin tài khoản, ảnh đại diện và hồ sơ cá nhân.",
   },
   [ROUTES.AUTH.FORGOT_PASSWORD]: {
     path: ROUTES.AUTH.FORGOT_PASSWORD,

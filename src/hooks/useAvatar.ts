@@ -5,8 +5,9 @@ import { avatarService } from "@/services/avatar.service";
 const pending = new Map<string, Promise<Blob | null>>();
 
 export function useAvatar(accountId?: string, revision = 0) {
-  const { user } = useAuth();
-  const key = user && accountId ? `${user.id}:${accountId}:${revision}` : "";
+  const { user, avatarRevision } = useAuth();
+  const version = accountId === user?.id ? avatarRevision : revision;
+  const key = user && accountId ? `${user.id}:${accountId}:${version}` : "";
   const [result, setResult] = useState<{ key: string; url?: string; failed?: boolean }>();
 
   useEffect(() => {
