@@ -12,7 +12,7 @@ async function login(page, role) {
   await page.locator('input[type="email"]').first().fill(role + ".test@example.com");
   await page.locator('input[type="password"]').first().fill(process.env.SEED_TEST_PASSWORD);
   await page.locator('button[type="submit"]').first().click();
-  await page.waitForURL(baseUrl + "/" + role);
+  await page.waitForURL(baseUrl + (role === "admin" ? "/admin/documents" : "/chat"));
   await page.locator(bell).waitFor();
 }
 
@@ -31,7 +31,7 @@ test("Đăng xuất và chuyển tài khoản ở tab khác đóng hộp thông 
   await second.getByRole("button", { name: "Đăng xuất" }).click();
   await first.locator(bell).waitFor({ state: "detached" });
   await login(second, "advisor");
-  await first.waitForURL(baseUrl + "/advisor");
+  await first.waitForURL(baseUrl + "/chat");
   await first.locator(bell).waitFor();
   assert.equal(await first.locator("#document-notifications").count(), 0);
 });
@@ -42,11 +42,12 @@ for (const role of ["admin", "advisor"]) {
     t.after(() => browser.close());
     const admin = role === "admin";
     const page = await browser.newPage({ viewport: { width: admin ? 1280 : 375, height: 820 } });
-    await login(page, role);
     const url = baseUrl + "/" + role + "/documents";
     const api = "/api/document-requests/" + (admin ? "pending" : "mine");
     const response = page.waitForResponse((r) => r.url().endsWith(api) && r.ok());
-    await page.goto(url);
+    await login(page, role);
+    if (!admin) await page.goto(url);
+    await page.locator(bell).waitFor();
     const request = (await (await response).json()).find((item) => item.requestType === "ADD");
     assert.ok(request, "Cần có yêu cầu ADD trong danh sách thử nghiệm");
     const target = admin
@@ -62,14 +63,48 @@ for (const role of ["admin", "advisor"]) {
     await page.route("**" + api, (route) => held.resolve(route), { times: 1 });
     await page.goto(link);
     const route = await held.promise;
-    const name = admin ? /^Kho tài liệu \(/ : /^Danh sách tài liệu \(/;
-    await page.getByRole("button", { name }).click();
+    await page.getByRole("button", { name: /^Tài liệu \(/ }).click();
     await page.waitForURL((current) => !current.searchParams.has("requestId"));
     const loaded = page.waitForResponse((r) => r.url().endsWith(api) && r.ok());
     await route.continue();
     await (await loaded).finished();
-    await page.getByText("Yêu cầu " + (admin ? "chờ duyệt" : "đã gửi"), { exact: false }).first().waitFor();
+    await page.getByRole("button", { name: admin ? /^Chờ xét duyệt/ : /^Yêu cầu đã gửi/ }).waitFor();
     assert.equal(await target.count(), 0);
     assert.notEqual(new URL(page.url()).searchParams.get("tab"), "requests");
   });
 }
+
+test("Kho tài liệu trên sidebar ưu tiên yêu cầu chờ duyệt và giữ lựa chọn thủ công", async (t) => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  await login(page, "admin");
+  const url = baseUrl + "/admin/documents";
+  const link = page.getByRole("link", { name: "Kho tài liệu", exact: true });
+  const documents = page.getByRole("button", { name: /^Tài liệu \(/ });
+  const pending = "**/api/document-requests/pending";
+
+  await page.goto(baseUrl + "/admin/users");
+  await link.click();
+  await page.waitForURL(url + "?tab=requests");
+  await documents.click();
+  await page.waitForURL(url + "?tab=repository");
+  await link.click();
+  await page.waitForURL(url + "?tab=requests");
+
+  await page.route(pending, (route) => route.fulfill({ json: [] }), { times: 1 });
+  await link.click();
+  await page.waitForURL(url + "?tab=repository");
+
+  const held = Promise.withResolvers();
+  await page.route(pending, (route) => held.resolve(route), { times: 1 });
+  await link.click();
+  const late = await held.promise;
+  await documents.click();
+  await page.waitForURL(url + "?tab=repository");
+  const response = page.waitForResponse((r) => r.request() === late.request());
+  await late.continue();
+  await (await response).finished();
+  await page.locator('button[aria-label="Làm mới danh sách"]:enabled').waitFor();
+  assert.equal(page.url(), url + "?tab=repository");
+});
