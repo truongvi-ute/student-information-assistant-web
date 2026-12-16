@@ -1,10 +1,8 @@
 import {
   AlertCircle,
   Archive,
-  Ban,
   CheckCircle2,
   Clock,
-  FileClock,
   Loader2,
   XCircle,
 } from "@/components/icons/hugeicons";
@@ -223,92 +221,6 @@ export function DocumentUnifiedStatusBadge({
       <span>Chưa sẵn sàng</span>
     </span>
   );
-}
-
-export function DocumentLifecycleBadge({
-  status,
-}: {
-  status: DocumentLifecycleStatus;
-}) {
-  switch (status) {
-    case "ACTIVE":
-      return (
-        <span className="inline-flex items-center gap-1.5 rounded-[var(--radius-xs)] bg-[var(--status-active-bg)] px-2 py-0.5 text-[12px] font-semibold text-[var(--status-active-fg)] whitespace-nowrap">
-          <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          <span>Hoạt động</span>
-        </span>
-      );
-    case "DRAFT":
-      return (
-        <span className="inline-flex items-center gap-1.5 rounded-[var(--radius-xs)] bg-[var(--status-draft-bg)] px-2 py-0.5 text-[12px] font-semibold text-[var(--status-draft-fg)] whitespace-nowrap">
-          <FileClock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          <span>Bản nháp</span>
-        </span>
-      );
-    case "ARCHIVED":
-      return (
-        <span className="inline-flex items-center gap-1.5 rounded-[var(--radius-xs)] bg-[var(--status-archived-bg)] px-2 py-0.5 text-[12px] font-semibold text-[var(--status-archived-fg)] whitespace-nowrap">
-          <Archive className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          <span>Lưu trữ</span>
-        </span>
-      );
-  }
-}
-
-export function DocumentProcessingBadge({
-  lifecycleStatus,
-  ragStatus,
-}: {
-  lifecycleStatus: DocumentLifecycleStatus;
-  ragStatus: DocumentRagStatus;
-}) {
-  const info = getDocumentProcessingInfo(lifecycleStatus, ragStatus);
-
-  switch (info.code) {
-    case "READY":
-      return (
-        <span className="inline-flex items-center gap-1 text-[12px] font-medium text-[var(--status-active-fg)] whitespace-nowrap">
-          <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          <span>{info.label}</span>
-        </span>
-      );
-    case "PROCESSING":
-      return (
-        <span className="inline-flex items-center gap-1.5 rounded-[var(--radius-xs)] bg-[var(--status-processing-bg)] px-2 py-0.5 text-[12px] font-semibold text-[var(--status-processing-fg)] whitespace-nowrap">
-          <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" aria-hidden="true" />
-          <span>{info.label}</span>
-        </span>
-      );
-    case "FAILED":
-      return (
-        <span className="inline-flex items-center gap-1.5 rounded-[var(--radius-xs)] bg-[var(--status-error-bg)] px-2 py-0.5 text-[12px] font-semibold text-[var(--status-error-fg)] whitespace-nowrap">
-          <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          <span>{info.label}</span>
-        </span>
-      );
-    case "STOPPED":
-      return (
-        <span className="inline-flex items-center gap-1 text-[12px] font-medium text-[var(--status-archived-fg)] whitespace-nowrap">
-          <Ban className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          <span>{info.label}</span>
-        </span>
-      );
-    case "UNCONFIRMED":
-      return (
-        <span className="inline-flex items-center gap-1 text-[12px] font-medium text-[var(--ink-subtle)] whitespace-nowrap">
-          <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          <span>{info.label}</span>
-        </span>
-      );
-    case "NOT_INDEXED":
-    default:
-      return (
-        <span className="inline-flex items-center gap-1 text-[12px] font-medium text-[var(--ink-subtle)] whitespace-nowrap">
-          <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          <span>{info.label}</span>
-        </span>
-      );
-  }
 }
 
 export function DocumentRequestStatusBadge({

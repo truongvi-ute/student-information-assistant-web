@@ -90,6 +90,3 @@ export const DOC_MODAL_INPUT =
 
 export const DOC_MODAL_TEXTAREA =
   "w-full rounded-[var(--radius-sm)] border border-[var(--border-input)] bg-white px-3 py-2 text-[14px] leading-relaxed text-[var(--ink-950)] placeholder:text-[var(--ink-subtle)] transition-[border-color,box-shadow] duration-[120ms] focus:border-[var(--cobalt-start)] focus:shadow-[inset_0_0_0_1px_var(--cobalt-start)] focus:outline-none disabled:bg-[var(--surface-subtle)]";
-
-export const DOC_MODAL_CHECKBOX_ROW =
-  "flex items-center gap-3 rounded-[var(--radius-sm)] border border-[var(--border-row)] bg-[var(--surface-subtle)] px-3 py-2.5";

@@ -177,23 +177,23 @@ function DocumentDeleteRequestModalContent({
             </div>
           )}
 
-          <div className="flex items-start gap-3 rounded-[var(--radius-sm)] border border-[var(--citation-amber-border)] bg-[var(--citation-amber-bg)]/80 p-3.5">
+          <div className="flex items-start gap-3 rounded-[6px] border border-[#F59E0B]/40 bg-[#FFFBEB] p-3.5">
             <span
               aria-hidden="true"
-              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--radius-sm)] bg-[var(--citation-amber-bg)] text-[var(--citation-amber-text)]"
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[6px] bg-[#FEF3C7] text-[#92400E]"
             >
               <AlertTriangle className="h-4 w-4" />
             </span>
-            <div className="space-y-1 leading-relaxed text-[var(--citation-amber-text)]">
-              <p className="text-[14px] font-semibold">
+            <div className="space-y-1 leading-relaxed text-[#92400E]">
+              <p className="text-[13.5px] font-semibold">
                 {isDraft
                   ? "Bản nháp và tệp gốc sẽ bị xóa vĩnh viễn."
-                  : "Tài liệu vẫn hoạt động cho đến khi Quản trị viên duyệt."}
+                  : "Tài liệu vẫn đang sử dụng cho đến khi Quản trị viên phê duyệt."}
               </p>
-              <p className="text-[13.5px]">
+              <p className="text-[13px]">
                 {isDraft
-                  ? "Lịch sử yêu cầu bị từ chối vẫn được giữ."
-                  : "Sau khi duyệt, tài liệu sẽ được lưu trữ và không thể mở hoặc tải từ kho. Lịch sử xét duyệt vẫn được giữ."}
+                  ? "Lịch sử các yêu cầu bị từ chối trước đó vẫn được giữ nguyên."
+                  : "Sau khi phê duyệt, tài liệu chuyển sang Đã lưu trữ (ngừng phục vụ Chatbot AI, ngừng tải tệp, giữ thông tin nguồn cũ và không thể khôi phục)."}
               </p>
             </div>
           </div>
