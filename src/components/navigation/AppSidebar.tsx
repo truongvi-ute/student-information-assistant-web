@@ -1,7 +1,9 @@
 import Image from "next/image";
 import Link from "next/link";
+import { useRouter } from "next/router";
+import { useAuth } from "@/contexts/AuthContext";
 import { useState, useRef, useEffect, useMemo, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
-import { PanelLeftClose, PanelLeft, LogOut, MoreHorizontal, LockKeyhole, User } from "@/components/icons/hugeicons";
+import { PanelLeftClose, PanelLeft, LogOut, MoreHorizontal, LockKeyhole, User, Camera } from "@/components/icons/hugeicons";
 import { Button } from "@/components/ui/button";
 import { UserAvatar } from "@/components/shared/UserAvatar";
 import { useAvatar } from "@/hooks/useAvatar";
@@ -50,9 +52,10 @@ export function AppSidebar({
   }, [avatarNotice]);
 
   const [avatarOwner, setAvatarOwner] = useState<string>();
-  const [avatarRevision, setAvatarRevision] = useState(0);
+  const { applyProfile } = useAuth();
+  const { pathname } = useRouter();
   const accountId = currentUser?.id ? String(currentUser.id) : undefined;
-  const avatar = useAvatar(accountId, avatarRevision);
+  const avatar = useAvatar(accountId);
   const menuRef = useRef<HTMLDivElement>(null);
   const role = currentUser?.role?.toUpperCase();
   const navItems = useMemo(() => {
@@ -198,7 +201,18 @@ export function AppSidebar({
                 <p className="mt-0.5 truncate text-[11.5px] text-[#4E617D]">{currentUser.email}</p>
                 <p className="mt-1 text-[11.5px] text-[#4E617D]">{displayRole}</p>
               </div>
-              <button type="button" onClick={() => {
+              <Link
+                href={ROUTES.PORTAL.PROFILE}
+                onClick={() => {
+                  setProfileMenuOpen(false);
+                  onNavigate();
+                }}
+                className="flex w-full items-center gap-2 px-3.5 py-2.5 text-left text-xs font-medium hover:bg-[#F1F5F9]"
+              >
+                <User className="h-4 w-4 text-[#475569]" />
+                Thông tin cá nhân
+              </Link>
+              {pathname !== ROUTES.PORTAL.PROFILE && <button type="button" onClick={() => {
                 setProfileMenuOpen(false);
                 if (authStorage.getAccountId() !== accountId) {
                   setAvatarNotice("Phiên đăng nhập đã thay đổi. Vui lòng tải lại trang.");
@@ -207,9 +221,9 @@ export function AppSidebar({
                 setAvatarNotice("");
                 setAvatarOwner(accountId);
               }} className="flex w-full cursor-pointer items-center gap-2 px-3.5 py-2.5 text-left text-xs font-medium hover:bg-[#F1F5F9]">
-                <User className="h-4 w-4 text-[#475569]" />
+                <Camera className="h-4 w-4 text-[#475569]" />
                 Thay đổi ảnh đại diện
-              </button>
+              </button>}
               <Link
                 href={ROUTES.AUTH.CHANGE_PASSWORD}
                 onClick={() => {
@@ -272,7 +286,7 @@ export function AppSidebar({
           onClose={() => setAvatarOwner(undefined)}
           onSaved={(message) => {
             setAvatarNotice(message);
-            setAvatarRevision((value) => value + 1);
+            applyProfile(accountId, undefined, true);
             setAvatarOwner(undefined);
           }}
         />

@@ -18,6 +18,7 @@ const hooks = registerHooks({
   },
 });
 const { avatarService } = await import("../avatar.service.ts");
+const { profileFields, profileService } = await import("../profile.service.ts");
 const { authStorage } = await import("../../utils/auth-storage.ts");
 hooks.deregister();
 
@@ -76,4 +77,43 @@ test("Tải lại ảnh cùng người liên hệ sau khi họ xóa rồi thay �
   assert.equal(await (await avatarService.get("student")).text(), "old");
   assert.equal(await avatarService.get("student"), null);
   assert.equal(await (await avatarService.get("student")).text(), "new");
+});
+
+test("Lưu ảnh và thông tin học vụ một lần, bỏ chọn khóa và giữ ngành cũ", async (t) => {
+  const student = {
+    accountId: "student", role: "STUDENT", fullName: "An",
+    studentProfile: { major: { id: "old", status: "INACTIVE" }, cohort: { id: "2023" } },
+  };
+  t.mock.method(authStorage, "getToken", () => tokenFor("student"));
+  const request = t.mock.method(globalThis, "fetch", async () => Response.json(student));
+  await profileService.update(student, {
+    ...profileFields(student), cohortId: "", fullName: " Minh An ", phoneNumber: "0900000000",
+  }, file);
+  assert.equal(request.mock.callCount(), 1);
+  const [url, options] = request.mock.calls[0].arguments;
+  assert.ok(url.endsWith("/users/me"));
+  assert.equal(options.method, "PATCH");
+  assert.deepEqual([...options.body], [["fullName", "Minh An"], ["cohortId", ""], ["file", file]]);
+});
+
+test("Chỉ xóa ảnh khi được yêu cầu và không gửi thông tin chỉ đọc", async (t) => {
+  const advisor = {
+    accountId: "advisor", role: "ADVISOR", fullName: "Trang",
+    advisorProfile: { departmentName: "Đào tạo", phoneNumber: "0900000000", note: "Sáng thứ Hai" },
+  };
+  t.mock.method(authStorage, "getToken", () => tokenFor("advisor"));
+  const request = t.mock.method(globalThis, "fetch", async () => Response.json(advisor));
+  const draft = { ...profileFields(advisor), phoneNumber: "", departmentName: "Khác", role: "ADMIN" };
+  await profileService.update(advisor, draft);
+  await profileService.update(advisor, draft, null);
+  assert.deepEqual([...request.mock.calls[0].arguments[1].body], [["phoneNumber", ""]]);
+  assert.deepEqual([...request.mock.calls[1].arguments[1].body], [["phoneNumber", ""], ["removeAvatar", "true"]]);
+});
+
+test("Không gửi hồ sơ hoặc ảnh nếu phiên đã đổi tài khoản", async (t) => {
+  t.mock.method(authStorage, "getToken", () => tokenFor("admin"));
+  const request = t.mock.method(globalThis, "fetch");
+  const profile = { accountId: "student", fullName: "An", role: "STUDENT" };
+  await assert.rejects(profileService.update(profile, { fullName: "Minh" }, file), accountChanged);
+  assert.equal(request.mock.callCount(), 0);
 });
