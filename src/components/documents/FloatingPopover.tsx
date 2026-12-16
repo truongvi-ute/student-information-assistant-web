@@ -10,7 +10,8 @@ import { createPortal } from "react-dom";
 
 interface FloatingPopoverProps {
   open: boolean;
-  anchorRef: RefObject<HTMLElement | null>;
+  anchorRef?: RefObject<HTMLElement | null>;
+  anchorEl?: HTMLElement | null;
   onClose: () => void;
   align?: "left" | "right";
   widthClass?: string;
@@ -28,6 +29,7 @@ export function FloatingPopover(props: FloatingPopoverProps) {
 
 function FloatingPopoverContent({
   anchorRef,
+  anchorEl,
   onClose,
   align = "left",
   widthClass = "w-64",
@@ -43,7 +45,7 @@ function FloatingPopoverContent({
 
   useLayoutEffect(() => {
     const updatePosition = () => {
-      const anchor = anchorRef.current;
+      const anchor = anchorEl ?? anchorRef?.current ?? null;
       const panel = panelRef.current;
       if (!anchor || !panel) return;
 
@@ -82,13 +84,14 @@ function FloatingPopoverContent({
       window.removeEventListener("resize", updatePosition);
       window.removeEventListener("scroll", updatePosition, true);
     };
-  }, [align, anchorRef]);
+  }, [align, anchorEl, anchorRef]);
 
   useEffect(() => {
     const handleMouseDown = (event: MouseEvent) => {
       const target = event.target as Node;
+      const anchor = anchorEl ?? anchorRef?.current ?? null;
       if (panelRef.current?.contains(target)) return;
-      if (anchorRef.current?.contains(target)) return;
+      if (anchor?.contains(target)) return;
       onClose();
     };
 
@@ -97,7 +100,7 @@ function FloatingPopoverContent({
         event.preventDefault();
         event.stopPropagation();
         onClose();
-        anchorRef.current?.focus();
+        (anchorEl ?? anchorRef?.current)?.focus();
       }
     };
 
@@ -107,7 +110,7 @@ function FloatingPopoverContent({
       document.removeEventListener("mousedown", handleMouseDown);
       document.removeEventListener("keydown", handleKeyDown, true);
     };
-  }, [onClose, anchorRef]);
+  }, [onClose, anchorEl, anchorRef]);
 
   return createPortal(
     <div
@@ -119,7 +122,7 @@ function FloatingPopoverContent({
         left: `${coords.left}px`,
         visibility: coords.ready ? "visible" : "hidden",
       }}
-      className={`fixed z-[70] max-h-[min(380px,calc(100dvh-16px))] max-w-[calc(100vw-16px)] overflow-y-auto rounded-[var(--radius-md)] border border-[var(--border-card-flat)] bg-white text-[var(--ink-950)] [box-shadow:var(--shadow-floating)] ${widthClass}`}
+      className={`doc-thin-scrollbar fixed z-[70] max-h-[min(560px,calc(100dvh-24px))] max-w-[calc(100vw-16px)] overflow-y-auto rounded-[var(--radius-md)] border border-[var(--border-card-flat)] bg-white text-[var(--ink-950)] [box-shadow:var(--shadow-floating)] ${widthClass}`}
     >
       {children}
     </div>,

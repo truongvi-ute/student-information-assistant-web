@@ -1,54 +1,70 @@
+import { buttonVariants } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+
 /**
  * Shared pure-presentation class constants for Advisor and Admin document tables,
  * mobile cards, buttons, and unified Academic Flat modals. All colors and radii
  * reference CSS variables declared in `src/styles/globals.css`.
  */
 
-export const DOC_CARD_SURFACE =
-  "overflow-hidden rounded-[var(--radius-md)] border border-[var(--border-card-flat)] bg-white";
-
 export const DOC_EMPTY_STATE_CARD =
-  "rounded-[var(--radius-md)] border border-[var(--border-card-flat)] bg-white px-4 py-10 text-center text-[13px] text-[var(--ink-muted-hero)]";
+  "rounded-[8px] border border-[#E2E8F0] bg-white px-4 py-10 text-center text-[13.5px] text-[#64748B]";
 
 export const DOC_ERROR_STATE_CARD =
-  "rounded-[var(--radius-md)] border border-[var(--status-error-fg)]/35 bg-[var(--status-error-bg)] px-4 py-7 text-center text-[13px] text-[var(--status-error-fg)]";
+  "rounded-[8px] border border-[#FECACA] bg-[#FEF2F2] px-4 py-7 text-center text-[13.5px] text-[#B91C1C]";
 
 export const DOC_TABLE_HEAD =
-  "border-b border-[var(--border-card-flat)] bg-[var(--surface-subtle)] text-[12px] font-semibold tracking-[0.01em] text-[var(--ink-subtle)]";
+  "sticky top-0 z-10 border-b border-[#E2E8F0] bg-[#F8FAFC] text-[12px] font-semibold text-[#64748B]";
 
-export const DOC_TABLE_HEAD_CELL = "px-3.5 py-3";
+export const DOC_TABLE_HEAD_CELL = "px-3.5 py-2.5";
 
-export const DOC_TABLE_BODY = "divide-y divide-[var(--border-row)]";
+export const DOC_TABLE_BODY = "divide-y divide-[#E2E8F0]";
 
 export const DOC_TABLE_ROW =
-  "transition-colors duration-[120ms] hover:bg-[var(--surface-subtle)]";
+  "group transition-colors duration-150 hover:bg-[#F8FAFC]";
+
+export const DOC_TABLE_ROW_SELECTED =
+  "group bg-[#EFF6FF]/75 transition-colors duration-150 hover:bg-[#EFF6FF]";
 
 export const DOC_TABLE_CELL = "px-3.5 py-2.5";
 
-export const DOC_MOBILE_CARD =
-  "space-y-3 rounded-[var(--radius-md)] border border-[var(--border-card-flat)] bg-white p-4";
-
 export const DOC_SEARCH_INPUT =
-  "h-10 w-full rounded-[var(--radius-sm)] border border-[var(--border-input)] bg-white pl-10 pr-3.5 text-[13.5px] text-[var(--ink-950)] placeholder:text-[var(--ink-subtle)] transition-[border-color,box-shadow] duration-[120ms] focus:border-[var(--cobalt-start)] focus:shadow-[inset_0_0_0_1px_var(--cobalt-start)] focus:outline-none";
+  "h-9 w-full rounded-[6px] border border-[#E2E8F0] bg-white pl-9 pr-3 text-[13.5px] text-[#0F172A] placeholder:text-[#64748B] transition-[border-color,box-shadow] duration-150 focus:border-[#0E4DA4] focus:shadow-[inset_0_0_0_1px_#0E4DA4] focus:outline-none";
 
 const DOC_BTN_BASE =
-  "inline-flex items-center justify-center gap-1.5 rounded-[var(--radius-sm)] font-medium whitespace-nowrap transition-[background-color,border-color,color] duration-[120ms] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] focus-visible:ring-offset-1 disabled:cursor-not-allowed";
+  "inline-flex items-center justify-center gap-1.5 rounded-[6px] font-medium whitespace-nowrap transition-[background-color,border-color,color] duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] focus-visible:ring-offset-1 disabled:cursor-not-allowed";
 
-export const DOC_BTN_HEADER_SECONDARY = `${DOC_BTN_BASE} h-9 border border-[var(--border-card-flat)] bg-white px-3.5 text-[13px] text-[var(--ink-950)] hover:bg-[var(--surface-subtle)] disabled:opacity-50`;
+export const DOC_BTN_ICON_ONLY = `${DOC_BTN_BASE} h-9 w-9 border border-[#E2E8F0] bg-white text-[#475569] hover:bg-[#F8FAFC] hover:text-[#0F172A] disabled:opacity-50`;
 
-export const DOC_BTN_HEADER_PRIMARY = `${DOC_BTN_BASE} h-9 bg-[var(--cobalt-start)] px-4 text-[13px] font-semibold text-white hover:bg-[var(--cobalt-hover)] active:bg-[var(--cobalt-active)] disabled:opacity-55`;
+export const DOC_BTN_HEADER_PRIMARY = cn(
+  buttonVariants({ variant: "ink" }),
+  "h-10 px-3.5 text-[15px] sm:h-9"
+);
 
-export const DOC_BTN_ROW_NEUTRAL = `${DOC_BTN_BASE} h-8 border border-[var(--border-card-flat)] bg-white px-2.5 text-[12px] text-[var(--ink-950)] hover:bg-[var(--surface-subtle)] disabled:opacity-50`;
+export const DOC_BTN_COMPACT_PRIMARY = cn(
+  buttonVariants({ variant: "ink", size: "sm" }),
+  "gap-1 px-2.5 py-0"
+);
 
-export const DOC_BTN_ROW_DANGER_SUBTLE = `${DOC_BTN_BASE} h-8 border border-[var(--border-card-flat)] bg-white px-2.5 text-[12px] text-[var(--status-error-fg)] hover:bg-[var(--status-error-bg)] disabled:opacity-50`;
+export const DOC_BTN_DRAWER_PRIMARY = cn(
+  buttonVariants({ variant: "ink" }),
+  "h-auto min-h-[42px] flex-1 gap-1.5 px-3.5 sm:h-9 sm:min-h-0"
+);
 
-export const DOC_BTN_ROW_PRIMARY = `${DOC_BTN_BASE} h-8 bg-[var(--cobalt-start)] px-3 text-[12px] font-semibold text-white hover:bg-[var(--cobalt-hover)] active:bg-[var(--cobalt-active)] disabled:opacity-50`;
+export const DOC_BTN_ROW_NEUTRAL = `${DOC_BTN_BASE} h-8 border border-[#E2E8F0] bg-white px-2.5 text-[12.5px] text-[#0F172A] hover:bg-[#F8FAFC] disabled:opacity-50`;
 
-export const DOC_BTN_MOBILE_MODIFIER = "min-h-10 h-10 w-full text-[13px]";
+export const DOC_BTN_ROW_ACTION_PRIMARY = `${DOC_BTN_BASE} h-8 px-2.5 text-[12.5px] font-medium text-[var(--ink-950)] hover:bg-slate-100 active:bg-slate-200 disabled:opacity-50`;
+
+export const DOC_BTN_ROW_ACTION_DANGER = `${DOC_BTN_BASE} h-8 px-2.5 text-[12.5px] font-medium text-[#B91C1C] hover:bg-[#FEF2F2] active:bg-[#FEE2E2]/70 disabled:opacity-50`;
+
+export const DOC_BTN_ROW_REVIEW_SUBTLE = `${DOC_BTN_BASE} h-8 border border-[#E2E8F0] bg-white px-2.5 text-[12.5px] font-medium text-[var(--ink-950)] hover:border-slate-300 hover:bg-slate-50 disabled:opacity-50`;
 
 export const DOC_BTN_MODAL_SECONDARY = `${DOC_BTN_BASE} h-9 border border-[var(--border-card-flat)] bg-white px-4 text-[13px] text-[var(--ink-950)] hover:bg-[var(--surface-subtle)] disabled:opacity-50`;
 
-export const DOC_BTN_MODAL_PRIMARY = `${DOC_BTN_BASE} h-9 bg-[var(--cobalt-start)] px-4 text-[13px] font-semibold text-white hover:bg-[var(--cobalt-hover)] active:bg-[var(--cobalt-active)] disabled:bg-[var(--btn-disabled-bg)] disabled:text-[var(--btn-disabled-fg)] disabled:opacity-100`;
+export const DOC_BTN_MODAL_PRIMARY = cn(
+  buttonVariants({ variant: "ink" }),
+  "disabled:bg-[var(--btn-disabled-bg)] disabled:text-[var(--btn-disabled-fg)] disabled:opacity-100"
+);
 
 export const DOC_BTN_MODAL_DANGER = `${DOC_BTN_BASE} h-9 bg-[var(--status-error-fg)] px-4 text-[13px] font-semibold text-white hover:bg-[var(--status-error-hover)] disabled:opacity-55`;
 

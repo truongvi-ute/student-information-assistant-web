@@ -11,7 +11,6 @@ import {
 import { apiClient } from "@/lib/api/api-client";
 import { ApiClientError } from "@/lib/api/api-error";
 import type { DocumentItem, DocumentRagRequestResponse } from "@/types/document";
-import { generateClientMessageId } from "@/utils/client-message-id";
 import {
   FOLDERS_API,
   buildFolderTree,
@@ -20,6 +19,7 @@ import {
   matchesDocumentOwner,
   matchesSmartView,
   normalizeDocumentSearch,
+  type AdvisorRequestsStatus,
   type DocumentFolder,
   type DocumentFolderNode,
   type DocumentSmartView,
@@ -28,19 +28,22 @@ import {
 } from "@/components/documents/documentOrganization";
 
 export type DocumentWorkspaceRole = "ADMIN" | "ADVISOR" | null;
+export type DocumentWorkspaceSection = "DOCUMENTS" | "REQUESTS";
 
 export interface DocumentViewSnapshot {
   documents: DocumentItem[];
   advisorRequests?: DocumentRagRequestResponse[];
+  advisorRequestsStatus?: AdvisorRequestsStatus;
   currentUserId?: string | number | null;
   currentUserEmail?: string | null;
+  activeSection?: DocumentWorkspaceSection;
   onEnsureDocumentsTab?: () => void;
 }
 
 export interface DocumentWorkspaceCounts {
   all: number;
   myUploads: number;
-  needsAttention: number;
+  needsAttention: number | null;
   unfiled: number;
   ragFailed: number;
   byFolder: Map<string, number>;
@@ -60,10 +63,13 @@ interface DocumentWorkspaceContextValue {
   folderId: string;
   query: string;
   selected: Set<string>;
+  isSelectionMode: boolean;
   loading: boolean;
   saving: boolean;
   error: string;
   notice: string;
+  advisorRequestsStatus: AdvisorRequestsStatus;
+  activeSection: DocumentWorkspaceSection;
   scopedDocuments: DocumentItem[];
   counts: DocumentWorkspaceCounts;
   setQuery: (value: string) => void;
@@ -71,15 +77,13 @@ interface DocumentWorkspaceContextValue {
   selectSmartView: (view: DocumentSmartView) => void;
   selectFolderScope: (id: string) => void;
   resetAllFilters: () => void;
+  enterSelectionMode: () => void;
+  exitSelectionMode: () => void;
   toggleSelection: (docId: string) => void;
   toggleSelectAll: (visibleIds: string[]) => void;
+  pruneSelection: (visibleIds: string[]) => void;
   clearSelection: () => void;
   changeFolder: (change: FolderChange) => Promise<boolean>;
-  createFolderAndAssign: (
-    name: string,
-    parentId: string | null,
-    documentIds: string[]
-  ) => Promise<boolean>;
   reloadFolders: () => void;
   clearNotice: () => void;
   syncViewSnapshot: (snapshot: DocumentViewSnapshot) => void;
@@ -103,6 +107,7 @@ export function DocumentWorkspaceProvider({
   const [folderId, setFolderId] = useState("");
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
+  const [isSelectionMode, setIsSelectionMode] = useState(false);
   const [fetchedKey, setFetchedKey] = useState("");
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [saving, setSaving] = useState(false);
@@ -165,19 +170,12 @@ export function DocumentWorkspaceProvider({
     [effectiveFolderId, folderById]
   );
 
-  const latestRequestByDocId = useMemo(() => {
-    const map = new Map<string, DocumentRagRequestResponse>();
-    const list = snapshot.advisorRequests;
-    if (!list?.length) return map;
-
-    for (const req of list) {
-      const existing = map.get(req.documentId);
-      if (!existing || Date.parse(req.createdAt) >= Date.parse(existing.createdAt)) {
-        map.set(req.documentId, req);
-      }
-    }
-    return map;
-  }, [snapshot.advisorRequests]);
+  const advisorRequests = useMemo(
+    () => snapshot.advisorRequests ?? [],
+    [snapshot.advisorRequests]
+  );
+  const advisorRequestsStatus: AdvisorRequestsStatus =
+    snapshot.advisorRequestsStatus ?? "idle";
 
   const searchableIndex = useMemo(
     () =>
@@ -207,7 +205,8 @@ export function DocumentWorkspaceProvider({
           !matchesSmartView(doc, smartView, {
             currentUserId: snapshot.currentUserId,
             currentUserEmail: snapshot.currentUserEmail,
-            latestRequestByDocId,
+            advisorRequests,
+            advisorRequestsStatus,
             foldersByDocId,
           })
         ) {
@@ -229,14 +228,16 @@ export function DocumentWorkspaceProvider({
     smartView,
     snapshot.currentUserId,
     snapshot.currentUserEmail,
-    latestRequestByDocId,
+    advisorRequests,
+    advisorRequestsStatus,
     foldersByDocId,
   ]);
 
   const counts = useMemo<DocumentWorkspaceCounts>(() => {
     const visibleDocIds = new Set<string>();
+    const isRequestsReady = advisorRequestsStatus === "ready";
     let myUploads = 0;
-    let needsAttention = 0;
+    let needsAttentionCount = 0;
     let ragFailed = 0;
     let unfiled = 0;
 
@@ -251,14 +252,16 @@ export function DocumentWorkspaceProvider({
         myUploads += 1;
       }
       if (
+        isRequestsReady &&
         matchesSmartView(doc, "NEEDS_ATTENTION", {
           currentUserId: snapshot.currentUserId,
           currentUserEmail: snapshot.currentUserEmail,
-          latestRequestByDocId,
+          advisorRequests,
+          advisorRequestsStatus,
           foldersByDocId,
         })
       ) {
-        needsAttention += 1;
+        needsAttentionCount += 1;
       }
       if (doc.lifecycleStatus === "DRAFT" && doc.ragStatus === "FAILED") {
         ragFailed += 1;
@@ -277,7 +280,7 @@ export function DocumentWorkspaceProvider({
     return {
       all: snapshot.documents.length,
       myUploads,
-      needsAttention,
+      needsAttention: isRequestsReady ? needsAttentionCount : null,
       unfiled,
       ragFailed,
       byFolder,
@@ -286,7 +289,8 @@ export function DocumentWorkspaceProvider({
     snapshot.documents,
     snapshot.currentUserId,
     snapshot.currentUserEmail,
-    latestRequestByDocId,
+    advisorRequests,
+    advisorRequestsStatus,
     effectiveFolders,
     foldersByDocId,
   ]);
@@ -294,6 +298,30 @@ export function DocumentWorkspaceProvider({
   // 3. Chọn nhiều tài liệu để thao tác hàng loạt
   const clearSelection = useCallback(() => {
     setSelected(new Set());
+    setIsSelectionMode(false);
+  }, []);
+
+  const enterSelectionMode = useCallback(() => {
+    setIsSelectionMode(true);
+  }, []);
+
+  const exitSelectionMode = clearSelection;
+
+  const pruneSelection = useCallback((visibleIds: string[]) => {
+    const visibleSet = new Set(visibleIds);
+    setSelected((previous) => {
+      if (previous.size === 0) return previous;
+      let changed = false;
+      const next = new Set<string>();
+      for (const id of previous) {
+        if (visibleSet.has(id)) {
+          next.add(id);
+        } else {
+          changed = true;
+        }
+      }
+      return changed ? next : previous;
+    });
   }, []);
 
   const ensureDocumentsTab = useCallback(() => {
@@ -362,6 +390,7 @@ export function DocumentWorkspaceProvider({
     async (change: FolderChange): Promise<boolean> => {
       setSaving(true);
       setError("");
+      setNotice("");
       try {
         const result = await apiClient.patch<FolderChangeResult>(FOLDERS_API, change);
         setFolders(result.folders);
@@ -416,35 +445,6 @@ export function DocumentWorkspaceProvider({
     [clearSelection, folderId]
   );
 
-  const createFolderAndAssign = useCallback(
-    async (
-      name: string,
-      parentId: string | null,
-      documentIds: string[]
-    ): Promise<boolean> => {
-      const cleanName = name.trim();
-      if (!cleanName) return false;
-      const newFolderId = generateClientMessageId();
-      const created = await changeFolder({
-        action: "CREATE",
-        folderId: newFolderId,
-        parentId,
-        name: cleanName,
-      });
-      if (!created) return false;
-
-      if (documentIds.length > 0) {
-        return changeFolder({
-          action: "ADD",
-          folderId: newFolderId,
-          documentIds,
-        });
-      }
-      return true;
-    },
-    [changeFolder]
-  );
-
   const reloadFolders = useCallback(() => {
     setError("");
     setLoadAttempt((attempt) => attempt + 1);
@@ -460,16 +460,20 @@ export function DocumentWorkspaceProvider({
       if (
         prev.documents === next.documents &&
         prev.advisorRequests === next.advisorRequests &&
+        prev.advisorRequestsStatus === next.advisorRequestsStatus &&
         prev.currentUserId === next.currentUserId &&
-        prev.currentUserEmail === next.currentUserEmail
+        prev.currentUserEmail === next.currentUserEmail &&
+        prev.activeSection === next.activeSection
       ) {
         return prev;
       }
       return {
         documents: next.documents,
         advisorRequests: next.advisorRequests,
+        advisorRequestsStatus: next.advisorRequestsStatus,
         currentUserId: next.currentUserId,
         currentUserEmail: next.currentUserEmail,
+        activeSection: next.activeSection,
       };
     });
   }, []);
@@ -488,10 +492,13 @@ export function DocumentWorkspaceProvider({
     folderId: effectiveFolderId,
     query,
     selected,
+    isSelectionMode,
     loading,
     saving,
     error: effectiveError,
     notice,
+    advisorRequestsStatus,
+    activeSection: snapshot.activeSection ?? "DOCUMENTS",
     scopedDocuments,
     counts,
     setQuery,
@@ -499,11 +506,13 @@ export function DocumentWorkspaceProvider({
     selectSmartView,
     selectFolderScope,
     resetAllFilters,
+    enterSelectionMode,
+    exitSelectionMode,
     toggleSelection,
     toggleSelectAll,
+    pruneSelection,
     clearSelection,
     changeFolder,
-    createFolderAndAssign,
     reloadFolders,
     clearNotice,
     syncViewSnapshot,

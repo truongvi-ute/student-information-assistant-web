@@ -24,6 +24,7 @@ interface AppSidebarProps {
   isCollapsed: boolean;
   onToggleCollapse: () => void;
   onNavigate: () => void;
+  variant?: "default" | "documents";
 }
 
 export function AppSidebar({
@@ -37,7 +38,9 @@ export function AppSidebar({
   isCollapsed,
   onToggleCollapse,
   onNavigate,
+  variant = "default",
 }: AppSidebarProps) {
+  const isDocuments = variant === "documents";
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [avatarNotice, setAvatarNotice] = useState("");
   useEffect(() => {
@@ -85,8 +88,21 @@ export function AppSidebar({
   }, []);
 
   return (
-    <aside aria-label="Thanh điều hướng" className="flex h-full w-full min-h-0 flex-col border-r border-[var(--border-card-flat)] bg-[var(--sidebar-bg)] text-[var(--ink-950)]">
-      <div className={`flex h-16 shrink-0 items-center border-b border-[var(--border-card)] bg-white/75 ${isCollapsed ? "justify-center px-2" : "justify-between gap-1.5 px-2.5"}`}>
+    <aside
+      aria-label="Thanh điều hướng"
+      className={`flex h-full w-full min-h-0 flex-col border-r text-[var(--ink-950)] ${
+        isDocuments
+          ? "border-[#E2E8F0] bg-[#F8FAFC]"
+          : "border-[var(--border-card-flat)] bg-[var(--sidebar-bg)]"
+      }`}
+    >
+      <div
+        className={`flex shrink-0 items-center border-b ${
+          isDocuments
+            ? "h-14 border-[#E2E8F0] bg-[#F8FAFC]"
+            : "h-16 border-[var(--border-card)] bg-white/75"
+        } ${isCollapsed ? "justify-center px-2" : "justify-between gap-1.5 px-2.5"}`}
+      >
         {!isCollapsed ? (
           <>
             <Link
@@ -148,7 +164,7 @@ export function AppSidebar({
         )}
       </div>
 
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+      <div className={`flex min-h-0 flex-1 flex-col overflow-y-auto ${isDocuments ? "doc-thin-scrollbar" : ""}`}>
         <AppNavigation
           items={navItems}
           isCollapsed={isCollapsed}
@@ -156,12 +172,20 @@ export function AppSidebar({
           onConsultationClick={onConsultationClick}
           onChatbotClick={onChatbotClick}
           onItemClick={onNavigate}
+          variant={variant}
         />
         {children}
       </div>
 
       {currentUser ? (
-        <div ref={menuRef} className="relative shrink-0 border-t border-[var(--border-card)] bg-white/65 p-2">
+        <div
+          ref={menuRef}
+          className={`relative shrink-0 border-t p-2 ${
+            isDocuments
+              ? "border-[#E2E8F0] bg-[#F8FAFC]"
+              : "border-[var(--border-card)] bg-white/65"
+          }`}
+        >
           {avatarNotice && !profileMenuOpen && (
             <p role="status" className="absolute bottom-full left-2 z-40 mb-2 w-56 rounded-xl bg-slate-900 px-3 py-2 text-sm text-white shadow-md">
               {avatarNotice}

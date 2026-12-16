@@ -1,14 +1,8 @@
 import { useState, useMemo, type FormEvent } from "react";
-import {
-  Plus,
-  Search,
-  Edit3,
-  Power,
-  ShieldAlert,
-  X,
-  CheckCircle2,
-  PauseCircle,
-} from "@/components/icons/hugeicons";
+import { Plus, Search, Edit3, Power, ShieldAlert } from "@/components/icons/hugeicons";
+import { AccountDialog } from "@/components/shared/AccountDialog";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { useAuth } from "@/contexts/AuthContext";
 import type {
   CategoryItem,
@@ -20,34 +14,11 @@ const CATEGORY_TABS: {
   key: CategoryTabKey;
   label: string;
   singularLabel: string;
-  description: string;
 }[] = [
-  {
-    key: "MAJOR",
-    label: "Ngành đào tạo",
-    singularLabel: "ngành đào tạo",
-    description: "Danh mục ngành học phục vụ hồ sơ Sinh viên (Bảng majors).",
-  },
-  {
-    key: "EDUCATION_SYSTEM",
-    label: "Hệ đào tạo",
-    singularLabel: "hệ đào tạo",
-    description:
-      "Danh mục hệ đào tạo đại học, chất lượng cao, vừa làm vừa học (Bảng education_systems).",
-  },
-  {
-    key: "COHORT",
-    label: "Khóa đào tạo",
-    singularLabel: "khóa đào tạo",
-    description: "Danh mục niên khóa tuyển sinh của Sinh viên (Bảng cohorts).",
-  },
-  {
-    key: "DEPARTMENT",
-    label: "Phòng ban Tư vấn viên",
-    singularLabel: "phòng ban / đơn vị",
-    description:
-      "Danh mục đơn vị chuyên môn giúp Sinh viên chọn đúng Tư vấn viên (Bảng departments).",
-  },
+  { key: "MAJOR", label: "Ngành đào tạo", singularLabel: "ngành đào tạo" },
+  { key: "EDUCATION_SYSTEM", label: "Hệ đào tạo", singularLabel: "hệ đào tạo" },
+  { key: "COHORT", label: "Khóa đào tạo", singularLabel: "khóa đào tạo" },
+  { key: "DEPARTMENT", label: "Phòng ban", singularLabel: "phòng ban" },
 ];
 
 const INITIAL_CATEGORIES: CategoryItem[] = [];
@@ -168,249 +139,174 @@ export function AdminDepartmentsView() {
     );
   };
 
+  const filtered = !!searchQuery.trim() || statusFilter !== "ALL";
+  const maxLength = activeTab === "COHORT" ? 100 : 150;
+
   return (
-    <>
-      <div className="space-y-6">
-        {/* Header trang */}
-        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-          <div>
-            <h2 className="text-xl font-bold tracking-tight text-[#0F172A] sm:text-2xl">
-              Quản lý danh mục đào tạo & Phòng ban
-            </h2>
-            <p className="mt-1 text-sm text-[#64748B]">
-              Quản lý Ngành, Hệ đào tạo, Khóa đào tạo và Phòng ban Tư vấn viên. Bảo toàn dữ liệu lịch sử bằng trạng thái Ngừng sử dụng (UC12, QĐ12).
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={openAddModal}
-            className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#1D4ED8] px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-[#1E40AF]"
-          >
-            <Plus className="h-4 w-4" />
-            Thêm {currentTabConfig.singularLabel}
-          </button>
-        </div>
+    <section className="@container text-[var(--ink-950)]">
+      <div className="mb-5 flex items-center justify-between gap-3">
+        <h2 className="hidden font-display text-[22px] font-semibold tracking-tight @lg:block">
+          Danh sách {currentTabConfig.singularLabel}
+        </h2>
+        <Button
+          variant="ink"
+          className="h-10 w-full px-3.5 text-[15px] @lg:h-9 @lg:w-auto"
+          onClick={openAddModal}
+        >
+          <Plus /> Thêm {currentTabConfig.singularLabel}
+        </Button>
+      </div>
 
-        {/* Thanh 4 Tabs danh mục */}
-        <div className="flex flex-wrap gap-2 border-b border-[#E2E8F0] pb-3">
-          {CATEGORY_TABS.map((tab) => {
-            const count = items.filter((i) => i.categoryType === tab.key).length;
-            const isSelected = activeTab === tab.key;
-            return (
-              <button
-                key={tab.key}
-                type="button"
-                onClick={() => {
-                  setActiveTab(tab.key);
-                  setSearchQuery("");
-                }}
-                className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-colors ${
-                  isSelected
-                    ? "bg-[#1D4ED8] text-white shadow-xs"
-                    : "bg-white text-[#475569] hover:bg-[#F1F5F9]"
-                }`}
-              >
-                <span>{tab.label}</span>
-                <span
-                  className={`rounded-full px-2 py-0.5 text-xs ${
-                    isSelected
-                      ? "bg-white/20 text-white"
-                      : "bg-[#F1F5F9] text-[#475569]"
-                  }`}
-                >
-                  {count}
-                </span>
-              </button>
-            );
-          })}
+      <div className="mb-3 flex flex-col-reverse justify-between gap-3 @4xl:flex-row">
+        <div role="group" aria-label="Nhóm danh mục" className="grid grid-cols-2 rounded-lg bg-slate-100 p-1 text-sm @lg:flex">
+          {CATEGORY_TABS.map((tab) => (
+            <button
+              key={tab.key}
+              type="button"
+              aria-pressed={activeTab === tab.key}
+              onClick={() => {
+                setActiveTab(tab.key);
+                setSearchQuery("");
+              }}
+              className="min-h-8 flex-1 whitespace-nowrap rounded-md px-1 font-medium text-[var(--ink-600)] transition-colors hover:text-[var(--ink-950)] aria-pressed:bg-white aria-pressed:text-[var(--ink-950)] aria-pressed:shadow-sm @2xl:px-3"
+            >
+              {tab.label}
+            </button>
+          ))}
         </div>
-
-        {/* Mô tả tab & Bộ lọc */}
-        <div className="flex flex-col justify-between gap-3 rounded-2xl border border-[#DCE4F0] bg-white p-4 shadow-[0_1px_3px_rgba(11,26,51,0.03)] sm:flex-row sm:items-center">
-          <div className="relative flex-1">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5B6E8A]" />
-            <input
-              type="text"
+        <div className="flex min-w-0 gap-2">
+          <div className="relative min-w-0 flex-1 @4xl:w-60">
+            <Search className="pointer-events-none absolute left-2.5 top-3 size-4 text-[var(--ink-600)]" />
+            <Input
+              type="search"
               value={searchQuery}
+              placeholder="Tìm theo tên"
+              aria-label="Tìm theo tên"
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={`Tìm kiếm ${currentTabConfig.singularLabel}...`}
-              className="w-full rounded-xl border border-[#C5D2E6] py-2 pl-9 pr-3 text-sm text-[#0B1A33] placeholder-[#5B6E8A] focus:border-[#0E4DA4] focus:outline-none"
+              className="h-10 pl-8 pr-1 text-sm @sm:text-[15px]"
             />
           </div>
-
           <select
+            aria-label="Trạng thái"
             value={statusFilter}
-            onChange={(e) =>
-              setStatusFilter(e.target.value as "ALL" | CategoryStatus)
-            }
-            aria-label="Lọc trạng thái danh mục"
-            className="rounded-xl border border-[#C5D2E6] bg-white px-3 py-2 text-sm text-[#0B1A33] focus:border-[#0E4DA4] focus:outline-none"
+            onChange={(e) => setStatusFilter(e.target.value as "ALL" | CategoryStatus)}
+            className="h-10 rounded-lg border border-[var(--border-strong)] bg-white px-1.5 text-sm @sm:px-3 @sm:text-[15px]"
           >
-            <option value="ALL">Tất cả trạng thái</option>
-            <option value="ACTIVE">Đang hoạt động (ACTIVE)</option>
-            <option value="INACTIVE">Ngừng sử dụng (INACTIVE)</option>
+            <option value="ALL">Trạng thái</option>
+            <option value="ACTIVE">Đang sử dụng</option>
+            <option value="INACTIVE">Ngừng sử dụng</option>
           </select>
-        </div>
-
-        {/* Bảng danh sách giá trị danh mục */}
-        <div className="overflow-hidden rounded-2xl border border-[#DCE4F0] bg-white shadow-[0_1px_3px_rgba(11,26,51,0.03)]">
-          <div className="border-b border-[#DCE4F0] bg-[#F6F8FC] px-4 py-2.5 text-xs text-[#4E617D]">
-            {currentTabConfig.description}
-          </div>
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-left text-sm">
-              <thead>
-                <tr className="border-b border-[#DCE4F0] bg-[#F6F8FC] text-[13px] font-semibold text-[#4E617D]">
-                  <th className="px-4 py-3.5">Mã</th>
-                  <th className="px-4 py-3.5">
-                    Tên {currentTabConfig.singularLabel}
-                  </th>
-                  <th className="px-4 py-3.5">Trạng thái sử dụng</th>
-                  <th className="px-4 py-3.5">Cập nhật gần nhất</th>
-                  <th className="px-4 py-3.5 text-right">Thao tác</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#DCE4F0]">
-                {filteredItems.length === 0 ? (
-                  <tr>
-                    <td
-                      colSpan={5}
-                      className="px-4 py-8 text-center text-sm text-[#4E617D]"
-                    >
-                      Chưa có dữ liệu phù hợp trong danh mục này.
-                    </td>
-                  </tr>
-                ) : (
-                  filteredItems.map((item) => (
-                    <tr
-                      key={item.id}
-                      className="transition-colors duration-150 hover:bg-[#F6F8FC]"
-                    >
-                      <td className="px-4 py-3.5 font-mono text-xs tabular-nums text-[#4E617D]">
-                        {item.id}
-                      </td>
-                      <td className="px-4 py-3.5 font-semibold text-[#0B1A33]">
-                        {item.name}
-                      </td>
-                      <td className="px-4 py-3.5">
-                        {item.status === "ACTIVE" ? (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-[#DCFCE7] px-2.5 py-0.5 text-xs font-semibold text-[#15803D]">
-                            <CheckCircle2 className="h-3.5 w-3.5" />
-                            ACTIVE (Đang hoạt động)
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-[#F1F5F9] px-2.5 py-0.5 text-xs font-semibold text-[#64748B]">
-                            <PauseCircle className="h-3.5 w-3.5" />
-                            INACTIVE (Ngừng sử dụng)
-                          </span>
-                        )}
-                      </td>
-                      <td className="px-4 py-3.5 text-xs text-[#64748B]">
-                        {item.updatedAt}
-                      </td>
-                      <td className="px-4 py-3.5 text-right">
-                        <div className="inline-flex items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => openEditModal(item)}
-                            className="inline-flex items-center gap-1 rounded-lg border border-[#CBD5E1] px-2.5 py-1.5 text-xs font-medium text-[#334155] hover:bg-[#F1F5F9]"
-                          >
-                            <Edit3 className="h-3.5 w-3.5" />
-                            Đổi tên
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleToggleStatus(item)}
-                            className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors ${
-                              item.status === "ACTIVE"
-                                ? "border border-[#CBD5E1] text-[#64748B] hover:bg-[#F1F5F9]"
-                                : "border border-[#86EFAC] text-[#15803D] hover:bg-[#F0FDF4]"
-                            }`}
-                          >
-                            <Power className="h-3.5 w-3.5" />
-                            {item.status === "ACTIVE"
-                              ? "Ngừng sử dụng"
-                              : "Kích hoạt lại"}
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
         </div>
       </div>
 
-      {/* Modal Thêm / Chỉnh sửa giá trị danh mục */}
-      {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl">
-            <div className="flex items-center justify-between border-b border-[#E2E8F0] pb-3">
-              <h3 className="text-base font-bold text-[#0F172A]">
-                {editingItem
-                  ? `Cập nhật ${currentTabConfig.singularLabel}`
-                  : `Thêm ${currentTabConfig.singularLabel} mới`}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setIsModalOpen(false)}
-                className="rounded-lg p-1 text-[#64748B] hover:bg-[#F1F5F9]"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            <form onSubmit={handleSaveCategory} className="mt-4 space-y-4">
-              {formError && (
-                <div className="rounded-lg border border-[#FCA5A5] bg-[#FEF2F2] p-3 text-xs font-medium text-[#B91C1C]">
-                  {formError}
-                </div>
-              )}
-
-              <div>
-                <label className="block text-xs font-semibold text-[#334155]">
-                  Tên {currentTabConfig.singularLabel} *
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={nameInput}
-                  onChange={(e) => setNameInput(e.target.value)}
-                  placeholder={`Nhập tên ${currentTabConfig.singularLabel}...`}
-                  className="mt-1 w-full rounded-lg border border-[#CBD5E1] px-3 py-2 text-sm text-[#0F172A] focus:border-[#1D4ED8] focus:outline-none"
-                />
-              </div>
-
-              <div className="rounded-lg bg-[#F8FAFC] p-3 text-xs text-[#64748B]">
-                Quy định QĐ12: Các giá trị đang{" "}
-                <code className="font-mono font-semibold">ACTIVE</code> sẽ hiển
-                thị cho Sinh viên và Tư vấn viên lựa chọn. Giá trị chuyển sang{" "}
-                <code className="font-mono font-semibold">INACTIVE</code> vẫn
-                được giữ lại để hiển thị cho các hồ sơ cũ.
-              </div>
-
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setIsModalOpen(false)}
-                  className="rounded-lg border border-[#CBD5E1] px-4 py-2 text-xs font-semibold text-[#475569] hover:bg-[#F1F5F9]"
-                >
-                  Hủy
-                </button>
-                <button
-                  type="submit"
-                  className="rounded-lg bg-[#1D4ED8] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1E40AF]"
-                >
-                  Lưu thay đổi
-                </button>
-              </div>
-            </form>
-          </div>
+      {filteredItems.length === 0 ? (
+        <div className="py-12 text-center text-[var(--ink-600)]" role="status">
+          {filtered ? (
+            <>
+              <p>Không tìm thấy kết quả phù hợp.</p>
+              <Button variant="link" onClick={() => {
+                setSearchQuery("");
+                setStatusFilter("ALL");
+              }}>
+                Đặt lại bộ lọc
+              </Button>
+            </>
+          ) : (
+            <p>Chưa có {currentTabConfig.singularLabel} nào. Chọn “Thêm {currentTabConfig.singularLabel}” để bắt đầu.</p>
+          )}
         </div>
+      ) : (
+        <table aria-label={currentTabConfig.label} className="block w-full text-left text-[15px] @2xl:table @2xl:table-fixed">
+          <thead className="sr-only text-sm text-[var(--ink-600)] @2xl:not-sr-only [&_th]:py-3 [&_th]:font-semibold">
+            <tr className="border-b border-[var(--border)]">
+              <th>Tên {currentTabConfig.singularLabel}</th>
+              <th className="w-40">Trạng thái</th>
+              <th className="w-32">Cập nhật</th>
+              <th className="w-20"><span className="sr-only">Thao tác</span></th>
+            </tr>
+          </thead>
+          <tbody className="block @2xl:table-row-group">
+            {filteredItems.map((item) => {
+              const active = item.status === "ACTIVE";
+              const action = active ? "Ngừng sử dụng" : "Kích hoạt lại";
+              return (
+                <tr
+                  key={item.id}
+                  className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-y-1 border-b border-slate-200/80 py-3 text-[var(--ink-600)] transition-colors hover:bg-slate-50 focus-within:bg-slate-50 @2xl:table-row"
+                >
+                  <td className="pr-2 @2xl:py-2.5">
+                    <button
+                      type="button"
+                      onClick={() => openEditModal(item)}
+                      className="text-left font-semibold text-[var(--ink-950)] [overflow-wrap:anywhere] hover:text-[var(--accent-700)] hover:underline"
+                    >
+                      {item.name}
+                    </button>
+                    <p className="text-sm">{item.id}</p>
+                  </td>
+                  <td>
+                    {active ? (
+                      <span className="inline-flex items-center gap-1.5 rounded-md bg-emerald-50 px-2 py-1 text-sm font-medium text-emerald-800">
+                        <span className="size-1.5 rounded-full bg-emerald-700" /> Đang sử dụng
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1.5 rounded-md bg-slate-100 px-2 py-1 text-sm font-medium">
+                        <span className="size-1.5 rounded-full bg-slate-500" /> Ngừng sử dụng
+                      </span>
+                    )}
+                  </td>
+                  <td className="text-sm @2xl:text-[15px]">
+                    <span className="@2xl:hidden">Cập nhật </span>{item.updatedAt}
+                  </td>
+                  <td className="text-right">
+                    <Button variant="ghost" size="icon" onClick={() => openEditModal(item)}
+                      title="Sửa tên" aria-label={"Sửa tên " + item.name}>
+                      <Edit3 />
+                    </Button>
+                    <Button variant="ghost" size="icon" onClick={() => handleToggleStatus(item)}
+                      title={action} aria-label={action + " " + item.name}>
+                      <Power />
+                    </Button>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
       )}
-    </>
+
+      {isModalOpen && (
+        <AccountDialog
+          title={(editingItem ? "Sửa tên " : "Thêm ") + currentTabConfig.singularLabel}
+          onClose={() => setIsModalOpen(false)}
+        >
+          <form onSubmit={handleSaveCategory} className="space-y-4">
+            <div>
+              <label htmlFor="category-name" className="mb-1.5 block font-medium">
+                Tên {currentTabConfig.singularLabel} <span className="text-red-700">*</span>
+              </label>
+              <Input
+                id="category-name"
+                autoFocus
+                required
+                maxLength={maxLength}
+                value={nameInput}
+                onChange={(e) => setNameInput(e.target.value)}
+                aria-invalid={!!formError}
+                aria-describedby={formError ? "category-error" : undefined}
+                className="h-10 text-[15px]"
+              />
+              {formError && <p id="category-error" role="alert" className="mt-1 text-sm text-red-700">{formError}</p>}
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="outline" onClick={() => setIsModalOpen(false)}>Hủy</Button>
+              <Button type="submit" variant="ink">
+                {editingItem ? "Lưu thay đổi" : "Thêm"}
+              </Button>
+            </div>
+          </form>
+        </AccountDialog>
+      )}
+    </section>
   );
 }
-

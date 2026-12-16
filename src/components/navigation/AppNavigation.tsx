@@ -13,6 +13,7 @@ interface AppNavigationProps {
   onConsultationClick?: (event: MouseEvent<HTMLAnchorElement>) => void;
   onChatbotClick?: (event: MouseEvent<HTMLAnchorElement>) => void;
   onItemClick?: () => void;
+  variant?: "default" | "documents";
 }
 
 export function AppNavigation({
@@ -22,22 +23,26 @@ export function AppNavigation({
   onConsultationClick,
   onChatbotClick,
   onItemClick,
+  variant = "default",
 }: AppNavigationProps) {
   const router = useRouter();
   const shouldReduceMotion = useReducedMotion();
+  const isDocuments = variant === "documents";
 
   return (
-    <nav aria-label="Điều hướng chính" className="relative flex shrink-0 flex-col gap-1 p-2">
+    <nav
+      aria-label="Điều hướng chính"
+      className={`relative flex shrink-0 flex-col ${
+        isDocuments ? "gap-0.5 px-2.5 py-2.5" : "gap-1 p-2"
+      }`}
+    >
       {items.map((item) => {
         const Icon = item.icon;
         const isDirectChatItem = item.href === ROUTES.PORTAL.CHAT;
         const isChatbotItem = item.href === ROUTES.PUBLIC.CHATBOT;
 
         const isRouteMatch =
-          router.pathname === item.href ||
-          (item.href !== "/admin" &&
-            item.href !== "/advisor" &&
-            router.pathname.startsWith(`${item.href}/`));
+          router.pathname === item.href || router.pathname.startsWith(`${item.href}/`);
 
         const isActive = isDirectChatItem
           ? isRouteMatch || isConsultationDockOpen
@@ -52,7 +57,9 @@ export function AppNavigation({
         return (
           <Link
             key={item.href}
-            href={item.href}
+            href={item.href === ROUTES.ADMIN.DOCUMENTS
+              ? { pathname: item.href, query: { tab: "auto" } }
+              : item.href}
             onClick={(event) => {
               if (isDirectChatItem && onConsultationClick) {
                 onConsultationClick(event);
@@ -69,15 +76,23 @@ export function AppNavigation({
                 : undefined
             }
             title={isCollapsed ? navLabel : undefined}
-            className={`relative z-10 flex items-center gap-3 rounded-[var(--radius-md)] px-3 py-2.5 text-sm font-medium transition-[background-color,color] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] ${
-              isActive
-                ? "text-[var(--cobalt-start)] font-semibold"
-                : isChatbotItem && isConsultationDockOpen
-                  ? "text-[#3B4D66] hover:bg-[#E7EFFB]/70 hover:text-[var(--ink-950)]"
-                  : "text-[#3B4D66] hover:bg-[#E7EFFB]/70 hover:text-[var(--ink-950)]"
+            className={`relative z-10 flex items-center transition-[background-color,color] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] ${
+              isDocuments
+                ? `gap-2.5 rounded-[6px] px-2.5 py-2 text-[13.5px] ${
+                    isActive
+                      ? "bg-[#EFF6FF] font-semibold text-[#0E4DA4]"
+                      : "font-medium text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A]"
+                  }`
+                : `gap-3 rounded-[var(--radius-md)] px-3 py-2.5 text-sm font-medium ${
+                    isActive
+                      ? "text-[var(--cobalt-start)] font-semibold"
+                      : isChatbotItem && isConsultationDockOpen
+                        ? "text-[#3B4D66] hover:bg-[#E7EFFB]/70 hover:text-[var(--ink-950)]"
+                        : "text-[#3B4D66] hover:bg-[#E7EFFB]/70 hover:text-[var(--ink-950)]"
+                  }`
             } ${isCollapsed ? "justify-center px-2" : ""}`}
           >
-            {isActive && (
+            {isActive && !isDocuments && (
               <motion.span
                 layoutId="app-nav-active-card"
                 aria-hidden="true"
@@ -94,12 +109,16 @@ export function AppNavigation({
                 <BotAvatar size={20} decorative />
               ) : (
                 <Icon
-                  className={`h-5 w-5 shrink-0 ${
+                  className={`shrink-0 ${isDocuments ? "h-[17px] w-[17px]" : "h-5 w-5"} ${
                     isActive
                       ? isDirectChatItem
                         ? "text-[var(--advisor-teal-text)]"
-                        : "text-[var(--cobalt-start)]"
-                      : ""
+                        : isDocuments
+                          ? "text-[#0E4DA4]"
+                          : "text-[var(--cobalt-start)]"
+                      : isDocuments
+                        ? "text-[#64748B]"
+                        : ""
                   }`}
                 />
               )}
