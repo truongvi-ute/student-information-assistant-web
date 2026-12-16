@@ -24,9 +24,9 @@ import {
   Cancel01Icon,
   CancelCircleIcon,
   CheckmarkCircle02Icon,
+  CheckmarkSquare02Icon,
   Clock01Icon,
   Copy01Icon,
-  DashboardSquare01Icon,
   Delete02Icon,
   Download04Icon,
   DragDropVerticalIcon,
@@ -131,6 +131,7 @@ export const Camera = createHugeIcon("Camera", Camera01Icon);
 export const Check = createHugeIcon("Check", Tick02Icon);
 export const CheckCheck = createHugeIcon("CheckCheck", TickDouble02Icon);
 export const CheckCircle2 = createHugeIcon("CheckCircle2", CheckmarkCircle02Icon);
+export const CheckSquare = createHugeIcon("CheckSquare", CheckmarkSquare02Icon);
 export const ChevronDown = createHugeIcon("ChevronDown", ArrowDown01Icon);
 export const ChevronLeft = createHugeIcon("ChevronLeft", ArrowLeft01Icon);
 export const ChevronRight = createHugeIcon("ChevronRight", ArrowRight01Icon);
@@ -155,7 +156,6 @@ export const FolderOpen = createHugeIcon("FolderOpen", FolderOpenIcon);
 export const FolderPlus = createHugeIcon("FolderPlus", FolderAddIcon);
 export const GripVertical = createHugeIcon("GripVertical", DragDropVerticalIcon);
 export const Layers = createHugeIcon("Layers", Layers01Icon);
-export const LayoutDashboard = createHugeIcon("LayoutDashboard", DashboardSquare01Icon);
 export const Loader2 = createHugeIcon("Loader2", Loading03Icon);
 export const Lock = createHugeIcon("Lock", SquareLock02Icon);
 export const LockKeyhole = createHugeIcon("LockKeyhole", SquareLock01Icon);

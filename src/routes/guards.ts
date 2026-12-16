@@ -97,17 +97,9 @@ export function isProtectedRoute(pathname: string): boolean {
  * Xác định trang chủ mặc định theo vai trò (Role) của người dùng.
  */
 export function getDefaultHomeByRole(role?: string | null): string {
-  const normalizedRole = role?.toUpperCase();
-
-  if (normalizedRole === "ADMIN") {
-    return ROUTES.ADMIN.DASHBOARD;
-  }
-
-  if (normalizedRole === "ADVISOR") {
-    return ROUTES.ADVISOR.DASHBOARD;
-  }
-
-  return ROUTES.PORTAL.CHAT;
+  return role?.toUpperCase() === "ADMIN"
+    ? ROUTES.ADMIN.DOCUMENTS
+    : ROUTES.PORTAL.CHAT;
 }
 
 /**
@@ -155,7 +147,7 @@ export function determineRedirect(
 
     // ADMIN không sử dụng giao diện Tư vấn trực tiếp (/chat)
     if (normalizedRole === "ADMIN" && matchPath(pathname, ROUTES.PORTAL.CHAT)) {
-      return ROUTES.ADMIN.DASHBOARD;
+      return getDefaultHomeByRole(normalizedRole);
     }
   }
 

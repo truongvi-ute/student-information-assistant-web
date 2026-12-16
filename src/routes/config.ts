@@ -117,12 +117,11 @@ export const ROUTE_CONFIGS: Record<string, RouteConfig> = {
   },
 
   // Phân hệ Quản trị viên (Admin)
-  [ROUTES.ADMIN.DASHBOARD]: {
-    path: ROUTES.ADMIN.DASHBOARD,
-    title: "Tổng quan hệ thống",
+  [ROUTES.ADMIN.ROOT]: {
+    path: ROUTES.ADMIN.ROOT,
+    title: "Quản trị hệ thống",
     access: "admin",
     layout: "dashboard",
-    description: "Bảng tổng quan quản trị hệ thống.",
   },
   [ROUTES.ADMIN.USERS]: {
     path: ROUTES.ADMIN.USERS,
@@ -147,12 +146,11 @@ export const ROUTE_CONFIGS: Record<string, RouteConfig> = {
   },
 
   // Phân hệ Tư vấn viên (Advisor)
-  [ROUTES.ADVISOR.DASHBOARD]: {
-    path: ROUTES.ADVISOR.DASHBOARD,
-    title: "Bàn làm việc Tư vấn viên",
+  [ROUTES.ADVISOR.ROOT]: {
+    path: ROUTES.ADVISOR.ROOT,
+    title: "Tư vấn trực tiếp",
     access: "advisor",
     layout: "dashboard",
-    description: "Bàn làm việc tổng quan của Tư vấn viên.",
   },
   [ROUTES.ADVISOR.DOCUMENTS]: {
     path: ROUTES.ADVISOR.DOCUMENTS,

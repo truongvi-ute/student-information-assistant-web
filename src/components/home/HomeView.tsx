@@ -18,7 +18,7 @@ import {
 } from "@/components/icons/hugeicons";
 import { MainLayout } from "@/layouts/MainLayout";
 import { useAuth } from "@/contexts/AuthContext";
-import { ROUTES } from "@/routes";
+import { getDefaultHomeByRole, ROUTES } from "@/routes";
 import {
   HOME_CITATION_SAMPLES,
   HOME_HERO_VERIFIED_CITATION,
@@ -152,14 +152,8 @@ export const HomeView: React.FC = () => {
     ? ROUTES.PORTAL.CHAT
     : `${ROUTES.AUTH.LOGIN}?redirect=${encodeURIComponent(ROUTES.PORTAL.CHAT)}`;
 
-  const portalHref =
-    role === "ADMIN"
-      ? ROUTES.ADMIN.DASHBOARD
-      : role === "ADVISOR"
-        ? ROUTES.ADVISOR.DASHBOARD
-        : ROUTES.AUTH.LOGIN;
-
   const isStaff = role === "ADMIN" || role === "ADVISOR";
+  const portalHref = isStaff ? getDefaultHomeByRole(role) : ROUTES.AUTH.LOGIN;
   const footerPrimaryHref = isStaff ? portalHref : ROUTES.PUBLIC.CHATBOT;
   const footerPrimaryLabel = isStaff ? "Mở cổng quản lý" : "Mở Chatbot AI";
   const footerSecondaryHref = isStaff ? ROUTES.PUBLIC.CHATBOT : consultationHref;

@@ -1,6 +1,5 @@
 import type { ComponentType } from "react";
 import {
-  LayoutDashboard,
   Users,
   BookOpen,
   FileText,
@@ -25,9 +24,9 @@ export const APP_NAV_ITEMS: NavItem[] = [
     roles: ["STUDENT", "GUEST"],
   },
   {
-    title: "Tổng quan",
-    href: ROUTES.ADMIN.DASHBOARD,
-    icon: LayoutDashboard,
+    title: "Kho tài liệu",
+    href: ROUTES.ADMIN.DOCUMENTS,
+    icon: FileText,
     roles: ["ADMIN"],
   },
   {
@@ -41,19 +40,6 @@ export const APP_NAV_ITEMS: NavItem[] = [
     href: ROUTES.ADMIN.DEPARTMENTS,
     icon: BookOpen,
     roles: ["ADMIN"],
-  },
-  {
-    title: "Kho tài liệu",
-    href: ROUTES.ADMIN.DOCUMENTS,
-    icon: FileText,
-    roles: ["ADMIN"],
-  },
-
-  {
-    title: "Bàn làm việc",
-    href: ROUTES.ADVISOR.DASHBOARD,
-    icon: LayoutDashboard,
-    roles: ["ADVISOR"],
   },
   {
     title: "Tư vấn trực tiếp",

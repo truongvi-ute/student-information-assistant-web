@@ -41,7 +41,7 @@ export const ROUTES = {
 
   // Phân hệ Quản trị viên (Admin)
   ADMIN: {
-    DASHBOARD: "/admin",
+    ROOT: "/admin",
     USERS: "/admin/users",
     DEPARTMENTS: "/admin/departments",
     DOCUMENTS: "/admin/documents",
@@ -49,7 +49,7 @@ export const ROUTES = {
 
   // Phân hệ Tư vấn viên (Advisor)
   ADVISOR: {
-    DASHBOARD: "/advisor",
+    ROOT: "/advisor",
     DOCUMENTS: "/advisor/documents",
   },
 } as const;
