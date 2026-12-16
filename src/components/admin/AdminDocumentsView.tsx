@@ -22,6 +22,7 @@ import {
 import { useAuth } from "@/contexts/AuthContext";
 import { useAppLayout } from "@/layouts/AppLayout";
 import { useDocumentWorkspace } from "@/contexts/DocumentWorkspaceContext";
+import { useDocumentSync } from "@/hooks/useDocumentSync";
 import { documentService } from "@/services/document.service";
 import { ApiClientError } from "@/lib/api/api-error";
 import type {
@@ -252,6 +253,13 @@ export function AdminDocumentsView() {
     }
   }, [router]);
 
+  const initialLoadReady = useDocumentSync({
+    hasProcessing: documents.some((doc) => doc.ragStatus === "PROCESSING"),
+    busy: isDocumentsLoading || isRequestsLoading || Boolean(submittingAction) || isRetrying,
+    fetchDocuments,
+    fetchRequests: fetchPendingRequests,
+  });
+
   const reloadAfterConflict = useCallback(async () => {
     const seq = ++reloadSeqRef.current;
     setBannerMessage({
@@ -299,7 +307,7 @@ export function AdminDocumentsView() {
   const hasLoaded = useRef(false);
   const requestId = router.query.requestId;
   useEffect(() => {
-    if (!router.isReady) return;
+    if (!router.isReady || !initialLoadReady) return;
     chooseTabAfterLoad.current = fromSidebar && !requestId;
     if (!requestId && !fromSidebar && hasLoaded.current) return;
     pendingRequestId.current = typeof requestId === "string" ? requestId : null;
@@ -307,7 +315,7 @@ export function AdminDocumentsView() {
     void fetchDocuments();
     hasLoaded.current = true;
     void fetchPendingRequests();
-  }, [router.isReady, requestId, fromSidebar, exitSelectionMode, fetchDocuments, fetchPendingRequests]);
+  }, [router.isReady, initialLoadReady, requestId, fromSidebar, exitSelectionMode, fetchDocuments, fetchPendingRequests]);
 
   const documentMap = useMemo(() => {
     const map = new Map<string, DocumentItem>();

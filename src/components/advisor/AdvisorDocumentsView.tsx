@@ -29,6 +29,7 @@ import {
 import { useAuth } from "@/contexts/AuthContext";
 import { useAppLayout } from "@/layouts/AppLayout";
 import { useDocumentWorkspace } from "@/contexts/DocumentWorkspaceContext";
+import { useDocumentSync } from "@/hooks/useDocumentSync";
 import { documentService } from "@/services/document.service";
 import { ApiClientError } from "@/lib/api/api-error";
 import type {
@@ -590,6 +591,13 @@ export function AdvisorDocumentsView() {
     }
   }, [router]);
 
+  const initialLoadReady = useDocumentSync({
+    hasProcessing: documents.some((doc) => doc.ragStatus === "PROCESSING"),
+    busy: isDocumentsLoading || isRequestsLoading || isSubmittingAdd || isSubmittingUpdate || isSubmittingDelete,
+    fetchDocuments,
+    fetchRequests,
+  });
+
   const reloadAfterConflict = useCallback(async () => {
     const seq = ++reloadSeqRef.current;
     setBannerMessage({
@@ -637,12 +645,12 @@ export function AdvisorDocumentsView() {
   const hasLoaded = useRef(false);
   const requestId = router.query.requestId;
   useEffect(() => {
-    if (!router.isReady || (!requestId && hasLoaded.current)) return;
+    if (!router.isReady || !initialLoadReady || (!requestId && hasLoaded.current)) return;
     hasLoaded.current = true;
     pendingRequestId.current = typeof requestId === "string" ? requestId : null;
     void fetchDocuments();
     void fetchRequests();
-  }, [router.isReady, requestId, fetchDocuments, fetchRequests]);
+  }, [router.isReady, initialLoadReady, requestId, fetchDocuments, fetchRequests]);
 
   useEffect(() => {
     const id = scrollToRequestId.current;
