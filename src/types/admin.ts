@@ -19,8 +19,8 @@ export interface ManagedUser {
   note?: string | null;
 }
 
-export interface ManagedUserPage {
-  content: ManagedUser[];
+export interface AdminPage<T> {
+  content: T[];
   page: {
     number: number;
     size: number;
@@ -28,6 +28,8 @@ export interface ManagedUserPage {
     totalPages: number;
   };
 }
+
+export type ManagedUserPage = AdminPage<ManagedUser>;
 
 export interface CreateAdvisorRequest {
   fullName: string;
@@ -48,10 +50,8 @@ export type CategoryStatus = "ACTIVE" | "INACTIVE";
 
 export interface CategoryItem {
   id: string;
-  categoryType: CategoryTabKey;
   name: string;
   status: CategoryStatus;
-  createdAt: string;
   updatedAt: string;
 }
 
