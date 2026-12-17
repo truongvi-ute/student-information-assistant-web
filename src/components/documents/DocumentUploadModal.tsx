@@ -12,9 +12,9 @@ import { ApiClientError } from "@/lib/api/api-error";
 import { documentService } from "@/services/document.service";
 import type { DocumentUploadResponse } from "@/types/document";
 import {
-  ALLOWED_DOCUMENT_EXTENSIONS,
-  MAX_DOCUMENT_SIZE_BYTES,
-  validateDocumentDescription,
+  DOCUMENT_SIZE_ERROR,
+  MAX_DOCUMENT_SIZE_MIB,
+  validateDocumentFile,
   validateDocumentUploadForm,
 } from "@/validations/document.validation";
 import { DocumentDescriptionField } from "./DocumentDescriptionField";
@@ -56,27 +56,6 @@ function suggestTitleFromFilename(filename: string): string {
     .trim();
 }
 
-function validateSelectedFileOnly(file: File | null): string | null {
-  if (!file) {
-    return "Vui lòng chọn tệp PDF hoặc DOCX để tải lên.";
-  }
-  if (file.size <= 0) {
-    return "Tệp tài liệu không được rỗng.";
-  }
-  if (file.size > MAX_DOCUMENT_SIZE_BYTES) {
-    return "Kích thước tệp không được vượt quá 20 MB.";
-  }
-  const fileName = file.name.trim();
-  if (!fileName || fileName.length > 255) {
-    return "Tên tệp gốc không hợp lệ hoặc vượt quá 255 ký tự.";
-  }
-  const lower = fileName.toLowerCase();
-  if (!ALLOWED_DOCUMENT_EXTENSIONS.some((ext) => lower.endsWith(ext))) {
-    return "Hệ thống chỉ hỗ trợ định dạng PDF (.pdf) hoặc Word (.docx).";
-  }
-  return null;
-}
-
 export function DocumentUploadModal({
   open,
   onClose,
@@ -100,6 +79,7 @@ function DocumentUploadModalContent({
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const fileErrorRef = useRef<HTMLParagraphElement>(null);
   const serverErrorRef = useRef<HTMLDivElement>(null);
   const submittingRef = useRef(false);
 
@@ -113,12 +93,13 @@ function DocumentUploadModalContent({
 
   const [fileError, setFileError] = useState<string | null>(null);
   const [titleError, setTitleError] = useState<string | null>(null);
-  const [descForceError, setDescForceError] = useState<string | null>(null);
+  const [hasSubmitted, setHasSubmitted] = useState(false);
   const [serverError, setServerError] = useState("");
 
   useEffect(() => {
     if (serverError) serverErrorRef.current?.scrollIntoView({ block: "nearest" });
-  }, [serverError]);
+    else if (fileError) fileErrorRef.current?.scrollIntoView({ block: "nearest" });
+  }, [serverError, fileError]);
 
   const resetForm = useCallback(() => {
     setSelectedFile(null);
@@ -129,7 +110,7 @@ function DocumentUploadModalContent({
     setAllowDownload(true);
     setFileError(null);
     setTitleError(null);
-    setDescForceError(null);
+    setHasSubmitted(false);
     setServerError("");
     if (fileInputRef.current) {
       fileInputRef.current.value = "";
@@ -196,6 +177,12 @@ function DocumentUploadModalContent({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [handleClose]);
 
+  const rejectFile = (message: string) => {
+    setSelectedFile(null);
+    setFileError(message);
+    if (fileInputRef.current) fileInputRef.current.value = "";
+  };
+
   const applyPickedFile = (file: File | null) => {
     setServerError("");
     if (!file) {
@@ -204,11 +191,9 @@ function DocumentUploadModalContent({
       return;
     }
 
-    const pickedError = validateSelectedFileOnly(file);
+    const pickedError = validateDocumentFile(file);
     if (pickedError) {
-      setSelectedFile(null);
-      setFileError(pickedError);
-      if (fileInputRef.current) fileInputRef.current.value = "";
+      rejectFile(pickedError);
       return;
     }
 
@@ -240,33 +225,18 @@ function DocumentUploadModalContent({
     if (submittingRef.current) return;
 
     setServerError("");
-    const nextFileErr = validateSelectedFileOnly(selectedFile);
-    const cleanTitle = title.trim();
-    const nextTitleErr = !cleanTitle
-      ? "Vui lòng nhập tên tài liệu."
-      : cleanTitle.length > 255
-        ? "Tên tài liệu không được vượt quá 255 ký tự."
-        : null;
-    const nextDescErr = validateDocumentDescription(description);
-
-    setFileError(nextFileErr);
-    setTitleError(nextTitleErr);
-    setDescForceError(nextDescErr);
-
-    const formError = validateDocumentUploadForm(selectedFile, title, description);
-    if (nextFileErr || nextTitleErr || nextDescErr || formError || !selectedFile) {
-      if (!nextFileErr && !nextTitleErr && !nextDescErr && formError) {
-        setServerError(formError);
-      }
-      return;
-    }
+    setHasSubmitted(true);
+    const errors = validateDocumentUploadForm(selectedFile, title, description);
+    setFileError(fileError ?? errors.file);
+    setTitleError(errors.title);
+    if (!selectedFile || errors.file || errors.title || errors.description) return;
 
     try {
       submittingRef.current = true;
       setIsSubmitting(true);
       const response = await documentService.uploadDocument({
         file: selectedFile,
-        title: cleanTitle,
+        title: title.trim(),
         description,
         allowDownload,
       });
@@ -277,11 +247,11 @@ function DocumentUploadModalContent({
     } catch (err: unknown) {
       if (err instanceof ApiClientError) {
         if (err.status === 409 && err.error?.code === "DOCUMENT_DUPLICATE") {
-          setServerError("Tệp này trùng nội dung với tài liệu đã có trong kho (kể cả tài liệu đã lưu trữ).");
+          rejectFile("Tệp này trùng nội dung với tài liệu đã có trong kho (kể cả tài liệu đã lưu trữ).");
         } else if (err.status === 0) {
           setServerError("Không thể kết nối đến máy chủ. Vui lòng thử lại.");
         } else if (err.status === 413) {
-          setServerError("Dung lượng tệp không được vượt quá 20 MB.");
+          rejectFile(DOCUMENT_SIZE_ERROR);
         } else if (err.status === 400) {
           setServerError(err.message || "Vui lòng kiểm tra thông tin tài liệu và chọn tệp PDF hoặc DOCX hợp lệ.");
         } else if (err.status === 403) {
@@ -368,6 +338,7 @@ function DocumentUploadModalContent({
               {!selectedFile ? (
                 <button
                   type="button"
+                  aria-describedby={fileError ? "upload-doc-file-error" : undefined}
                   onClick={() => fileInputRef.current?.click()}
                   onDragEnter={(e) => {
                     e.preventDefault();
@@ -400,7 +371,7 @@ function DocumentUploadModalContent({
                     Chọn hoặc kéo thả tệp PDF, DOCX
                   </span>
                   <span className="text-[12.5px] text-[#64748B]">
-                    Dung lượng tối đa 20 MB
+                    Dung lượng tối đa {MAX_DOCUMENT_SIZE_MIB} MiB
                   </span>
                 </button>
               ) : (
@@ -430,7 +401,7 @@ function DocumentUploadModalContent({
                 </div>
               )}
               {fileError && (
-                <p role="alert" className="mt-1.5 text-[12.5px] text-[#B91C1C]">
+                <p id="upload-doc-file-error" ref={fileErrorRef} role="alert" className="mt-1.5 text-[12.5px] text-[#B91C1C]">
                   {fileError}
                 </p>
               )}
@@ -475,17 +446,12 @@ function DocumentUploadModalContent({
                 rows={4}
                 value={description}
                 disabled={isSubmitting}
+                showError={hasSubmitted}
                 onChange={(nextVal) => {
                   setDescription(nextVal);
-                  if (descForceError) setDescForceError(validateDocumentDescription(nextVal));
                   if (serverError) setServerError("");
                 }}
               />
-              {descForceError && !description && (
-                <p role="alert" className="mt-1 text-[12.5px] text-[#B91C1C]">
-                  {descForceError}
-                </p>
-              )}
             </div>
 
             {/* Quyền tải tệp gốc */}
