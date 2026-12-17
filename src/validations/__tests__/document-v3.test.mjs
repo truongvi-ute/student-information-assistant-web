@@ -193,11 +193,11 @@ test("formatDateVi luôn chuẩn dd/mm/yyyy hai chữ số", () => {
   assert.equal(formatDateVi(null), "—");
 });
 
-test("formatFileSizeCompact làm tròn KB >= 10 KB và giữ định dạng MB rõ ràng", () => {
+test("formatFileSizeCompact làm tròn KB >= 10 KB và giữ định dạng MiB rõ ràng", () => {
   assert.equal(formatFileSizeCompact(512000), "500 KB");
   assert.equal(formatFileSizeCompact(920473), "899 KB");
   assert.equal(formatFileSizeCompact(284672), "278 KB");
-  assert.equal(formatFileSizeCompact(1478656), "1.41 MB");
+  assert.equal(formatFileSizeCompact(1478656), "1.41 MiB");
   assert.equal(formatFileSizeCompact(5120), "5.0 KB");
 });
 

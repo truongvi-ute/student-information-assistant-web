@@ -27,7 +27,7 @@ export function formatFileSizeCompact(bytes?: number | null): string {
   if (kb < 10) return `${kb.toFixed(1)} KB`;
   if (kb < 1024) return `${Math.round(kb)} KB`;
   const mb = kb / 1024;
-  return `${mb.toFixed(mb >= 10 ? 1 : 2)} MB`;
+  return `${mb.toFixed(mb >= 10 ? 1 : 2)} MiB`;
 }
 
 /**
