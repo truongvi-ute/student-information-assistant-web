@@ -19,7 +19,7 @@ import { OtpInput } from "@/components/otp/OtpInput";
 import { FormField } from "@/components/registration/FormField";
 import { PasswordField } from "@/components/registration/PasswordField";
 import { useForgotPassword } from "@/hooks/useForgotPassword";
-import { hasPasswordLetterAndDigit, hasValidPasswordLength } from "@/validations/auth.validation";
+import { hasPasswordLetterAndDigit, hasValidPasswordLength, validateAuthEmail } from "@/validations/auth.validation";
 import { ROUTES } from "@/routes";
 import { buildLoginUrl } from "@/routes/paths";
 
@@ -34,6 +34,7 @@ export const ForgotPasswordCard: React.FC = () => {
     setError,
     successMessage,
     cooldown,
+    lock,
     formatCooldown,
     requestOtp,
     resendOtp,
@@ -43,7 +44,8 @@ export const ForgotPasswordCard: React.FC = () => {
   } = useForgotPassword();
 
   // Local state cho các input form
-  const [inputEmail, setInputEmail] = useState("");
+  const [inputEmail, setInputEmail] = useState(email);
+  const emailError = step === "EMAIL" && error ? validateAuthEmail(inputEmail) : null;
   const [otpValue, setOtpValue] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -84,7 +86,7 @@ export const ForgotPasswordCard: React.FC = () => {
       case "OTP":
         return {
           title: "Xác thực mã OTP",
-          subtitle: `Mã OTP 6 chữ số đã được gửi tới ${email}. Vui lòng kiểm tra hộp thư.`,
+          subtitle: `Nếu ${email} đủ điều kiện, bạn sẽ nhận được mã OTP gồm 6 chữ số, có hiệu lực trong 3 phút.`,
         };
       case "RESET":
         return {
@@ -108,13 +110,13 @@ export const ForgotPasswordCard: React.FC = () => {
         <h2 className="font-display text-2xl font-bold leading-8 tracking-[-0.02em] text-[#0B1A33]">
           {header.title}
         </h2>
-        <p className="mt-1.5 text-sm leading-5 text-[#4E617D]">
+        <p className="mt-1.5 break-words text-sm leading-5 text-[#4E617D]">
           {header.subtitle}
         </p>
       </div>
 
       {/* Thông báo lỗi */}
-      {error && (
+      {error && !emailError && (
         <div
           role="alert"
           className="mt-4 p-3 rounded-[7px] bg-red-50 border border-red-200 text-red-700 text-[13px] flex items-start gap-2.5 backdrop-blur-sm animate-fadeIn"
@@ -154,6 +156,7 @@ export const ForgotPasswordCard: React.FC = () => {
                 label="Email sinh viên HCMUTE"
                 type="email"
                 value={inputEmail}
+                error={emailError}
                 onChange={(e) => {
                   setInputEmail(e.target.value);
                   if (error) setError(null);
@@ -215,20 +218,24 @@ export const ForgotPasswordCard: React.FC = () => {
                       setOtpValue(val);
                       if (error) setError(null);
                     }}
-                    disabled={isLoading || isResending}
+                    disabled={isLoading || isResending || lock > 0}
                     isError={Boolean(error)}
                   />
                 </div>
 
                 <div className="mt-3 text-center">
-                  {cooldown > 0 ? (
+                  {lock > 0 ? (
+                    <span className="text-[13px] font-medium text-red-700 tabular-nums">
+                      Tạm khóa xác thực và gửi lại trong {formatCooldown()}
+                    </span>
+                  ) : cooldown > 0 ? (
                     <span className="text-[13px] text-[#4E617D]">
                       Gửi lại mã sau <strong className="text-[#0E4DA4] font-semibold tabular-nums">{formatCooldown()}</strong>
                     </span>
                   ) : (
                     <button
                       type="button"
-                      onClick={resendOtp}
+                      onClick={async () => { if (await resendOtp()) setOtpValue(""); }}
                       disabled={isResending || isLoading}
                       className="text-[13px] text-[#0E4DA4] hover:text-[#0A3C82] transition-colors duration-150 font-semibold hover:underline flex items-center gap-1 mx-auto cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                     >
@@ -242,7 +249,7 @@ export const ForgotPasswordCard: React.FC = () => {
               <div className="flex flex-col gap-2.5">
                 <Button
                   type="submit"
-                  disabled={isLoading || isResending || otpValue.length !== 6}
+                  disabled={isLoading || isResending || lock > 0 || otpValue.length !== 6}
                   className="w-full h-11 rounded-xl bg-[#0E4DA4] hover:bg-[#0A3C82] text-white font-semibold text-[14.5px] flex items-center justify-center gap-2 transition-[background-color,box-shadow,opacity] duration-150 shadow-[0_2px_6px_rgba(14,77,164,0.22)] disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {isLoading ? (

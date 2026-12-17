@@ -7,6 +7,7 @@ interface PasswordFieldProps {
   label: string;
   placeholder?: string;
   value: string;
+  error?: string | null;
   onChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
   required?: boolean;
   disabled?: boolean;
@@ -19,6 +20,7 @@ export const PasswordField: React.FC<PasswordFieldProps> = ({
   label,
   placeholder,
   value,
+  error,
   onChange,
   required = false,
   disabled = false,
@@ -27,6 +29,7 @@ export const PasswordField: React.FC<PasswordFieldProps> = ({
 }) => {
   const [showPassword, setShowPassword] = useState(false);
   const isGlass = variant === "glass";
+  const showHint = autoComplete === "new-password" && !!placeholder && !error;
 
   return (
     <div className="w-full">
@@ -58,7 +61,8 @@ export const PasswordField: React.FC<PasswordFieldProps> = ({
           required={required}
           disabled={disabled}
           autoComplete={autoComplete}
-          aria-describedby={autoComplete === "new-password" && placeholder ? `${id}-hint` : undefined}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? id + "-error" : showHint ? `${id}-hint` : undefined}
           className={`w-full h-full border-0 rounded-none shadow-none focus-visible:ring-0 focus-visible:border-transparent pr-10 bg-transparent text-sm outline-none disabled:opacity-60 disabled:cursor-not-allowed ${isGlass
             ? "text-white placeholder-slate-400 selection:bg-blue-500"
             : "text-[#0f172a] placeholder-[#94a3b8]"
@@ -79,7 +83,12 @@ export const PasswordField: React.FC<PasswordFieldProps> = ({
           )}
         </button>
       </div>
-      {autoComplete === "new-password" && placeholder && (
+      {error && (
+        <p id={id + "-error"} role="alert" className="mt-1.5 text-[13px] text-red-700">
+          {error}
+        </p>
+      )}
+      {showHint && (
         <p id={`${id}-hint`} className="mt-1.5 text-xs text-slate-500">{placeholder}</p>
       )}
     </div>

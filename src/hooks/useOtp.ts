@@ -1,155 +1,101 @@
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/router";
 import { authService } from "@/services/auth.service";
 import { ApiClientError } from "@/lib/api/api-error";
 import { buildLoginUrl } from "@/routes/paths";
 import { validateOtp } from "@/validations/auth.validation";
+import { formatSeconds, registrationNotice, registrationSession, rejectedRegistration } from "./otp-session";
+import { useOtpTimer } from "./useOtpTimer";
 
-export interface UseOtpOptions {
-  initialEmail?: string;
-  initialCooldown?: number;
-  onVerifySuccess?: () => void | Promise<void>;
-  onResendOtp?: (email: string) => Promise<void> | void;
-}
-
-export function useOtp(options?: UseOtpOptions) {
+export function useOtp() {
   const router = useRouter();
-  const queryEmail = typeof router.query.email === "string" ? router.query.email : "";
-  const email = (options?.initialEmail || queryEmail).trim();
+  const { session, updateSession, applyWait, cooldown, lock, expired, codeExpired } = useOtpTimer("register");
+  const queryEmail = typeof router.query.email === "string" ? router.query.email.trim().toLowerCase() : "";
+  const email = session?.email ?? "";
+  const registrationId = session?.registrationId;
+  const unavailable = !registrationId || expired || (!!queryEmail && queryEmail !== email);
 
-  const [otp, setOtp] = useState<string>("");
-  const [isLoading, setIsLoading] = useState<boolean>(false);
-  const [isResending, setIsResending] = useState<boolean>(false);
-  const [cooldown, setCooldown] = useState<number>(options?.initialCooldown ?? 60);
-  const [errorMessage, setErrorMessage] = useState<string>("");
-  const [successMessage, setSuccessMessage] = useState<string>("");
+  const [otp, setOtp] = useState("");
+  const [isLoading, setIsLoading] = useState(false);
+  const [isResending, setIsResending] = useState(false);
+  const [errorMessage, setErrorMessage] = useState("");
+  const [successMessage, setSuccessMessage] = useState("");
   const redirectTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  useEffect(() => {
-    return () => {
-      if (redirectTimer.current !== null) {
-        clearTimeout(redirectTimer.current);
+  useEffect(() => () => {
+    if (redirectTimer.current !== null) clearTimeout(redirectTimer.current);
+  }, []);
+
+  const notice = registrationNotice(session, codeExpired);
+
+  function handleError(error: unknown, resending: boolean) {
+    if (error instanceof ApiClientError && session) {
+      if (error.status === 409) {
+        updateSession(null);
+        return;
       }
-    };
-  }, []);
-
-  // Đếm ngược thời gian gửi lại OTP
-  useEffect(() => {
-    if (cooldown <= 0) return;
-
-    const timer = setTimeout(() => {
-      setCooldown((prev) => (prev > 0 ? prev - 1 : 0));
-    }, 1000);
-
-    return () => clearTimeout(timer);
-  }, [cooldown]);
-
-  const formatSeconds = useCallback((sec: number): string => {
-    const m = Math.floor(sec / 60);
-    const s = sec % 60;
-    return `${m.toString().padStart(2, "0")}:${s.toString().padStart(2, "0")}`;
-  }, []);
+      if (applyWait(error, email)) return;
+      const rejected = rejectedRegistration(error.details);
+      if (rejected) {
+        setOtp("");
+        updateSession(registrationSession(email, rejected));
+        return;
+      }
+      if (error.status === 400 && !resending) {
+        setErrorMessage("Mã OTP không đúng hoặc đã hết hạn.");
+        return;
+      }
+    }
+    setErrorMessage(resending
+      ? "Chưa xác nhận được lần gửi lại. Hãy kiểm tra hộp thư trước khi thử lại."
+      : "Không thể xác thực lúc này. Vui lòng thử lại.");
+  }
 
   const handleVerify = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (isLoading || isResending) return;
-
+    if (isLoading || isResending || lock || unavailable || codeExpired || !registrationId) return;
     setErrorMessage("");
     setSuccessMessage("");
-
-    if (!email) {
-      setErrorMessage("Không tìm thấy địa chỉ email cần xác thực. Vui lòng quay lại bước đăng ký.");
-      return;
-    }
-
     const validationError = validateOtp(otp);
     if (validationError) {
       setErrorMessage(validationError);
       return;
     }
 
-    let redirectScheduled = false;
-
     try {
       setIsLoading(true);
-
-      if (options?.onVerifySuccess) {
-        await options.onVerifySuccess();
-      } else {
-        await authService.verifyRegistration({ email, otp });
-        setSuccessMessage("Xác thực tài khoản thành công! Đang chuyển hướng...");
-
-        redirectTimer.current = setTimeout(() => {
-          redirectTimer.current = null;
-          void router.push(buildLoginUrl({ email }));
-        }, 1500);
-        redirectScheduled = true;
-      }
-    } catch (err: unknown) {
-      if (err instanceof ApiClientError) {
-        setErrorMessage(err.message);
-      } else if (err instanceof Error) {
-        setErrorMessage(err.message);
-      } else {
-        setErrorMessage("Mã xác thực không chính xác hoặc đã hết hạn.");
-      }
-    } finally {
-      if (!redirectScheduled) {
-        setIsLoading(false);
-      }
+      await authService.verifyRegistration({ email, otp, registrationId });
+      updateSession(null);
+      setSuccessMessage("Xác thực tài khoản thành công! Đang chuyển hướng...");
+      redirectTimer.current = setTimeout(() => {
+        void router.replace(buildLoginUrl({ email }));
+      }, 1500);
+    } catch (error) {
+      handleError(error, false);
+      setIsLoading(false);
     }
   };
 
   const handleResend = async () => {
-    if (cooldown > 0 || isResending || isLoading) return;
-
+    if (cooldown || lock || isResending || isLoading || unavailable || !registrationId) return;
     setErrorMessage("");
     setSuccessMessage("");
-
-    if (!email) {
-      setErrorMessage("Không tìm thấy địa chỉ email cần xác thực. Vui lòng quay lại bước đăng ký.");
-      return;
-    }
-
     setIsResending(true);
-
     try {
-      if (options?.onResendOtp) {
-        await options.onResendOtp(email);
-        setCooldown(60);
-        setSuccessMessage("Mã OTP mới đã được gửi lại vào email của bạn.");
-      } else {
-        const response = await authService.resendRegistrationOtp(email);
-        const waitSec = response?.resendAvailableInSeconds || 60;
-        setCooldown(waitSec);
-        setSuccessMessage(response?.message || "Mã OTP mới đã được gửi lại vào email của bạn.");
-      }
-    } catch (err: unknown) {
-      if (err instanceof ApiClientError) {
-        setErrorMessage(err.message);
-      } else if (err instanceof Error) {
-        setErrorMessage(err.message);
-      } else {
-        setErrorMessage("Không thể gửi lại mã OTP. Vui lòng thử lại sau.");
-      }
+      const response = await authService.resendRegistrationOtp(email, registrationId);
+      updateSession(registrationSession(email, response));
+      setOtp("");
+      if (response.deliveryStatus === "ACCEPTED") setSuccessMessage("Đã gửi mã OTP mới.");
+    } catch (error) {
+      handleError(error, true);
     } finally {
       setIsResending(false);
     }
   };
 
   return {
-    email,
-    otp,
-    setOtp,
-    isLoading,
-    isResending,
-    cooldown,
-    errorMessage,
-    setErrorMessage,
-    successMessage,
-    formatSeconds,
-    handleVerify,
-    handleResend,
+    email, otp, setOtp, isLoading, isResending, cooldown, lock, codeExpired,
+    unavailable, notice, errorMessage, setErrorMessage, successMessage,
+    formatSeconds, handleVerify, handleResend,
   };
 }
-

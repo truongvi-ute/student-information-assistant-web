@@ -10,6 +10,7 @@ interface FormFieldProps {
   icon: React.ComponentType<{ className?: string }>;
   required?: boolean;
   disabled?: boolean;
+  error?: string | null;
   autoComplete?: string;
   variant?: "default" | "glass";
 }
@@ -23,6 +24,7 @@ export const FormField: React.FC<FormFieldProps> = ({
   icon: Icon,
   required = false,
   disabled = false,
+  error,
   autoComplete,
   variant = "default",
 }) => {
@@ -51,6 +53,8 @@ export const FormField: React.FC<FormFieldProps> = ({
         <Input
           id={id}
           name={id}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? id + "-error" : undefined}
           type={type}
           placeholder=" "
           value={value}
@@ -64,6 +68,11 @@ export const FormField: React.FC<FormFieldProps> = ({
             }`}
         />
       </div>
+      {error && (
+        <p id={id + "-error"} role="alert" className="mt-1.5 text-[13px] text-red-700">
+          {error}
+        </p>
+      )}
     </div>
   );
 };

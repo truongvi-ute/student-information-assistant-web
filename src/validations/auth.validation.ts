@@ -57,6 +57,18 @@ export function validateLoginForm(email: string, password: string): string | nul
   return null;
 }
 
+export function validateFullName(value: string): string | null {
+  if (!value.trim()) return "Vui lòng nhập họ và tên.";
+  return value.trim().length > 150 ? "Họ và tên không được vượt quá 150 ký tự." : null;
+}
+
+export function validateAuthEmail(value: string): string | null {
+  const email = value.trim().toLowerCase();
+  if (!email) return "Vui lòng nhập email.";
+  if (email.length > 255) return "Email không được vượt quá 255 ký tự.";
+  return isValidEmail(email) ? null : "Địa chỉ email không đúng định dạng.";
+}
+
 // Kiểm tra tính hợp lệ dữ liệu đăng ký tài khoản
 export function validateRegisterForm(
   fullName: string,
@@ -64,29 +76,16 @@ export function validateRegisterForm(
   password: string,
   confirmPassword: string,
   consent: boolean
-): string | null {
-  if (!consent) {
-    return "Vui lòng đồng ý với Điều khoản sử dụng và Chính sách bảo mật.";
-  }
-
-  if (!fullName.trim() || !email.trim() || !password || !confirmPassword) {
-    return "Vui lòng nhập đầy đủ thông tin bắt buộc.";
-  }
-
-  if (!isValidEmail(email)) {
-    return "Địa chỉ email không đúng định dạng.";
-  }
-
-  const passwordError = validatePasswordPolicy(password);
-  if (passwordError) {
-    return passwordError;
-  }
-
-  if (password !== confirmPassword) {
-    return "Mật khẩu xác nhận không khớp.";
-  }
-
-  return null;
+) {
+  return {
+    fullName: validateFullName(fullName),
+    email: validateAuthEmail(email),
+    password: validatePasswordPolicy(password),
+    confirmPassword: !confirmPassword
+      ? "Vui lòng xác nhận mật khẩu."
+      : password !== confirmPassword ? "Mật khẩu xác nhận không khớp." : null,
+    consent: consent ? null : "Vui lòng đồng ý với Điều khoản sử dụng và Chính sách bảo mật.",
+  };
 }
 
 // Kiểm tra mã OTP gồm 6 chữ số
