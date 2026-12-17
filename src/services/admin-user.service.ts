@@ -2,6 +2,7 @@ import { apiClient } from "@/lib/api/api-client";
 import type {
   AccountStatusType,
   CreateAdvisorRequest,
+  CreateAdvisorResponse,
   ManagedUser,
   ManagedUserPage,
   UserRoleType,
@@ -21,7 +22,7 @@ export const adminUserService = {
   },
 
   createAdvisor(payload: CreateAdvisorRequest) {
-    return apiClient.post<ManagedUser>("/admin/users/advisors", payload);
+    return apiClient.post<CreateAdvisorResponse>("/admin/users/advisors", payload);
   },
 
   updateStatus(id: string, status: AccountStatusType) {
