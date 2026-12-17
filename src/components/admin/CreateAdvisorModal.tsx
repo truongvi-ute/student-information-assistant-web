@@ -1,18 +1,19 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Check, Copy, LockKeyhole } from "@/components/icons/hugeicons";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ApiClientError } from "@/lib/api/api-error";
 import { adminUserService } from "@/services/admin-user.service";
 import { chatService } from "@/services/chat.service";
-import type { CreateAdvisorRequest } from "@/types/admin";
+import type { CreateAdvisorRequest, CreateAdvisorResponse } from "@/types/admin";
 import type { ChatDepartment } from "@/types/chat";
-import { isValidEmail, validatePasswordPolicy } from "@/validations/auth.validation";
+import { isValidEmail } from "@/validations/auth.validation";
 import { AccountDialog } from "@/components/shared/AccountDialog";
 
 interface CreateAdvisorModalProps {
   onClose: () => void;
-  onCreated: (message: string) => void;
+  onCreated: (message: string, warning?: boolean) => void;
 }
 
 type FieldErrors = Partial<Record<keyof CreateAdvisorRequest, string>>;
@@ -25,8 +26,6 @@ function validateAdvisor(data: CreateAdvisorRequest) {
   if (data.phoneNumber && !/^[0-9]{10}$/.test(data.phoneNumber)) {
     errors.phoneNumber = "Số điện thoại phải có đúng 10 chữ số.";
   }
-  const passwordError = validatePasswordPolicy(data.initialPassword);
-  if (passwordError) errors.initialPassword = passwordError;
   return errors;
 }
 
@@ -37,13 +36,25 @@ export function CreateAdvisorModal({ onClose, onCreated }: CreateAdvisorModalPro
   const [errors, setErrors] = useState<FieldErrors>({});
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [created, setCreated] = useState<CreateAdvisorResponse | null>(null);
+  const [canFinish, setCanFinish] = useState(false);
+  const [copyStatus, setCopyStatus] = useState<"idle" | "copied" | "failed">("idle");
   const submitting = useRef(false);
+  const focusError = useRef(false);
   const formRef = useRef<HTMLFormElement>(null);
 
   useEffect(() => {
-    if (busy) return;
+    if (!created) return;
+    // Tránh lần nhấp thứ hai vào nút Tạo tài khoản đóng ngay phần bàn giao.
+    const timer = window.setTimeout(() => setCanFinish(true), 350);
+    return () => window.clearTimeout(timer);
+  }, [created]);
+
+  useEffect(() => {
+    if (busy || !focusError.current) return;
     const field = formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]:enabled');
     if (field) {
+      focusError.current = false;
       field.focus({ preventScroll: true });
       field.closest("label")?.scrollIntoView({ block: "center" });
     }
@@ -70,6 +81,16 @@ export function CreateAdvisorModal({ onClose, onCreated }: CreateAdvisorModalPro
     setAttempt((value) => value + 1);
   };
 
+  const clearFieldError = (event: FormEvent<HTMLFormElement>) => {
+    if (!(event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement)) return;
+    const field = event.target.name as keyof CreateAdvisorRequest;
+    if (errors[field]) setErrors({ ...errors, [field]: undefined });
+  };
+
+  const warnMissingCredentials = () => {
+    onCreated("Tài khoản đã được tạo nhưng thiếu thông tin đăng nhập. Vui lòng kiểm tra danh sách tài khoản.", true);
+  };
+
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (submitting.current || !departments?.length) return;
@@ -79,11 +100,11 @@ export function CreateAdvisorModal({ onClose, onCreated }: CreateAdvisorModalPro
       fullName: String(form.get("fullName")).trim(),
       email: String(form.get("email")).trim(),
       departmentId: String(form.get("departmentId") || ""),
-      initialPassword: String(form.get("initialPassword")),
       phoneNumber: String(form.get("phoneNumber")).trim() || null,
       note: String(form.get("note")).trim() || null,
     };
     const fieldErrors = validateAdvisor(payload);
+    focusError.current = true;
     setErrors(fieldErrors);
     setError("");
     if (Object.keys(fieldErrors).length) return;
@@ -92,9 +113,18 @@ export function CreateAdvisorModal({ onClose, onCreated }: CreateAdvisorModalPro
     setBusy(true);
     try {
       const advisor = await adminUserService.createAdvisor(payload);
-      onCreated(`Đã tạo tài khoản tư vấn viên cho ${advisor.fullName}.`);
+      if (
+        typeof advisor?.email !== "string" || !isValidEmail(advisor.email) ||
+        typeof advisor.initialPassword !== "string" || !advisor.initialPassword.trim()
+      ) {
+        warnMissingCredentials();
+        return;
+      }
+      setCreated(advisor);
     } catch (err) {
-      if (err instanceof ApiClientError && err.status === 409) {
+      if (err instanceof ApiClientError && err.status === 201) {
+        warnMissingCredentials();
+      } else if (err instanceof ApiClientError && err.status === 409) {
         setErrors({ email: "Email này đã được sử dụng." });
       } else if (err instanceof ApiClientError && err.status === 403) {
         setError("Bạn không có quyền tạo tài khoản tư vấn viên.");
@@ -103,12 +133,10 @@ export function CreateAdvisorModal({ onClose, onCreated }: CreateAdvisorModalPro
         if (message.includes("department")) {
           setErrors({ departmentId: "Phòng ban không còn hoạt động. Vui lòng chọn lại." });
           reloadDepartments();
-        } else if (message.includes("password")) {
-          setErrors({
-            initialPassword: message.includes("byte")
-              ? "Mật khẩu tạm không được vượt quá 72 byte UTF-8."
-              : "Mật khẩu tạm không hợp lệ.",
-          });
+        } else if (message.includes("email")) {
+          setErrors({ email: "Vui lòng nhập email hợp lệ." });
+        } else if (message.includes("full name")) {
+          setErrors({ fullName: "Vui lòng kiểm tra lại họ và tên." });
         } else if (message.includes("phone")) {
           setErrors({ phoneNumber: "Số điện thoại không hợp lệ." });
         } else {
@@ -123,9 +151,57 @@ export function CreateAdvisorModal({ onClose, onCreated }: CreateAdvisorModalPro
     }
   };
 
+  if (created) {
+    const finish = () => onCreated(`Đã tạo tài khoản tư vấn viên cho ${created.fullName}.`);
+    const copyCredentials = async () => {
+      try {
+        await navigator.clipboard.writeText(`Email: ${created.email}\nMật khẩu ban đầu: ${created.initialPassword}`);
+        setCopyStatus("copied");
+      } catch {
+        setCopyStatus("failed");
+      }
+    };
+
+    return (
+      <AccountDialog title="Đã tạo tài khoản" onClose={finish}>
+        <p className="[overflow-wrap:anywhere]">
+          Bàn giao cho <strong className="font-semibold">{created.fullName}</strong>
+        </p>
+        <dl className="my-4 divide-y divide-[var(--border)] rounded-xl border border-[var(--border)] bg-slate-50 px-4">
+          <div className="py-3">
+            <dt className="text-sm text-[var(--ink-600)]">Email</dt>
+            <dd translate="no" className="mt-1 select-all font-medium [overflow-wrap:anywhere]">{created.email}</dd>
+          </div>
+          <div className="py-3">
+            <dt className="text-sm text-[var(--ink-600)]">Mật khẩu ban đầu</dt>
+            <dd translate="no" className="mt-1 select-all font-mono text-base font-semibold [overflow-wrap:anywhere]">
+              {created.initialPassword}
+            </dd>
+          </div>
+        </dl>
+        <p className="flex gap-2 text-sm leading-5 text-[var(--ink-600)]">
+          <LockKeyhole className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+          Mật khẩu chỉ hiển thị lần này. Tư vấn viên phải đổi mật khẩu khi đăng nhập lần đầu.
+        </p>
+        {copyStatus === "failed" && (
+          <p role="alert" className="mt-3 text-sm text-red-700">
+            Không thể sao chép tự động. Hãy chọn từng thông tin ở trên và sao chép thủ công.
+          </p>
+        )}
+        <div className="mt-6 flex flex-col gap-2 sm:flex-row sm:justify-end">
+          <Button type="button" variant="outline" autoFocus aria-live="polite" onClick={copyCredentials}>
+            {copyStatus === "copied" ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
+            {copyStatus === "copied" ? "Đã sao chép" : "Sao chép thông tin"}
+          </Button>
+          <Button type="button" variant="ink" disabled={!canFinish} onClick={finish}>Hoàn tất</Button>
+        </div>
+      </AccountDialog>
+    );
+  }
+
   return (
     <AccountDialog title="Tạo tài khoản tư vấn viên" busy={busy} onClose={onClose}>
-      <form ref={formRef} onSubmit={handleSubmit} noValidate autoComplete="off">
+      <form ref={formRef} onSubmit={handleSubmit} onChange={clearFieldError} noValidate autoComplete="off">
         <fieldset disabled={busy} className="grid min-w-0 gap-4 [&_label]:grid [&_label]:gap-1.5 [&_input]:h-10 [&_input]:text-[15px]">
           <label>
             Họ và tên
@@ -159,13 +235,6 @@ export function CreateAdvisorModal({ onClose, onCreated }: CreateAdvisorModalPro
             )}
           </div>
           <label>
-            Mật khẩu tạm
-            <Input name="initialPassword" type="password" required autoComplete="new-password"
-              placeholder="Ít nhất 6 ký tự, gồm chữ và số" aria-invalid={!!errors.initialPassword} />
-            {errors.initialPassword && <FieldError message={errors.initialPassword} />}
-            <span className="text-sm text-[var(--ink-600)]">Tư vấn viên phải đổi mật khẩu khi đăng nhập lần đầu.</span>
-          </label>
-          <label>
             Số điện thoại (tùy chọn)
             <Input name="phoneNumber" type="tel" inputMode="numeric" aria-invalid={!!errors.phoneNumber} />
             {errors.phoneNumber && <FieldError message={errors.phoneNumber} />}
@@ -175,6 +244,9 @@ export function CreateAdvisorModal({ onClose, onCreated }: CreateAdvisorModalPro
             <Textarea name="note" rows={2} />
           </label>
         </fieldset>
+        <p className="mt-3 text-sm text-[var(--ink-600)]">
+          Mật khẩu sẽ được tạo tự động và chỉ hiển thị một lần.
+        </p>
         {error && <p role="alert" className="mt-3 text-red-700">{error}</p>}
         <div className="mt-6 flex justify-end gap-2">
           <Button type="button" variant="outline" disabled={busy} onClick={onClose}>Hủy</Button>

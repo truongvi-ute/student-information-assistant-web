@@ -35,9 +35,15 @@ export interface CreateAdvisorRequest {
   fullName: string;
   email: string;
   departmentId: string;
-  initialPassword: string;
   phoneNumber: string | null;
   note: string | null;
+}
+
+export interface CreateAdvisorResponse {
+  id: string;
+  fullName: string;
+  email: string;
+  initialPassword: string;
 }
 
 export type CategoryTabKey =
