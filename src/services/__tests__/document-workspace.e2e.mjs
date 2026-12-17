@@ -80,6 +80,58 @@ test("Phản hồi cũ không làm mất bản nháp mới, thông báo ngừng 
   assert.equal(await send.count(), 0);
 });
 
+test("Tải tài liệu chỉ báo thiếu mô tả một lần, kể cả sau khi rời ô nhập", async (t) => {
+  const page = await openSession(t);
+  await page.goto(workspace);
+  await page.getByRole("button", { name: "Tải tài liệu lên" }).click();
+  const dialog = page.getByRole("dialog");
+  const description = dialog.locator("textarea");
+  const save = dialog.getByRole("button", { name: "Lưu nháp" });
+  const error = dialog.getByText("Vui lòng nhập mô tả tài liệu.", { exact: true });
+
+  await save.click();
+  assert.equal(await error.count(), 1);
+  assert.equal(await description.getAttribute("aria-invalid"), "true");
+  await description.focus();
+  await save.click();
+  assert.equal(await error.count(), 1);
+  await description.fill(draft.description);
+  assert.equal(await error.count(), 0);
+});
+
+test("Tải tài liệu trùng giữ lỗi khi sửa tên và mô tả, cho phép chọn lại tệp", async (t) => {
+  const page = await openSession(t, 375);
+  let uploads = 0;
+  await page.route("**/api/documents", (route) => {
+    if (route.request().method() !== "POST") return route.fulfill({ json: [] });
+    uploads++;
+    return route.fulfill({ status: 409, json: { code: "DOCUMENT_DUPLICATE", message: "Duplicate" } });
+  });
+  await page.goto(workspace);
+  await page.getByRole("button", { name: "Tải tài liệu lên" }).click();
+  const dialog = page.getByRole("dialog");
+  const input = dialog.locator('input[type="file"]');
+  const file = { name: draft.originalFilename, mimeType: draft.mimeType, buffer: Buffer.from("%PDF-1.4") };
+  const save = dialog.getByRole("button", { name: "Lưu nháp" });
+  await input.setInputFiles(file);
+  await dialog.locator("textarea").fill(draft.description);
+  await dialog.getByRole("checkbox").uncheck();
+  await save.click();
+  const error = dialog.getByRole("alert").filter({ hasText: "trùng nội dung" });
+  await error.waitFor();
+  assert.equal(await input.inputValue(), "");
+  await dialog.locator("#upload-doc-title").fill("Tên mới");
+  await dialog.locator("textarea").fill("Mô tả mới");
+  await save.click();
+  assert.ok(await error.isVisible());
+  assert.equal(uploads, 1);
+  await input.setInputFiles(file);
+  assert.equal(await error.count(), 0);
+  assert.equal(await dialog.locator("#upload-doc-title").inputValue(), "Tên mới");
+  assert.equal(await dialog.locator("textarea").inputValue(), "Mô tả mới");
+  assert.equal(await dialog.getByRole("checkbox").isChecked(), false);
+});
+
 test("Thư mục trên điện thoại giữ focus khi gõ và khi chuyển bằng Tab", async (t) => {
   const page = await openSession(t, 375);
   await page.route("**/api/documents", (r) => r.fulfill({ json: [draft] }));
