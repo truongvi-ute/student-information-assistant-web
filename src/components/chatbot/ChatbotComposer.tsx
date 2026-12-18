@@ -9,6 +9,7 @@ export function ChatbotComposer() {
     setDraft,
     sendQuestion,
     canUseChatbot,
+    isLoadingMessages,
     isSending,
     authPromptReason,
     guestSession,
@@ -16,6 +17,8 @@ export function ChatbotComposer() {
   } = useChatbot();
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const isDisabled = !canUseChatbot || isSending;
+  const trimmed = draft.trim();
+  const canSend = !isDisabled && !isLoadingMessages && trimmed.length > 0;
 
   useEffect(() => {
     if (composerFocusNonce === 0 || isDisabled) return;
@@ -75,8 +78,7 @@ export function ChatbotComposer() {
           : "Nhập câu hỏi học vụ của bạn tại đây...";
 
   const submitCurrentQuestion = () => {
-    const trimmed = draft.trim();
-    if (!trimmed || isDisabled) return;
+    if (!canSend) return;
     if (textareaRef.current) {
       textareaRef.current.style.height = "40px";
     }
@@ -134,7 +136,7 @@ export function ChatbotComposer() {
           <Button
             type="submit"
             size="icon"
-            disabled={!draft.trim() || isDisabled}
+            disabled={!canSend}
             aria-label="Gửi câu hỏi"
             className="my-0.5 h-9 w-9 shrink-0 rounded-[var(--radius-sm)] bg-[var(--cobalt-start)] text-white shadow-none hover:bg-[var(--cobalt-hover)] active:bg-[var(--cobalt-active)] disabled:bg-[var(--btn-disabled-bg)] disabled:text-[var(--btn-disabled-fg)] disabled:opacity-100"
           >
