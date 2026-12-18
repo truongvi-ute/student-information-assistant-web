@@ -156,7 +156,7 @@ async function request<T>(
     const errorDetails = netErr instanceof Error ? netErr.message : String(netErr);
     throw new ApiClientError(
       0,
-      "Không thể kết nối đến máy chủ. Vui lòng kiểm tra lại dịch vụ backend (http://localhost:8080).",
+      "Không thể kết nối đến máy chủ. Vui lòng kiểm tra kết nối mạng và thử lại.",
       { code: "NETWORK_ERROR", details: errorDetails }
     );
   }
@@ -282,7 +282,7 @@ async function requestBlob(
     const errorDetails = netErr instanceof Error ? netErr.message : String(netErr);
     throw new ApiClientError(
       0,
-      "Không thể kết nối đến máy chủ. Vui lòng kiểm tra lại dịch vụ backend (http://localhost:8080).",
+      "Không thể kết nối đến máy chủ. Vui lòng kiểm tra kết nối mạng và thử lại.",
       { code: "NETWORK_ERROR", details: errorDetails }
     );
   }

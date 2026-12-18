@@ -1,0 +1,199 @@
+name: Web CI/CD (6 Stages)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  AWS_REGION: ${{ vars.AWS_REGION || 'ap-southeast-1' }}
+  ECR_REPOSITORY: sia-web
+
+jobs:
+  stage-1-build:
+    name: "1. Typecheck & Next.js Build"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci
+      - run: npx tsc --noEmit --incremental false
+      - env:
+          NEXT_PUBLIC_API_URL: ${{ vars.NEXT_PUBLIC_API_URL || 'http://localhost:8080/api' }}
+          NEXT_PUBLIC_APP_NAME: ${{ vars.NEXT_PUBLIC_APP_NAME || 'UTEChatBot HCMUTE' }}
+        run: npm run build
+
+  stage-2-lint:
+    name: "2. Lint (ESLint)"
+    needs: stage-1-build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+
+  stage-3-test:
+    name: "3. Unit Tests"
+    needs: stage-2-lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci
+      - run: |
+          node --test \
+            src/validations/__tests__/*.test.mjs \
+            src/hooks/__tests__/*.test.mjs \
+            src/services/__tests__/*.test.mjs
+
+  stage-4-security:
+    name: "4. Secrets and dependencies"
+    needs: stage-3-test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_ENABLE_COMMENTS: "false"
+          GITLEAKS_ENABLE_UPLOAD_ARTIFACT: "false"
+      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln
+          severity: CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+          output: trivy-fs.txt
+      - if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: ${{ env.ECR_REPOSITORY }}-fs
+          path: trivy-fs.txt
+
+  pr-image:
+    name: PR Docker build, scan and health check
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Build without AWS credentials
+        run: docker build -t "$ECR_REPOSITORY:pr" -f Dockerfile --build-arg NEXT_PUBLIC_API_URL=https://sia-check.invalid/api .
+      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: image
+          image-ref: ${{ env.ECR_REPOSITORY }}:pr
+          scanners: vuln
+          severity: CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+      - name: Test container health on an isolated runner network
+        run: |
+          set -euo pipefail
+          docker network create --internal checks
+          opts=(--network checks --health-interval 5s --health-retries 15)
+          docker run -d --name app "${opts[@]}" "$ECR_REPOSITORY:pr"
+          uid=$(docker exec app id -u)
+          [[ "$uid" =~ ^[1-9][0-9]*$ ]]
+          for i in {1..60}; do
+            state=$(docker inspect -f '{{.State.Status}} {{.State.Health.Status}}' app)
+            case "$state" in
+              'running healthy') echo "Healthy: $ECR_REPOSITORY"; exit 0 ;;
+              'running starting') sleep 3 ;;
+              *) break ;;
+            esac
+          done
+          docker inspect -f '{{json .State.Health}}' app
+          docker logs --tail 60 app
+          exit 1
+
+  stage-5-package:
+    name: "5. Build, scan and publish image"
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: stage-4-security
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - id: meta
+        run: echo "tag=sha-$GITHUB_SHA-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+      - name: Build local image
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+          NEXT_PUBLIC_API_URL: ${{ vars.NEXT_PUBLIC_API_URL }}
+          NEXT_PUBLIC_APP_NAME: ${{ vars.NEXT_PUBLIC_APP_NAME || 'UTEChatBot HCMUTE' }}
+        run: |
+          set -euo pipefail
+          [[ "$NEXT_PUBLIC_API_URL" =~ ^https://[a-zA-Z0-9.-]+/api$ ]]
+          docker build -t "$ECR_REPOSITORY:$TAG" -f Dockerfile --build-arg NEXT_PUBLIC_API_URL --build-arg NEXT_PUBLIC_APP_NAME .
+      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: image
+          image-ref: ${{ env.ECR_REPOSITORY }}:${{ steps.meta.outputs.tag }}
+          scanners: vuln
+          severity: CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+          output: trivy-image.txt
+      - if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: ${{ env.ECR_REPOSITORY }}-image
+          path: trivy-image.txt
+      - uses: aws-actions/configure-aws-credentials@61815dcd50bd041e203e49132bacad1fd04d2708 # v5
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - name: Push scanned image to private ECR
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          set -euo pipefail
+          account=$(aws sts get-caller-identity --query Account --output text)
+          registry="$account.dkr.ecr.$AWS_REGION.amazonaws.com"
+          aws ecr get-login-password | docker login --username AWS --password-stdin "$registry"
+          docker tag "$ECR_REPOSITORY:$TAG" "$registry/$ECR_REPOSITORY:$TAG"
+          docker push "$registry/$ECR_REPOSITORY:$TAG"
+
+  stage-6-deploy:
+    name: "6. Deploy via SSM"
+    needs: stage-5-package
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/rollback.yml
+    with:
+      image_tag: ${{ needs.stage-5-package.outputs.tag }}
+    secrets:
+      AWS_ROLE_ARN: ${{ secrets.AWS_ROLE_ARN }}
+      EC2_INSTANCE_ID: ${{ secrets.EC2_INSTANCE_ID }}
