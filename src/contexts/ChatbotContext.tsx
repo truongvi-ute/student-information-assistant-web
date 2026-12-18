@@ -8,6 +8,8 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { useRouter } from "next/router";
+import { ROUTES } from "@/routes/paths";
 import { useAuth } from "@/contexts/AuthContext";
 import { ApiClientError } from "@/lib/api/api-error";
 import { chatbotService } from "@/services/chatbot.service";
@@ -31,6 +33,9 @@ export interface GuestSessionState {
 
 const GUEST_CONVERSATION_ID = "guest-session";
 const GUEST_STORAGE_KEY = "sia_guest_chat_session";
+const GUEST_ACTIVITY_KEY = "sia_guest_chat_activity";
+const GUEST_IDLE_MS = 20 * 60 * 1000;
+const GUEST_SYNC_ERROR = "Không thể kiểm tra số lượt hỏi. Hệ thống sẽ tự thử lại.";
 const DEFAULT_GUEST_MAX_TURNS = 3;
 
 interface ChatbotContextType {
@@ -102,20 +107,22 @@ function getErrorMessage(error: unknown, fallback: string): string {
   return fallback;
 }
 
-function isSessionStorageAvailable(): boolean {
-  return (
-    typeof window !== "undefined" &&
-    typeof window.sessionStorage !== "undefined"
-  );
+function readGuestActivity(): { startedAt: number; expiresAt: number } | null {
+  try {
+    const activity = JSON.parse(localStorage.getItem(GUEST_ACTIVITY_KEY) ?? "null");
+    return Number.isFinite(activity?.startedAt) && Number.isFinite(activity?.expiresAt)
+      ? activity
+      : null;
+  } catch {
+    return null;
+  }
 }
 
-function readGuestMessagesFromStorage(): ChatbotMessage[] {
-  if (!isSessionStorageAvailable()) return [];
+function readGuestMessagesFromStorage(startedAt: number): ChatbotMessage[] {
   try {
-    const raw = window.sessionStorage.getItem(GUEST_STORAGE_KEY);
-    if (!raw) return [];
-    const parsed: unknown = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
+    const stored = JSON.parse(sessionStorage.getItem(GUEST_STORAGE_KEY) ?? "null");
+    if (stored?.startedAt !== startedAt || !Array.isArray(stored.messages)) return [];
+    const parsed: unknown[] = stored.messages;
     return parsed.filter(
       (item): item is ChatbotMessage =>
         typeof item === "object" &&
@@ -131,22 +138,24 @@ function readGuestMessagesFromStorage(): ChatbotMessage[] {
   }
 }
 
-function writeGuestMessagesToStorage(messages: ChatbotMessage[]): void {
-  if (!isSessionStorageAvailable()) return;
+function writeGuestMessagesToStorage(messages: ChatbotMessage[], startedAt: number): void {
   try {
-    const persisted = messages.filter((msg) => !msg.isPending);
-    window.sessionStorage.setItem(GUEST_STORAGE_KEY, JSON.stringify(persisted));
+    // Các tab chỉ chia sẻ mốc phiên, nội dung hỏi đáp nằm riêng trong từng tab.
+    localStorage.setItem(GUEST_ACTIVITY_KEY, JSON.stringify({
+      startedAt,
+      expiresAt: Date.now() + GUEST_IDLE_MS,
+    }));
+    sessionStorage.setItem(GUEST_STORAGE_KEY, JSON.stringify({ startedAt, messages }));
   } catch {
-    // Ignore storage quota errors
+    // Vẫn cho phép hỏi đáp khi trình duyệt chặn lưu trữ.
   }
 }
 
 function clearGuestMessagesStorage(): void {
-  if (!isSessionStorageAvailable()) return;
   try {
-    window.sessionStorage.removeItem(GUEST_STORAGE_KEY);
+    sessionStorage.removeItem(GUEST_STORAGE_KEY);
   } catch {
-    // Ignore storage cleanup errors
+    // Trình duyệt có thể chặn lưu trữ.
   }
 }
 
@@ -220,8 +229,9 @@ function ChatbotProviderInner({
   isAuthLoading,
   authPromptReason,
 }: ChatbotProviderInnerProps) {
+  const isChatbotPage = useRouter().pathname === ROUTES.PUBLIC.CHATBOT;
   const [conversations, setConversations] = useState<ChatbotConversation[]>(() =>
-    isGuest ? [buildGuestConversation(readGuestMessagesFromStorage())] : []
+    isGuest ? [buildGuestConversation([])] : []
   );
   const [activeId, setActiveId] = useState<string | null>(() =>
     isGuest ? GUEST_CONVERSATION_ID : null
@@ -232,7 +242,11 @@ function ChatbotProviderInner({
     remainingTurns: DEFAULT_GUEST_MAX_TURNS,
     isLoading: isGuest,
   }));
-  const [newConversationDraft, setNewConversationDraft] = useState("");
+  const [newConversationDraft, setNewConversationDraft] = useState<{
+    text: string;
+    conversation?: ChatbotConversation;
+    error?: string;
+  }>({ text: "" });
   const [searchTerm, setSearchTerm] = useState("");
 
   const [isLoadingConversations, setIsLoadingConversations] = useState(isStudent && !isAuthLoading);
@@ -247,6 +261,7 @@ function ChatbotProviderInner({
   const [selectedCitationMessageId, setSelectedCitationMessageId] = useState<string | null>(null);
   const [composerFocusNonce, setComposerFocusNonce] = useState(0);
 
+  const guestStartedAt = useRef<number | null>(null);
   const scrollPositions = useRef<Record<string, number>>({});
   const activeIdRef = useRef<string | null>(isGuest ? GUEST_CONVERSATION_ID : null);
 
@@ -257,39 +272,58 @@ function ChatbotProviderInner({
   }, [isAuthLoading, isAuthenticated]);
 
   useEffect(() => {
-    if (isAuthLoading || !isGuest) return;
+    if (!isGuest || !isChatbotPage || isSending) return;
 
-    let cancelled = false;
-    chatbotService
-      .getGuestSession()
-      .then((session) => {
-        if (cancelled) return;
-        if (!session.active) {
-          clearGuestMessagesStorage();
-          setConversations([buildGuestConversation([])]);
-          setActiveId(GUEST_CONVERSATION_ID);
-          activeIdRef.current = GUEST_CONVERSATION_ID;
+    let requestId = 0;
+    let timer: ReturnType<typeof setTimeout>;
+    const syncSession = async () => {
+      clearTimeout(timer);
+      const id = ++requestId;
+      try {
+        const session = await chatbotService.getGuestSession();
+        if (id !== requestId) return;
+
+        const activity = readGuestActivity();
+        const startedAt = session.active ? activity?.startedAt ?? guestStartedAt.current : null;
+        if (!session.active || startedAt !== guestStartedAt.current) {
+          const messages = startedAt ? readGuestMessagesFromStorage(startedAt) : [];
+          if (!messages.length) clearGuestMessagesStorage();
+          guestStartedAt.current = startedAt;
+          setConversations(([current]) => [buildGuestConversation(messages, current?.draft)]);
           setSelectedCitationMessageId(null);
         }
-        setGuestSession({
-          usedTurns: session.usedTurns,
-          maxTurns: session.maxTurns,
-          remainingTurns: session.remainingTurns,
-          isLoading: false,
-        });
-      })
-      .catch((error: unknown) => {
-        if (cancelled) return;
+        setGuestSession({ ...session, isLoading: false });
+        setSendError((prev) => session.remainingTurns === 0 || prev === GUEST_SYNC_ERROR ? null : prev);
+        if (session.active) {
+          const delay = (activity?.expiresAt ?? 0) - Date.now();
+          timer = setTimeout(syncSession, delay > 0 ? delay : 30_000);
+        }
+      } catch {
+        if (id !== requestId) return;
         setGuestSession((prev) => ({ ...prev, isLoading: false }));
-        setSendError(
-          getErrorMessage(error, "Không thể kiểm tra trạng thái phiên khách.")
-        );
-      });
-
-    return () => {
-      cancelled = true;
+        setSendError((prev) => prev ?? GUEST_SYNC_ERROR);
+        timer = setTimeout(syncSession, 30_000);
+      }
     };
-  }, [isAuthLoading, isGuest]);
+
+    const onVisible = () => {
+      if (!document.hidden) void syncSession();
+    };
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === GUEST_ACTIVITY_KEY) void syncSession();
+    };
+    void syncSession();
+    window.addEventListener("focus", onVisible);
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("storage", onStorage);
+    return () => {
+      requestId++;
+      clearTimeout(timer);
+      window.removeEventListener("focus", onVisible);
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("storage", onStorage);
+    };
+  }, [isGuest, isChatbotPage, isSending]);
 
   useEffect(() => {
     activeIdRef.current = activeId;
@@ -302,9 +336,10 @@ function ChatbotProviderInner({
 
   const clearConversations = useCallback(() => {
     setConversations([]);
+    setIsLoadingMessages(false);
     setActiveId(null);
     activeIdRef.current = null;
-    setNewConversationDraft("");
+    setNewConversationDraft({ text: "" });
     setSearchTerm("");
     setConversationsError(null);
     setMessagesError(null);
@@ -371,11 +406,13 @@ function ChatbotProviderInner({
   }, [isAuthLoading, isStudent]);
 
   const activeConversation = useMemo(
-    () => conversations.find((item) => item.id === activeId) || null,
-    [conversations, activeId]
+    () => activeId
+      ? conversations.find((item) => item.id === activeId) ?? null
+      : newConversationDraft.conversation ?? null,
+    [conversations, activeId, newConversationDraft.conversation]
   );
 
-  const draft = activeConversation ? activeConversation.draft : newConversationDraft;
+  const draft = activeId ? activeConversation?.draft ?? "" : newConversationDraft.text;
 
   const activeCitations = useMemo(() => {
     if (!activeConversation) return [];
@@ -413,7 +450,7 @@ function ChatbotProviderInner({
         const mappedMessages = history.messages.map(mapApiMessage);
         setConversations((current) =>
           current.map((item) =>
-            item.id === id
+            item.id === id && !item.messagesLoaded
               ? {
                 ...item,
                 messages: mappedMessages,
@@ -492,7 +529,7 @@ function ChatbotProviderInner({
   const setDraft = useCallback(
     (value: string) => {
       if (!activeId) {
-        setNewConversationDraft(value);
+        setNewConversationDraft((current) => ({ ...current, text: value }));
         return;
       }
       setConversations((current) =>
@@ -503,85 +540,39 @@ function ChatbotProviderInner({
   );
 
   const canUseChatbot =
-    isStudent ||
+    (isStudent && !isLoadingConversations) ||
     (isGuest && !guestSession.isLoading && guestSession.remainingTurns > 0);
 
   const sendQuestion = useCallback(
     async (question: string) => {
       const content = question.trim();
-      if (!content || isSending) return;
-      if (!isStudent && !isGuest) return;
-      if (isGuest && (guestSession.isLoading || guestSession.remainingTurns <= 0)) {
-        return;
-      }
+      if (!content || !canUseChatbot || isLoadingMessages || isSending) return;
 
       if (isGuest) {
         setIsSending(true);
         setSendError(null);
-
-        const tempMessageId = `pending-${generateClientMessageId()}`;
-        const optimisticUserMessage: ChatbotMessage = {
-          id: tempMessageId,
+        const messages = activeConversation?.messages ?? [];
+        const pending: ChatbotMessage = {
+          id: `pending-${generateClientMessageId()}`,
           role: "user",
           content,
           citations: [],
           isPending: true,
         };
-
-        setNewConversationDraft("");
-        setConversations((current) => {
-          const existing = current.find(
-            (item) => item.id === GUEST_CONVERSATION_ID
-          );
-          if (!existing) {
-            return [buildGuestConversation([optimisticUserMessage])];
-          }
-          return current.map((item) =>
-            item.id === GUEST_CONVERSATION_ID
-              ? {
-                  ...item,
-                  draft: "",
-                  messages: [...item.messages, optimisticUserMessage],
-                }
-              : item
-          );
-        });
-        setActiveId(GUEST_CONVERSATION_ID);
-        activeIdRef.current = GUEST_CONVERSATION_ID;
+        setConversations([buildGuestConversation([...messages, pending])]);
 
         try {
-          const turn = await chatbotService.askGuestQuestion({
-            question: content,
-          });
+          const turn = await chatbotService.askGuestQuestion({ question: content });
           const studentMsg = mapApiMessage(turn.studentMessage);
           const aiMsg = mapApiMessage(turn.aiMessage);
-
-          setConversations((current) => {
-            const existing = current.find(
-              (item) => item.id === GUEST_CONVERSATION_ID
-            );
-            const baseMessages = existing
-              ? existing.messages.filter((m) => m.id !== tempMessageId)
-              : [];
-            const nextMessages = [...baseMessages, studentMsg, aiMsg];
-            writeGuestMessagesToStorage(nextMessages);
-
-            if (!existing) {
-              return [buildGuestConversation(nextMessages)];
-            }
-            return current.map((item) =>
-              item.id === GUEST_CONVERSATION_ID
-                ? {
-                    ...item,
-                    lastMessage: aiMsg.content,
-                    lastMessageAt: aiMsg.sentAt ?? item.lastMessageAt,
-                    createdAt: item.createdAt || studentMsg.sentAt || "",
-                    messagesLoaded: true,
-                    messages: nextMessages,
-                  }
-                : item
-            );
-          });
+          const startedAt = turn.usedTurns === 1
+            ? Date.now()
+            : readGuestActivity()?.startedAt ?? guestStartedAt.current ?? Date.now();
+          const previous = turn.usedTurns > 1 && startedAt === guestStartedAt.current ? messages : [];
+          const nextMessages = [...previous, studentMsg, aiMsg];
+          guestStartedAt.current = startedAt;
+          writeGuestMessagesToStorage(nextMessages, startedAt);
+          setConversations([buildGuestConversation(nextMessages)]);
           setGuestSession({
             usedTurns: turn.usedTurns,
             maxTurns: turn.maxTurns,
@@ -589,37 +580,14 @@ function ChatbotProviderInner({
             isLoading: false,
           });
           setSelectedCitationMessageId(aiMsg.id);
-        } catch (askError: unknown) {
-          setConversations((current) =>
-            current.map((item) =>
-              item.id === GUEST_CONVERSATION_ID
-                ? {
-                    ...item,
-                    draft: content,
-                    messages: item.messages.filter(
-                      (m) => m.id !== tempMessageId
-                    ),
-                  }
-                : item
-            )
-          );
-          if (askError instanceof ApiClientError && askError.status === 429) {
-            setGuestSession((prev) => ({
-              ...prev,
-              usedTurns: prev.maxTurns,
-              remainingTurns: 0,
-              isLoading: false,
-            }));
-            setSendError(
-              "Bạn đã dùng hết 3 lượt hỏi cho phiên khách. Vui lòng đăng nhập hoặc đăng ký tài khoản Sinh viên để tiếp tục."
-            );
+        } catch (error: unknown) {
+          setConversations([buildGuestConversation(messages, content)]);
+          if (error instanceof ApiClientError && error.status === 429) {
+            setGuestSession((prev) => ({ ...prev, usedTurns: prev.maxTurns, remainingTurns: 0 }));
           } else {
-            setSendError(
-              getErrorMessage(
-                askError,
-                "Không thể nhận phản hồi từ trợ lý AI. Vui lòng thử lại."
-              )
-            );
+            setSendError(error instanceof ApiClientError && error.status === 409
+              ? "Phiên hỏi đáp vừa thay đổi hoặc đang xử lý câu hỏi khác. Vui lòng thử lại."
+              : getErrorMessage(error, "Không thể nhận phản hồi từ trợ lý AI. Vui lòng thử lại."));
           }
         } finally {
           setIsSending(false);
@@ -630,20 +598,9 @@ function ChatbotProviderInner({
       setIsSending(true);
       setSendError(null);
 
-      let targetId = activeId;
       try {
-        if (!targetId) {
-          const created = await chatbotService.createConversation();
-          const newConv: ChatbotConversation = {
-            ...mapApiConversation(created),
-            messagesLoaded: true,
-          };
-          setConversations((current) => [newConv, ...current]);
-          setActiveId(created.conversationId);
-          activeIdRef.current = created.conversationId;
-          targetId = created.conversationId;
-        }
-
+        const target = activeConversation ?? mapApiConversation(await chatbotService.createConversation());
+        const targetId = target.id;
         const tempMessageId = `pending-${generateClientMessageId()}`;
         const optimisticUserMessage: ChatbotMessage = {
           id: tempMessageId,
@@ -653,18 +610,21 @@ function ChatbotProviderInner({
           isPending: true,
         };
 
-        setNewConversationDraft("");
-        setConversations((current) =>
-          current.map((item) =>
-            item.id === targetId
-              ? {
-                ...item,
-                draft: "",
-                messages: [...item.messages, optimisticUserMessage],
-              }
-              : item
-          )
-        );
+        if (!activeId) {
+          // Chỉ đưa hội thoại vào lịch sử khi có câu trả lời đầu tiên.
+          setNewConversationDraft({
+            text: "",
+            conversation: { ...target, messages: [optimisticUserMessage] },
+          });
+        } else {
+          setConversations((current) =>
+            current.map((item) =>
+              item.id === targetId
+                ? { ...item, draft: "", messages: [...item.messages, optimisticUserMessage] }
+                : item
+            )
+          );
+        }
 
         try {
           const turn = await chatbotService.askQuestion(targetId, { question: content });
@@ -672,7 +632,7 @@ function ChatbotProviderInner({
           const aiMsg = mapApiMessage(turn.aiMessage);
 
           setConversations((current) => {
-            const existing = current.find((item) => item.id === targetId);
+            const existing = activeId ? current.find((item) => item.id === targetId) : target;
             if (!existing) return current;
 
             const updated: ChatbotConversation = {
@@ -689,10 +649,22 @@ function ChatbotProviderInner({
             };
             return [updated, ...current.filter((item) => item.id !== targetId)];
           });
+          if (!activeId) {
+            setNewConversationDraft({ text: "" });
+            if (!activeIdRef.current) {
+              setActiveId(targetId);
+              activeIdRef.current = targetId;
+            }
+          }
           if (activeIdRef.current === targetId) {
             setSelectedCitationMessageId(aiMsg.id);
           }
         } catch (askError: unknown) {
+          const error = getErrorMessage(askError, "Không thể nhận phản hồi từ trợ lý AI. Vui lòng thử lại.");
+          if (!activeId) {
+            setNewConversationDraft({ text: content, conversation: target, error });
+            return;
+          }
           setConversations((current) =>
             current.map((item) =>
               item.id === targetId
@@ -705,43 +677,39 @@ function ChatbotProviderInner({
             )
           );
           if (activeIdRef.current === targetId) {
-            setSendError(getErrorMessage(askError, "Không thể nhận phản hồi từ trợ lý AI. Vui lòng thử lại."));
+            setSendError(error);
           }
         }
       } catch (createError: unknown) {
-        setSendError(getErrorMessage(createError, "Không thể khởi tạo cuộc hội thoại AI."));
+        setNewConversationDraft({
+          text: content,
+          error: getErrorMessage(createError, "Không thể khởi tạo cuộc hội thoại AI."),
+        });
       } finally {
         setIsSending(false);
       }
     },
     [
       activeId,
-      guestSession.isLoading,
-      guestSession.remainingTurns,
+      activeConversation,
+      canUseChatbot,
       isGuest,
+      isLoadingMessages,
       isSending,
-      isStudent,
     ]
   );
 
   const deleteConversation = useCallback(
     async (id: string) => {
       if (!isStudent) return;
-      try {
-        await chatbotService.deleteConversation(id);
-        setConversations((current) => current.filter((item) => item.id !== id));
-        if (activeId === id) {
-          setActiveId(null);
-          activeIdRef.current = null;
-          setSelectedCitationMessageId(null);
-          setSendError(null);
-          setMessagesError(null);
-        }
-      } catch (error: unknown) {
-        setConversationsError(getErrorMessage(error, "Không thể xóa cuộc hội thoại."));
+      await chatbotService.deleteConversation(id);
+      setConversations((current) => current.filter((item) => item.id !== id));
+      delete scrollPositions.current[id];
+      if (activeIdRef.current === id) {
+        createConversation();
       }
     },
-    [activeId, isStudent]
+    [createConversation, isStudent]
   );
 
   const selectCitationsForMessage = useCallback((messageId: string) => {
@@ -749,8 +717,11 @@ function ChatbotProviderInner({
   }, []);
 
   const clearSendError = useCallback(() => {
+    if (!activeId) {
+      setNewConversationDraft((current) => ({ ...current, error: undefined }));
+    }
     setSendError(null);
-  }, []);
+  }, [activeId]);
 
   return (
     <ChatbotContext.Provider
@@ -772,7 +743,7 @@ function ChatbotProviderInner({
         messagesError,
         loadOlderMessages,
         isSending,
-        sendError,
+        sendError: activeId ? sendError : newConversationDraft.error ?? null,
         clearSendError,
         activeCitations,
         selectedCitationMessageId,

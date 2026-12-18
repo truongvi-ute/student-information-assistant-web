@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useRouter } from "next/router";
 import { Loader2, MessageSquare, Plus, Search, Trash2 } from "@/components/icons/hugeicons";
 import { Button } from "@/components/ui/button";
@@ -33,7 +33,10 @@ export function ChatbotConversationList({
     deleteConversation,
   } = useChatbot();
 
-  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [deleteTarget, setDeleteTarget] = useState<{ id: string; title: string } | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const filteredConversations = conversations.filter((item) =>
     item.title.toLowerCase().includes(searchTerm.trim().toLowerCase())
@@ -43,13 +46,18 @@ export function ChatbotConversationList({
     if (window.innerWidth < 768) onSelect?.();
   };
 
-  const handleDelete = async (id: string) => {
-    if (deletingId) return;
-    setDeletingId(id);
+  const handleDelete = async () => {
+    if (!deleteTarget || isDeleting) return;
+    setIsDeleting(true);
+    setDeleteError(null);
     try {
-      await deleteConversation(id);
+      await deleteConversation(deleteTarget.id);
+      dialog.current?.close();
+      closeOnMobile();
+    } catch {
+      setDeleteError("Không thể xóa hội thoại. Vui lòng thử lại.");
     } finally {
-      setDeletingId(null);
+      setIsDeleting(false);
     }
   };
 
@@ -151,22 +159,20 @@ export function ChatbotConversationList({
                   {!isCollapsed && (
                     <button
                       type="button"
-                      disabled={deletingId === item.id}
+                      disabled={isSending || isDeleting}
                       aria-label={`Xóa hội thoại ${item.title}`}
                       title="Xóa hội thoại"
                       onClick={(event) => {
                         event.stopPropagation();
-                        void handleDelete(item.id);
+                        setDeleteTarget({ id: item.id, title: item.title });
+                        setDeleteError(null);
+                        dialog.current?.showModal();
                       }}
                       className={`mr-1 rounded-[var(--radius-xs)] p-1 text-[var(--ink-subtle)] transition-opacity hover:bg-[var(--status-error-bg)] hover:text-[var(--status-error-fg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] ${
-                        isActive ? "opacity-100" : "opacity-0 group-hover:opacity-100 focus:opacity-100"
+                        isActive ? "opacity-100" : "md:opacity-0 group-hover:opacity-100 focus:opacity-100"
                       }`}
                     >
-                      {deletingId === item.id ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      ) : (
-                        <Trash2 className="h-3.5 w-3.5" />
-                      )}
+                      <Trash2 className="h-3.5 w-3.5" />
                     </button>
                   )}
                 </div>
@@ -181,6 +187,29 @@ export function ChatbotConversationList({
           </>
         )}
       </div>
+      <dialog
+        ref={dialog}
+        aria-label="Xóa hội thoại AI"
+        onClose={() => setDeleteTarget(null)}
+        onKeyDown={(event) => { if (event.key === "Escape") event.stopPropagation(); }}
+        onCancel={(event) => { if (isDeleting) event.preventDefault(); }}
+        className="fixed inset-0 m-auto w-[calc(100%-2rem)] max-w-sm rounded-2xl border border-[var(--border-card-flat)] bg-white p-5 text-left shadow-xl backdrop:bg-[var(--modal-overlay)]"
+      >
+        <h2 className="text-base font-semibold text-[var(--ink-950)]">Xóa hội thoại AI?</h2>
+        <p className="mt-1 truncate text-sm font-medium text-[var(--cobalt-start)]">{deleteTarget?.title}</p>
+        <p className="mt-3 text-sm leading-relaxed text-[var(--ink-subtle)]">
+          Toàn bộ nội dung hội thoại sẽ bị xóa và không thể khôi phục.
+        </p>
+        {deleteError && <p role="alert" className="mt-3 text-sm text-red-700">{deleteError}</p>}
+        <div className="mt-5 flex justify-end gap-2">
+          <Button type="button" variant="outline" disabled={isDeleting} onClick={() => dialog.current?.close()}>
+            Hủy
+          </Button>
+          <Button type="button" disabled={isDeleting} onClick={handleDelete} className="bg-red-600 text-white hover:bg-red-700">
+            {isDeleting ? "Đang xóa…" : deleteError ? "Thử lại" : "Xóa hội thoại"}
+          </Button>
+        </div>
+      </dialog>
     </div>
   );
 }
