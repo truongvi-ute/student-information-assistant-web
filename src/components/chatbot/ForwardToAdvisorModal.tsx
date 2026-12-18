@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ApiClientError } from "@/lib/api/api-error";
 import { chatService } from "@/services/chat.service";
 import type { ChatContact, ChatDepartment } from "@/types/chat";
@@ -61,7 +61,11 @@ export function ForwardToAdvisorModal({
   const [advisors, setAdvisors] = useState<ChatContact[]>([]);
   const [departments, setDepartments] = useState<ChatDepartment[]>([]);
   const [selectedAdvisor, setSelectedAdvisor] = useState<ChatContact | null>(null);
+  const [advisorError, setAdvisorError] = useState<string | null>(null);
+  const advisorSearchRef = useRef<HTMLInputElement>(null);
+  const noteRef = useRef<HTMLTextAreaElement>(null);
   const [note, setNote] = useState("");
+  const noteTooLong = note.length > MAX_NOTE_LENGTH;
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -104,6 +108,18 @@ export function ForwardToAdvisorModal({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [isSubmitting, onClose, open]);
 
+  useEffect(() => {
+    if (!open || !advisorError || isLoading || isSubmitting || loadError) return;
+    const search = advisorSearchRef.current;
+    if (!search || document.activeElement?.tagName === "SELECT") return;
+    search.focus({ preventScroll: true });
+    search.scrollIntoView({ block: "center" });
+  }, [open, advisorError, isLoading, isSubmitting, loadError]);
+
+  useEffect(() => {
+    if (noteTooLong) noteRef.current?.scrollIntoView({ block: "center" });
+  }, [noteTooLong]);
+
   if (!open || !sourceAiMessage) return null;
 
   const filteredAdvisors = advisors.filter((advisor) => matchesAdvisor(advisor, searchTerm, selectedDepartmentId));
@@ -113,6 +129,7 @@ export function ForwardToAdvisorModal({
     setSelectedDepartmentId(departmentId);
     if (selectedAdvisor && !matchesAdvisor(selectedAdvisor, term, departmentId)) {
       setSelectedAdvisor(null);
+      setAdvisorError("Vui lòng chọn lại tư vấn viên.");
       setSubmitError(null);
     }
   };
@@ -122,7 +139,12 @@ export function ForwardToAdvisorModal({
   const retryClientId = clientIdsByPayload[payloadKey];
 
   const handleSubmit = async () => {
-    if (!selectedAdvisor || !sourceAiMessage.id || isSubmitting) return;
+    if (isSubmitting || isLoading || !sourceAiMessage.id) return;
+    if (!selectedAdvisor) {
+      setAdvisorError("Vui lòng chọn tư vấn viên.");
+      return;
+    }
+    if (noteTooLong) return;
 
     const clientMessageId = retryClientId ?? generateClientMessageId();
 
@@ -144,13 +166,20 @@ export function ForwardToAdvisorModal({
       onSuccess(selectedAdvisor);
     } catch (err: unknown) {
       setClientIdsByPayload((previous) => ({ ...previous, [payloadKey]: clientMessageId }));
-      if (err instanceof ApiClientError && err.status === 409 && err.message === "Advisor department is no longer active.") {
+      const inactiveDepartment = err instanceof ApiClientError && err.status === 409 && err.message === "Advisor department is no longer active.";
+      const unavailableAdvisor = err instanceof ApiClientError && (
+        (err.status === 403 && err.message === "Advisor account is blocked") ||
+        (err.status === 404 && err.message === "Advisor not found")
+      );
+      if (inactiveDepartment || unavailableAdvisor) {
         setSelectedAdvisor(null);
         setSelectedDepartmentId("ALL");
         setSearchTerm("");
         setIsLoading(true);
         setReloadNonce((n) => n + 1);
-        setSubmitError("Phòng ban đã ngừng hoạt động. Vui lòng chọn tư vấn viên khác.");
+        setAdvisorError(inactiveDepartment
+          ? "Phòng ban đã ngừng hoạt động. Vui lòng chọn tư vấn viên khác."
+          : "Người nhận không còn khả dụng. Vui lòng chọn tư vấn viên khác.");
       } else {
         setSubmitError(formatForwardError(err));
       }
@@ -240,15 +269,22 @@ export function ForwardToAdvisorModal({
               </span>
             </div>
             <Textarea
+              ref={noteRef}
               id="forward-note-input"
               value={note}
-              onChange={(e) => setNote(e.target.value.slice(0, MAX_NOTE_LENGTH))}
-              maxLength={MAX_NOTE_LENGTH}
+              onChange={(e) => setNote(e.target.value)}
+              aria-invalid={noteTooLong}
+              aria-describedby={noteTooLong ? "forward-note-error" : undefined}
               rows={2}
               disabled={isSubmitting}
               placeholder="Bạn cần tư vấn thêm điều gì?"
               className="resize-none rounded-[var(--radius-sm)] border-[var(--border-input)] text-sm focus:border-[var(--cobalt-start)]"
             />
+            {noteTooLong && (
+              <p id="forward-note-error" role="alert" className="mt-1 text-xs text-[var(--status-error-fg)]">
+                Lời nhắn không được vượt quá {MAX_NOTE_LENGTH} ký tự.
+              </p>
+            )}
           </div>
 
           {/* Advisor Picker */}
@@ -256,15 +292,22 @@ export function ForwardToAdvisorModal({
             <p className="text-[13px] font-semibold text-[var(--ink-950)]">
               Người nhận
             </p>
+            {advisorError && (
+              <p id="forward-advisor-error" role="alert" className="text-xs text-[var(--status-error-fg)]">
+                {advisorError}
+              </p>
+            )}
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               <div className="relative">
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--ink-subtle)]" />
                 <Input
+                  ref={advisorSearchRef}
                   type="text"
                   value={searchTerm}
                   onChange={(e) => handleFilterChange(e.target.value, selectedDepartmentId)}
                   disabled={isSubmitting}
                   aria-label="Tìm tư vấn viên"
+                  aria-describedby={advisorError ? "forward-advisor-error" : undefined}
                   placeholder="Tìm tư vấn viên"
                   className="h-10 rounded-[var(--radius-sm)] border-[var(--border-input)] bg-white pl-9 text-[13px]"
                 />
@@ -325,6 +368,7 @@ export function ForwardToAdvisorModal({
                       aria-pressed={isSelected}
                       onClick={() => {
                         setSelectedAdvisor(advisor);
+                        setAdvisorError(null);
                         setSubmitError(null);
                       }}
                       className={`flex w-full items-center justify-between gap-3 rounded-[var(--radius-sm)] border p-2.5 text-left transition-colors duration-150 motion-reduce:transition-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] ${
@@ -391,7 +435,7 @@ export function ForwardToAdvisorModal({
             type="button"
             size="default"
             onClick={() => void handleSubmit()}
-            disabled={!selectedAdvisor || isSubmitting}
+            disabled={isLoading || !!loadError || isSubmitting || noteTooLong || !!advisorError}
             className="h-11 gap-1.5 sm:h-9"
           >
             <Send className="h-3.5 w-3.5" aria-hidden="true" />
