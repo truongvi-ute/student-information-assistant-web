@@ -75,8 +75,6 @@ export function useRegister(options?: UseRegisterOptions) {
         } else {
           setErrorMessage("Không thể gửi yêu cầu đăng ký. Vui lòng thử lại sau.");
         }
-      } else if (error instanceof Error) {
-        setErrorMessage(error.message);
       } else {
         setErrorMessage("Đã xảy ra lỗi không xác định. Vui lòng thử lại sau.");
       }

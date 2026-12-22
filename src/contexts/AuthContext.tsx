@@ -74,11 +74,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
       if (error instanceof ApiClientError && error.status === 401) {
         clearSessionState();
       } else {
-        setProfileError(
-          error instanceof Error
-            ? error.message
-            : "Không thể tải thông tin tài khoản."
-        );
+        setProfileError("Không thể tải thông tin tài khoản.");
       }
 
       throw error;
@@ -144,11 +140,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
         } else {
           setUser(null);
           setIsAuthenticated(false);
-          setProfileError(
-            error instanceof Error
-              ? error.message
-              : "Không thể kiểm tra phiên đăng nhập."
-          );
+          setProfileError("Không thể kiểm tra phiên đăng nhập.");
         }
       } finally {
         if (!cancelled) {

@@ -191,8 +191,6 @@ export function useForgotPassword(initialEmail: string = ""): UseForgotPasswordR
         restartRecovery();
       } else if (err instanceof ApiClientError && err.error?.code === "PASSWORD_UNCHANGED") {
         setError("Mật khẩu mới phải khác mật khẩu hiện tại.");
-      } else if (err instanceof ApiClientError) {
-        setError(err.message);
       } else {
         setError("Đổi mật khẩu thất bại. Vui lòng thử lại.");
       }

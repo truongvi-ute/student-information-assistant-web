@@ -81,8 +81,10 @@ export function ChangePasswordView() {
         void router.replace(buildLoginUrl({ email }));
       }, 1500);
     } catch (err: unknown) {
-      if (err instanceof ApiClientError) {
-        setError(err.message);
+      if (err instanceof ApiClientError && err.status === 400 && err.message === "Current password is incorrect.") {
+        setError("Mật khẩu hiện tại không đúng.");
+      } else if (err instanceof ApiClientError && err.message === "New password must be different from current password.") {
+        setError("Mật khẩu mới phải khác mật khẩu hiện tại.");
       } else {
         setError("Không thể đổi mật khẩu. Vui lòng kiểm tra lại.");
       }
