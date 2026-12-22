@@ -35,26 +35,29 @@ export function validatePasswordPolicy(password: string): string | null {
 }
 
 // Kiểm tra tính hợp lệ dữ liệu đăng nhập
-export function validateLoginForm(email: string, password: string): string | null {
-  const trimmed = email.trim();
+export function validateLoginForm(email: string, password: string) {
+  return {
+    email: !email.trim()
+      ? "Vui lòng nhập email."
+      : !isValidEmail(email) ? "Địa chỉ email không đúng định dạng." : null,
+    password: !password
+      ? "Vui lòng nhập mật khẩu."
+      : password.length < 6 ? "Mật khẩu phải có ít nhất 6 ký tự." : null,
+  };
+}
 
-  if (!trimmed) {
-    return "Vui lòng nhập địa chỉ Email tài khoản.";
-  }
+export function validateChangePassword(currentPassword: string, newPassword: string, confirmPassword: string) {
+  const policyError = newPassword.trim()
+    ? validatePasswordPolicy(newPassword)
+    : "Vui lòng nhập mật khẩu mới.";
 
-  if (!isValidEmail(trimmed)) {
-    return "Địa chỉ email không đúng định dạng.";
-  }
-
-  if (!password) {
-    return "Vui lòng nhập mật khẩu.";
-  }
-
-  if (password.length < 6) {
-    return "Mật khẩu phải có ít nhất 6 ký tự.";
-  }
-
-  return null;
+  return {
+    currentPassword: currentPassword ? null : "Vui lòng nhập mật khẩu hiện tại.",
+    newPassword: policyError || (newPassword === currentPassword ? "Mật khẩu mới phải khác mật khẩu hiện tại." : null),
+    confirmPassword: !confirmPassword
+      ? "Vui lòng xác nhận mật khẩu mới."
+      : newPassword !== confirmPassword ? "Mật khẩu xác nhận không trùng khớp." : null,
+  };
 }
 
 export function validateFullName(value: string): string | null {

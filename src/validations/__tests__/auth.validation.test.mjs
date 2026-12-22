@@ -2,11 +2,42 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   validateAuthEmail,
+  validateChangePassword,
   validateFullName,
+  validateLoginForm,
   validatePasswordPolicy,
   validateRegisterForm,
   validateResetPassword,
 } from "../auth.validation.ts";
+
+test("Đăng nhập kiểm tra riêng email và mật khẩu, giữ nguyên quy tắc độ dài", () => {
+  assert.deepEqual(validateLoginForm("", ""), {
+    email: "Vui lòng nhập email.",
+    password: "Vui lòng nhập mật khẩu.",
+  });
+  assert.deepEqual(validateLoginForm("abc", "12345"), {
+    email: "Địa chỉ email không đúng định dạng.",
+    password: "Mật khẩu phải có ít nhất 6 ký tự.",
+  });
+  assert.deepEqual(validateLoginForm(" student@example.com ", "123456"), { email: null, password: null });
+});
+
+test("Đổi mật khẩu gắn lỗi vào đúng trường và bỏ lỗi khi dữ liệu hợp lệ", () => {
+  assert.deepEqual(validateChangePassword("", "", ""), {
+    currentPassword: "Vui lòng nhập mật khẩu hiện tại.",
+    newPassword: "Vui lòng nhập mật khẩu mới.",
+    confirmPassword: "Vui lòng xác nhận mật khẩu mới.",
+  });
+  assert.deepEqual(validateChangePassword("abc123", "abc123", "abc124"), {
+    currentPassword: null,
+    newPassword: "Mật khẩu mới phải khác mật khẩu hiện tại.",
+    confirmPassword: "Mật khẩu xác nhận không trùng khớp.",
+  });
+  assert.equal(validateChangePassword("abc123", "abcdef", "abcdef").newPassword, validatePasswordPolicy("abcdef"));
+  assert.deepEqual(validateChangePassword("abc123", "abc124", "abc124"), {
+    currentPassword: null, newPassword: null, confirmPassword: null,
+  });
+});
 
 test("Temporary passwords must contain 6 to 72 characters", () => {
   assert.ok(validatePasswordPolicy("abc12"));

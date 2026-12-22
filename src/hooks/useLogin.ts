@@ -37,6 +37,8 @@ export function useLogin(options?: UseLoginOptions) {
   const [password, setPassword] = useState("");
   const [rememberMe, setRememberMe] = useState(true);
   const [isLoading, setIsLoading] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
+  const fieldErrors = validateLoginForm(email, password);
   const [errorMessage, setErrorMessage] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
   const [needsVerification, setNeedsVerification] = useState(false);
@@ -63,11 +65,8 @@ export function useLogin(options?: UseLoginOptions) {
     setSuccessMessage("");
     setNeedsVerification(false);
 
-    const validationError = validateLoginForm(email, password);
-    if (validationError) {
-      setErrorMessage(validationError);
-      return;
-    }
+    setSubmitted(true);
+    if (fieldErrors.email || fieldErrors.password) return;
 
     let redirectScheduled = false;
 
@@ -167,6 +166,7 @@ export function useLogin(options?: UseLoginOptions) {
     setRememberMe,
     isLoading,
     errorMessage,
+    fieldErrors: submitted ? fieldErrors : null,
     clearError,
     successMessage,
     needsVerification,
