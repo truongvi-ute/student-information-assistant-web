@@ -42,9 +42,9 @@ export function AdvisorContactDialog({
         setError(null);
         setIsLoading(false);
       })
-      .catch((err: unknown) => {
+      .catch(() => {
         if (cancelled) return;
-        setError(err instanceof Error ? err.message : "Không tải được danh sách cố vấn");
+        setError("Chưa tải được danh sách tư vấn viên.");
         setIsLoading(false);
       });
 

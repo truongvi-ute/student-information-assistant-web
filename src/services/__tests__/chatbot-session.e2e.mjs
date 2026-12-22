@@ -31,7 +31,7 @@ test("Khách giữ câu hỏi khi lỗi, đồng bộ hai tab và tách lịch s
   const session = () => ({ active: usedTurns > 0, usedTurns, maxTurns: 3, remainingTurns: 3 - usedTurns });
   await context.route("**/api/chat/ai/guest/session", (route) => route.fulfill({ json: session() }));
   await context.route("**/api/chat/ai/guest/messages", (route) => {
-    if (fail) return route.fulfill({ status: 502, json: { message: "Lỗi xử lý câu hỏi" } });
+    if (fail) return route.fulfill({ status: 502, json: { message: "Failed to communicate with AI service" } });
     usedTurns++;
     return route.fulfill({ json: {
       ...session(),
@@ -42,7 +42,7 @@ test("Khách giữ câu hỏi khi lỗi, đồng bộ hai tab và tách lịch s
   await page.clock.install();
   await page.goto(baseUrl + "/chatbot");
   await ask(page, "Lịch đăng ký học phần");
-  await page.getByText("Lỗi xử lý câu hỏi").waitFor();
+  await page.getByText("Chatbot chưa thể trả lời. Vui lòng thử lại.").waitFor();
   assert.equal(await input(page).inputValue(), "Lịch đăng ký học phần");
   await page.getByText(/Còn 3\/3/).waitFor();
   fail = false;
@@ -85,14 +85,14 @@ test("Tải lại danh sách giữ bản nháp lỗi lượt đầu, chỉ xóa 
   let fail = true;
   await page.route("**/api/chat/ai/conversations", (route) => {
     if (route.request().method() === "GET") {
-      if (listFails) return route.fulfill({ status: 503, json: { message: "Lỗi tải danh sách" } });
+      if (listFails) return route.fulfill({ status: 503, json: { message: "Failed to load conversations." } });
       return route.fulfill({ json: [] });
     }
     creates++;
     return route.fulfill({ json: { conversationId: "demo", title: "Cuộc trò chuyện mới" } });
   });
   await page.route("**/api/chat/ai/conversations/demo/messages", (route) => {
-    if (fail) return route.fulfill({ status: 502, json: { message: "Lỗi xử lý câu hỏi" } });
+    if (fail) return route.fulfill({ status: 502, json: { message: "Failed to communicate with AI service" } });
     return route.fulfill({ json: {
       title: "Đăng ký học phần",
       studentMessage: { messageId: "q", senderType: "STUDENT", content: route.request().postDataJSON().question },
@@ -107,7 +107,7 @@ test("Tải lại danh sách giữ bản nháp lỗi lượt đầu, chỉ xóa 
   await page.getByRole("button", { name: "Hội thoại mới" }).first().click();
   assert.equal(creates, 0);
   await ask(page, "Đăng ký ở đâu?");
-  await page.getByText("Lỗi xử lý câu hỏi").waitFor();
+  await page.getByText("Chatbot chưa thể trả lời. Vui lòng thử lại.").waitFor();
   assert.equal(await input(page).inputValue(), "Đăng ký ở đâu?");
   listFails = false;
   await page.getByRole("button", { name: "Thử lại" }).first().click();
@@ -158,7 +158,7 @@ test("Chuyển hội thoại khi lượt đầu thất bại vẫn giữ câu h�
   }));
   await page.route("**/api/chat/ai/conversations/new/messages", async (route) => {
     await page.getByText("Thi vào tháng 6").waitFor();
-    await route.fulfill({ status: 502, json: { message: "Lỗi xử lý câu hỏi" } });
+    await route.fulfill({ status: 502, json: { message: "Failed to communicate with AI service" } });
   }, { times: 1 });
   await page.goto(baseUrl + "/chatbot");
   const request = page.waitForRequest("**/api/chat/ai/conversations/new/messages");
@@ -168,9 +168,9 @@ test("Chuyển hội thoại khi lượt đầu thất bại vẫn giữ câu h�
   await page.getByText("Thi vào tháng 6").waitFor();
   const newChat = page.getByRole("button", { name: "Hội thoại mới" }).first();
   await input(page).fill("Bản nháp lịch thi");
-  assert.equal(await page.getByText("Lỗi xử lý câu hỏi").count(), 0);
+  assert.equal(await page.getByText("Chatbot chưa thể trả lời. Vui lòng thử lại.").count(), 0);
   await newChat.click();
-  await page.getByText("Lỗi xử lý câu hỏi").waitFor();
+  await page.getByText("Chatbot chưa thể trả lời. Vui lòng thử lại.").waitFor();
   assert.equal(await input(page).inputValue(), "Có được học vượt không?");
   await page.route("**/api/chat/ai/conversations/new/messages", (route) => route.fulfill({
     json: {

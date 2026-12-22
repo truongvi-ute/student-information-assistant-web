@@ -429,7 +429,7 @@ export class ChatHistorySyncCoordinator {
       this.isFetchingHistory = false;
       this.isSyncingPageZero = false;
       this.emitState();
-    } catch (err: unknown) {
+    } catch {
       if (
         this.activeContactId !== targetContactId ||
         requestSeq !== this.requestSeq
@@ -451,19 +451,13 @@ export class ChatHistorySyncCoordinator {
         this.loadedContactId = targetContactId;
         this.historyErrorState = {
           contactId: targetContactId,
-          message:
-            err instanceof Error
-              ? err.message
-              : "Không thể đồng bộ lại lịch sử tin nhắn sau khi kết nối lại",
+          message: "Không thể đồng bộ lại lịch sử tin nhắn sau khi kết nối lại.",
         };
       } else {
         this.loadedContactId = targetContactId;
         this.historyErrorState = {
           contactId: targetContactId,
-          message:
-            err instanceof Error
-              ? err.message
-              : "Không thể tải lịch sử tin nhắn",
+          message: "Không thể tải lịch sử tin nhắn.",
         };
       }
       this.emitState();
@@ -514,7 +508,7 @@ export class ChatHistorySyncCoordinator {
       }
       this.isFetchingHistory = false;
       this.emitState();
-    } catch (err: unknown) {
+    } catch {
       if (
         this.activeContactId !== targetContactId ||
         requestSeq !== this.requestSeq
@@ -524,10 +518,7 @@ export class ChatHistorySyncCoordinator {
 
       this.historyErrorState = {
         contactId: targetContactId,
-        message:
-          err instanceof Error
-            ? err.message
-            : "Không thể tải thêm tin nhắn",
+        message: "Không thể tải thêm tin nhắn.",
       };
       this.isFetchingHistory = false;
       this.emitState();

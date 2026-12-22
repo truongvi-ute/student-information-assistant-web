@@ -35,7 +35,7 @@ function mapStompErrorMessage(rawMessage?: string): string {
   if (trimmed.includes("Password change is required")) {
     return "Vui lòng đổi mật khẩu trước khi sử dụng tính năng trò chuyện.";
   }
-  return trimmed;
+  return "Không thể kết nối với máy chủ trò chuyện. Vui lòng thử lại.";
 }
 
 export class ChatSocketService {
@@ -113,40 +113,45 @@ export class ChatSocketService {
               try {
                 const message = JSON.parse(frame.body) as ChatMessageEvent;
                 handlers.onMessage(message);
-              } catch (error) {
-                handlers.onError?.(error);
+              } catch {
+                handlers.onError?.(new Error("Không thể đọc dữ liệu trò chuyện."));
               }
             }),
             client.subscribe("/user/queue/read-receipts", (frame) => {
               try {
                 const receipt = JSON.parse(frame.body) as ChatReadReceiptEvent;
                 handlers.onReadReceipt?.(receipt);
-              } catch (error) {
-                handlers.onError?.(error);
+              } catch {
+                handlers.onError?.(new Error("Không thể đọc dữ liệu trò chuyện."));
               }
             }),
             client.subscribe("/user/queue/message-changes", (frame) => {
               try {
                 const changeEvent = JSON.parse(frame.body) as ChatMessageChangeEvent;
                 handlers.onMessageChange?.(changeEvent);
-              } catch (error) {
-                handlers.onError?.(error);
+              } catch {
+                handlers.onError?.(new Error("Không thể đọc dữ liệu trò chuyện."));
               }
             }),
             client.subscribe("/user/queue/conversation-cleared", (frame) => {
               try {
                 const event = JSON.parse(frame.body) as ConversationClearedEvent;
                 handlers.onConversationCleared?.(event);
-              } catch (error) {
-                handlers.onError?.(error);
+              } catch {
+                handlers.onError?.(new Error("Không thể đọc dữ liệu trò chuyện."));
               }
             }),
             client.subscribe("/user/queue/errors", (frame) => {
               try {
                 const serverError = JSON.parse(frame.body) as ChatErrorEvent;
-                handlers.onServerError?.(serverError);
-              } catch (error) {
-                handlers.onError?.(error);
+                handlers.onServerError?.({
+                  ...serverError,
+                  message: serverError.message === "Blocked accounts cannot send or receive chat messages"
+                    ? "Không thể gửi tin nhắn vì tài khoản đã bị khóa."
+                    : "Không thể gửi tin nhắn. Vui lòng thử lại.",
+                });
+              } catch {
+                handlers.onError?.(new Error("Không thể đọc dữ liệu trò chuyện."));
               }
             }),
           );

@@ -240,10 +240,9 @@ export function PdfHighlightViewer({
           });
           setIsLoadingDoc(false);
         }
-      } catch (err: unknown) {
+      } catch {
         if (!cancelled) {
-          const message =
-            err instanceof Error ? err.message : "Không thể hiển thị file PDF gốc.";
+          const message = "Không thể hiển thị file PDF gốc.";
           onRenderStateChange?.({ isRendering: false, renderError: message });
           setRenderError(message);
           setIsLoadingDoc(false);
@@ -382,10 +381,10 @@ export function PdfHighlightViewer({
           }
 
           pageStates[pageIdx] = "rendered";
-        } catch (error: unknown) {
+        } catch {
           if (!cancelled) {
             pageFailed = true;
-            const message = error instanceof Error ? error.message : "Không thể hiển thị trang PDF.";
+            const message = "Không thể hiển thị trang PDF.";
             setRenderError(message);
             onRenderStateChange?.({ isRendering: false, renderError: message });
             pageStates[pageIdx] = "idle";
