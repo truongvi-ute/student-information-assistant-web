@@ -35,3 +35,23 @@ test("Giữ xuống dòng trong mô tả và bỏ qua thay đổi chỉ thêm kh
   assert.match(validateDocumentUpdateForm(current, draft.title, value, true), /Chưa có/);
   assert.equal(validateDocumentUpdateForm(current, draft.title, value, false), null);
 });
+
+test("Chấp nhận PDF và DOCX đúng 20 MiB, từ chối khi vượt một byte", () => {
+  const limit = 20 * 1024 * 1024;
+  for (const name of ["Quy chế.PDF", "Đào tạo.docx"]) {
+    const validate = (size) => validateDocumentUploadForm({ name, size }, "Quy chế", "Năm học");
+    assert.equal(validate(limit), null);
+    assert.match(validate(limit + 1), /20 MB/);
+  }
+});
+
+test("Kiểm tra tệp trống, đuôi tệp và giới hạn tên, tiêu đề", () => {
+  const validate = (input, title = "Quy chế") => validateDocumentUploadForm(input, title, "Đào tạo");
+  assert.match(validate(null), /chọn tệp/);
+  assert.match(validate({ name: "a.pdf", size: 0 }), /rỗng/);
+  assert.match(validate({ name: "a.pdf.exe", size: 1 }), /PDF/);
+  assert.match(validate({ name: "a".repeat(252) + ".pdf", size: 1 }), /255/);
+  assert.match(validate(file, "  "), /tiêu đề/);
+  assert.equal(validate(file, "a".repeat(255)), null);
+  assert.match(validate(file, "a".repeat(256)), /255/);
+});

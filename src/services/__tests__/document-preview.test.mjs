@@ -78,3 +78,51 @@ test("Tải thành công hoặc lỗi máy chủ không gọi lại API xem ngu�
   await assert.rejects(documentService.downloadCitation("quy-che"), { status: 500 });
   assert.equal(request.mock.callCount(), 2);
 });
+
+test("Tải bản nháp giữ đúng tệp và quyền tắt tải xuống", async (t) => {
+  const request = t.mock.method(globalThis, "fetch", async () => Response.json({ documentId: "d1" }));
+  const file = new File(["%PDF-1.4"], "quy-che.pdf", { type: "application/pdf" });
+  await documentService.uploadDocument({ file, title: " Quy chế ", description: " Học vụ ", allowDownload: false });
+  const [url, options] = request.mock.calls[0].arguments;
+  assert.ok(url.endsWith("/documents"));
+  assert.equal(options.method, "POST");
+  assert.equal(options.body.get("file"), file);
+  assert.equal(options.body.get("title"), "Quy chế");
+  assert.equal(options.body.get("description"), "Học vụ");
+  assert.equal(options.body.get("allowDownload"), "false");
+});
+
+test("Sửa nháp thiếu mô tả không gửi API, dữ liệu hợp lệ giữ quyền tải", async (t) => {
+  const request = t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 204 }));
+  const draft = { title: " Quy chế ", description: " ", allowDownload: false };
+  await assert.rejects(documentService.updateDraft("d1", draft), /mô tả/);
+  assert.equal(request.mock.callCount(), 0);
+  await documentService.updateDraft("d1", { ...draft, description: " Học vụ " });
+  const [url, options] = request.mock.calls[0].arguments;
+  assert.ok(url.endsWith("/documents/d1/draft"));
+  assert.equal(options.method, "PUT");
+  assert.deepEqual(JSON.parse(options.body), { title: "Quy chế", description: "Học vụ", allowDownload: false });
+});
+
+test("Xóa nháp và yêu cầu ngừng sử dụng gọi hai API khác nhau", async (t) => {
+  const request = t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 204 }));
+  await documentService.deleteDraft("draft");
+  await documentService.createDeleteRequest("active");
+  const [[first, deletion], [second, proposal]] = request.mock.calls.map((call) => call.arguments);
+  assert.ok(first.endsWith("/documents/draft/draft"));
+  assert.equal(deletion.method, "DELETE");
+  assert.ok(second.endsWith("/document-requests/documents/active/delete"));
+  assert.equal(proposal.method, "POST");
+});
+
+test("Danh sách mới báo lưu trữ thì không dùng lại bản xem trước đã lưu", async (t) => {
+  const request = t.mock.method(globalThis, "fetch", async () => new Response("PDF"));
+  await documentService.previewDocument("archived");
+  await documentService.previewDocument("archived");
+  assert.equal(request.mock.callCount(), 1);
+  request.mock.mockImplementation(async () =>
+    Response.json([{ documentId: "archived", lifecycleStatus: "ARCHIVED", ragStatus: "DISABLED" }]));
+  await documentService.getDocuments();
+  request.mock.mockImplementation(async () => new Response(null, { status: 403 }));
+  await assert.rejects(documentService.previewDocument("archived"), { status: 403 });
+});
