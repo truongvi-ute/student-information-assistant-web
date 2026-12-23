@@ -58,6 +58,8 @@ jobs:
           node --test \
             src/validations/__tests__/*.test.mjs \
             src/hooks/__tests__/*.test.mjs \
+            src/routes/__tests__/*.test.mjs \
+            src/utils/__tests__/*.test.mjs \
             src/services/__tests__/*.test.mjs
 
   stage-4-security:
