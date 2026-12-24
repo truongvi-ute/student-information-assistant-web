@@ -7,7 +7,7 @@ const hooks = registerHooks({
     return next(["./paths", "./config"].includes(name) ? name + ".ts" : name, context);
   },
 });
-const { determineRedirect, isPublicRoute } = await import("../guards.ts");
+const { determineRedirect, getSafePostLoginRedirect, isPublicRoute } = await import("../guards.ts");
 const { buildVerifyOtpUrl, buildRegisterUrl } = await import("../paths.ts");
 hooks.deregister();
 
@@ -36,6 +36,23 @@ test("Đúng trang mặc định và giới hạn truy cập theo vai trò", () 
     assert.equal(determineRedirect("/admin/users/42#info", true, role), role === "ADMIN" ? null : home);
     assert.equal(determineRedirect("/advisor/documents", true, role), role === "ADVISOR" ? null : home);
     assert.equal(determineRedirect("/chat", true, role), role === "ADMIN" ? home : null);
+  }
+});
+
+test("Sau đăng nhập giữ nguyên đường dẫn nội bộ, tham số và vị trí trên trang", () => {
+  const path = "/chatbot?conversation=abc#message-1";
+  assert.equal(getSafePostLoginRedirect(path, "STUDENT"), path);
+});
+
+test("Bỏ qua địa chỉ ngoài hệ thống và đường dẫn không hợp lệ sau đăng nhập", () => {
+  for (const path of ["https://example.com", "//example.com", "/\\example.com", "/chat\nbot"]) {
+    assert.equal(getSafePostLoginRedirect(path, "ADMIN"), "/admin/documents");
+  }
+});
+
+test("Không đưa người đã đăng nhập quay lại đăng nhập, đăng ký hoặc xác thực OTP", () => {
+  for (const path of ["/login?redirect=%2Fchat", "/register/", "/verify-otp#code"]) {
+    assert.equal(getSafePostLoginRedirect(path, "ADVISOR"), "/chat");
   }
 });
 

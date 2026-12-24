@@ -3,10 +3,38 @@ import test from "node:test";
 import {
   validateAuthEmail,
   validateFullName,
+  validateLoginForm,
+  validateOtp,
   validatePasswordPolicy,
   validateRegisterForm,
   validateResetPassword,
 } from "../auth.validation.ts";
+
+test("Đăng nhập phân biệt email bị bỏ trống, sai định dạng và hợp lệ", () => {
+  assert.match(validateLoginForm("   ", "abc123"), /nhập địa chỉ email/i);
+  assert.match(validateLoginForm("sv@", "abc123"), /email không đúng định dạng/i);
+  assert.equal(validateLoginForm(" sv+test@example.com ", "abc123"), null);
+});
+
+test("Đăng nhập yêu cầu mật khẩu và kiểm tra biên 6 ký tự", () => {
+  const email = "sv@example.com";
+  assert.match(validateLoginForm(email, ""), /nhập mật khẩu/);
+  assert.match(validateLoginForm(email, "abc12"), /ít nhất 6 ký tự/);
+  assert.equal(validateLoginForm(email, "abc123"), null);
+});
+
+test("OTP phải có đúng 6 chữ số và được phép bắt đầu bằng số 0", () => {
+  assert.equal(validateOtp("012345"), null);
+  for (const otp of ["", "12345", "1234567", "12345a", "12 345"]) {
+    assert.match(validateOtp(otp), /6 chữ số/);
+  }
+});
+
+test("Đặt lại mật khẩu từ chối xác nhận trống hoặc không khớp", () => {
+  for (const confirmation of ["", "pass123"]) {
+    assert.match(validateResetPassword("Pass123", confirmation), /không trùng khớp/);
+  }
+});
 
 test("Temporary passwords must contain 6 to 72 characters", () => {
   assert.ok(validatePasswordPolicy("abc12"));
