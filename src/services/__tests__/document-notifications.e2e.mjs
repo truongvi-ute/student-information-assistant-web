@@ -92,19 +92,24 @@ test("Kho tài liệu trên sidebar ưu tiên yêu cầu chờ duyệt và giữ
   await link.click();
   await page.waitForURL(url + "?tab=requests");
 
-  await page.route(pending, (route) => route.fulfill({ json: [] }), { times: 1 });
+  const held = Promise.withResolvers();
+  let firstRequest = true;
+  await page.route(pending, (route) => {
+    if (!firstRequest) return held.resolve(route);
+    firstRequest = false;
+    return route.fulfill({ json: [] });
+  }, { times: 2 });
   await link.click();
   await page.waitForURL(url + "?tab=repository");
 
-  const held = Promise.withResolvers();
-  await page.route(pending, (route) => held.resolve(route), { times: 1 });
   await link.click();
   const late = await held.promise;
   await documents.click();
   await page.waitForURL(url + "?tab=repository");
   const response = page.waitForResponse((r) => r.request() === late.request());
   await late.continue();
-  await (await response).finished();
+  const requests = await (await response).json();
+  assert.ok(requests.length > 0, "Cần có yêu cầu chờ duyệt trong phản hồi đến muộn");
   await page.locator('button[aria-label="Làm mới danh sách"]:enabled').waitFor();
   assert.equal(page.url(), url + "?tab=repository");
 });

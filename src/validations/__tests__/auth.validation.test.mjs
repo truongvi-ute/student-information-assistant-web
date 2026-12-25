@@ -5,6 +5,7 @@ import {
   validateChangePassword,
   validateFullName,
   validateLoginForm,
+  validateOtp,
   validatePasswordPolicy,
   validateRegisterForm,
   validateResetPassword,
@@ -37,6 +38,19 @@ test("Đổi mật khẩu gắn lỗi vào đúng trường và bỏ lỗi khi d
   assert.deepEqual(validateChangePassword("abc123", "abc124", "abc124"), {
     currentPassword: null, newPassword: null, confirmPassword: null,
   });
+});
+
+test("OTP phải có đúng 6 chữ số và được phép bắt đầu bằng số 0", () => {
+  assert.equal(validateOtp("012345"), null);
+  for (const otp of ["", "12345", "1234567", "12345a", "12 345"]) {
+    assert.match(validateOtp(otp), /6 chữ số/);
+  }
+});
+
+test("Đặt lại mật khẩu từ chối xác nhận trống hoặc không khớp", () => {
+  for (const confirmation of ["", "pass123"]) {
+    assert.match(validateResetPassword("Pass123", confirmation), /không trùng khớp/);
+  }
 });
 
 test("Temporary passwords must contain 6 to 72 characters", () => {

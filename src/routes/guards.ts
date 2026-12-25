@@ -103,6 +103,31 @@ export function getDefaultHomeByRole(role?: string | null): string {
 }
 
 /**
+ * Kiểm tra đường dẫn chuyển hướng sau đăng nhập.
+ */
+export function getSafePostLoginRedirect(path: string, role?: string | null): string {
+  const target = path.trim();
+  const defaultHome = getDefaultHomeByRole(role);
+
+  // Chỉ cho phép đường dẫn nội bộ.
+  if (
+    !target.startsWith("/") ||
+    target.startsWith("//") ||
+    target.includes("\\") ||
+    /[\u0000-\u001F\u007F]/.test(target)
+  ) {
+    return defaultHome;
+  }
+
+  // Không chuyển người đã đăng nhập về các trang xác thực.
+  if (getRouteConfig(target)?.access === "auth-only") {
+    return defaultHome;
+  }
+
+  return target;
+}
+
+/**
  * Xác định đường dẫn chuyển hướng dựa trên trạng thái đăng nhập và vai trò.
  */
 export function determineRedirect(
