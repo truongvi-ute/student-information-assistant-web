@@ -74,13 +74,17 @@ function AppWorkspaceContent({ children }: { children: ReactNode }) {
   }, [dismissIncomingToast, router.events]);
 
   const handleLogout = () => {
+    const role = user?.role?.toUpperCase();
     dismissIncomingToast();
     clearConversations();
     logout();
-    void router.push(ROUTES.PUBLIC.CHATBOT);
+    void router.push(
+      role === "ADMIN" || role === "ADVISOR" ? ROUTES.AUTH.LOGIN : ROUTES.PUBLIC.CHATBOT
+    );
   };
 
   const isStudent = user?.role === "STUDENT";
+  const canUseDirectChat = user?.role === "STUDENT" || user?.role === "ADVISOR";
   const workspaceDocRole =
     user?.role === "ADMIN" ? "ADMIN" : user?.role === "ADVISOR" ? "ADVISOR" : null;
   const isChatbotRoute = router.pathname === ROUTES.PUBLIC.CHATBOT;
@@ -123,7 +127,7 @@ function AppWorkspaceContent({ children }: { children: ReactNode }) {
           <AppSidebar
             variant={isDocumentsRoute ? "documents" : "default"}
             currentUser={user}
-            chatUnreadCount={totalUnreadCount}
+            chatUnreadCount={canUseDirectChat ? totalUnreadCount : 0}
             isConsultationDockOpen={canUseConsultationDock && isDockOpen}
             onConsultationClick={
               canUseConsultationDock ? handleSidebarConsultationClick : undefined
@@ -169,7 +173,7 @@ function AppWorkspaceContent({ children }: { children: ReactNode }) {
       >
         {children}
         {isStudent && (isChatRoute || isChatbotRoute) && <ConsultationDialog />}
-        {!isChatRoute && !(canUseConsultationDock && isDockOpen) && incomingToast && (
+        {canUseDirectChat && !isChatRoute && !(canUseConsultationDock && isDockOpen) && incomingToast && (
           <ChatIncomingToast
             toast={{ ...incomingToast, senderName: toastSenderName }}
             onDismiss={dismissIncomingToast}
