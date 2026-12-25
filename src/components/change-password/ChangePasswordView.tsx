@@ -14,8 +14,14 @@ import { PasswordField } from "@/components/registration/PasswordField";
 import { useAuth } from "@/contexts/AuthContext";
 import { authService } from "@/services/auth.service";
 import { ApiClientError } from "@/lib/api/api-error";
-import { hasPasswordLetterAndDigit, hasValidPasswordLength, validatePasswordPolicy } from "@/validations/auth.validation";
+import { hasPasswordLetterAndDigit, hasValidPasswordLength, validateChangePassword } from "@/validations/auth.validation";
 import { buildLoginUrl, getDefaultHomeByRole } from "@/routes";
+
+type ServerErrors = {
+  currentPassword?: string;
+  newPassword?: string;
+  form?: string;
+};
 
 export function ChangePasswordView() {
   const router = useRouter();
@@ -25,10 +31,12 @@ export function ChangePasswordView() {
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [submitted, setSubmitted] = useState(false);
+  const [serverErrors, setServerErrors] = useState<ServerErrors>({});
   const [isSuccess, setIsSuccess] = useState(false);
   const redirectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  const fieldErrors = validateChangePassword(currentPassword, newPassword, confirmPassword);
   const isMandatory = Boolean(user?.mustChangePassword);
 
   useEffect(() => {
@@ -43,28 +51,9 @@ export function ChangePasswordView() {
     e.preventDefault();
     if (isLoading || isSuccess) return;
 
-    setError(null);
-
-    if (!currentPassword) {
-      setError("Vui lòng nhập mật khẩu hiện tại.");
-      return;
-    }
-
-    const policyError = validatePasswordPolicy(newPassword);
-    if (policyError) {
-      setError(policyError);
-      return;
-    }
-
-    if (newPassword !== confirmPassword) {
-      setError("Mật khẩu xác nhận không trùng khớp.");
-      return;
-    }
-
-    if (currentPassword === newPassword) {
-      setError("Mật khẩu mới phải khác mật khẩu hiện tại.");
-      return;
-    }
+    setSubmitted(true);
+    setServerErrors({});
+    if (Object.values(fieldErrors).some(Boolean)) return;
 
     setIsLoading(true);
     try {
@@ -81,10 +70,12 @@ export function ChangePasswordView() {
         void router.replace(buildLoginUrl({ email }));
       }, 1500);
     } catch (err: unknown) {
-      if (err instanceof ApiClientError) {
-        setError(err.message);
+      if (err instanceof ApiClientError && err.status === 400 && err.message === "Current password is incorrect.") {
+        setServerErrors({ currentPassword: "Mật khẩu hiện tại không đúng." });
+      } else if (err instanceof ApiClientError && err.message === "New password must be different from current password.") {
+        setServerErrors({ newPassword: "Mật khẩu mới phải khác mật khẩu hiện tại." });
       } else {
-        setError("Không thể đổi mật khẩu. Vui lòng kiểm tra lại.");
+        setServerErrors({ form: "Không thể đổi mật khẩu. Vui lòng kiểm tra lại." });
       }
     } finally {
       setIsLoading(false);
@@ -109,13 +100,13 @@ export function ChangePasswordView() {
           </p>
         </div>
 
-        {error && (
+        {serverErrors.form && (
           <div
             role="alert"
             className="mt-4 p-3 rounded-[7px] bg-red-50 border border-red-200 text-red-700 text-[13px] flex items-start gap-2.5"
           >
             <AlertCircle className="w-4 h-4 shrink-0 text-red-600 mt-0.5" />
-            <div className="flex-1 leading-snug">{error}</div>
+            <div className="flex-1 leading-snug">{serverErrors.form}</div>
           </div>
         )}
 
@@ -130,15 +121,16 @@ export function ChangePasswordView() {
             </div>
           </div>
         ) : (
-          <form onSubmit={handleSubmit} className="mt-6 flex flex-col gap-4">
+          <form noValidate onSubmit={handleSubmit} className="mt-6 flex flex-col gap-4">
             <PasswordField
               id="cp-current-password"
               label="Mật khẩu hiện tại"
               placeholder=" "
               value={currentPassword}
+              error={submitted ? serverErrors.currentPassword || fieldErrors.currentPassword : null}
               onChange={(e) => {
                 setCurrentPassword(e.target.value);
-                if (error) setError(null);
+                setServerErrors({});
               }}
               required
               variant="default"
@@ -151,9 +143,10 @@ export function ChangePasswordView() {
               label="Mật khẩu mới"
               placeholder=" "
               value={newPassword}
+              error={submitted ? serverErrors.newPassword || fieldErrors.newPassword : null}
               onChange={(e) => {
                 setNewPassword(e.target.value);
-                if (error) setError(null);
+                setServerErrors({});
               }}
               required
               variant="default"
@@ -166,9 +159,10 @@ export function ChangePasswordView() {
               label="Xác nhận mật khẩu mới"
               placeholder=" "
               value={confirmPassword}
+              error={submitted ? fieldErrors.confirmPassword : null}
               onChange={(e) => {
                 setConfirmPassword(e.target.value);
-                if (error) setError(null);
+                setServerErrors({});
               }}
               required
               variant="default"

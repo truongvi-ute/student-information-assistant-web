@@ -406,11 +406,7 @@ export function DocumentHighlightViewerModal({
         })
         .catch((err: unknown) => {
           if (active) {
-            const message =
-              err instanceof Error
-                ? err.message
-                : "Không thể tải file PDF gốc từ máy chủ.";
-            setError(isUnavailable(err) ? unavailableMessage : message);
+            setError(isUnavailable(err) ? unavailableMessage : "Không thể tải file PDF gốc từ máy chủ.");
           }
         })
         .finally(() => {
@@ -429,11 +425,7 @@ export function DocumentHighlightViewerModal({
         })
         .catch((err: unknown) => {
           if (active) {
-            const message =
-              err instanceof Error
-                ? err.message
-                : "Không thể tải nội dung tài liệu từ máy chủ.";
-            setError(isUnavailable(err) ? unavailableMessage : message);
+            setError(isUnavailable(err) ? unavailableMessage : "Không thể tải nội dung tài liệu từ máy chủ.");
           }
         })
         .finally(() => {
@@ -520,9 +512,7 @@ export function DocumentHighlightViewerModal({
         setError(unavailableMessage);
         return;
       }
-      const message =
-        err instanceof Error ? err.message : "Không thể tải file gốc.";
-      setDownloadError(message);
+      setDownloadError("Không thể tải tệp gốc. Vui lòng thử lại.");
     } finally {
       setIsDownloading(false);
     }

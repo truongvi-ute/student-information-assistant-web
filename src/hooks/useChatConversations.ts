@@ -65,9 +65,9 @@ export function useChatConversations(
         );
         setConversations(conversationsRef.current);
         setError(null);
-      } catch (err: unknown) {
+      } catch {
         if (seq === requestSeq.current && !options?.silent) {
-          setError(err instanceof Error ? err.message : "Không tải được danh sách hội thoại");
+          setError("Chưa tải được danh sách hội thoại.");
         }
       } finally {
         if (seq === requestSeq.current) {

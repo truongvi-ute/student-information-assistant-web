@@ -37,6 +37,8 @@ export function useLogin(options?: UseLoginOptions) {
   const [password, setPassword] = useState("");
   const [rememberMe, setRememberMe] = useState(true);
   const [isLoading, setIsLoading] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
+  const fieldErrors = validateLoginForm(email, password);
   const [errorMessage, setErrorMessage] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
   const [needsVerification, setNeedsVerification] = useState(false);
@@ -63,11 +65,8 @@ export function useLogin(options?: UseLoginOptions) {
     setSuccessMessage("");
     setNeedsVerification(false);
 
-    const validationError = validateLoginForm(email, password);
-    if (validationError) {
-      setErrorMessage(validationError);
-      return;
-    }
+    setSubmitted(true);
+    if (fieldErrors.email || fieldErrors.password) return;
 
     let redirectScheduled = false;
 
@@ -99,9 +98,7 @@ export function useLogin(options?: UseLoginOptions) {
           ? router.query.redirect
           : getDefaultHomeByRole(resolvedRole);
 
-      setSuccessMessage(
-        response.message || "Đăng nhập thành công! Đang chuyển hướng..."
-      );
+      setSuccessMessage("Đăng nhập thành công! Đang chuyển hướng...");
 
       options?.onLoginSuccess?.();
       redirectTimer.current = setTimeout(() => {
@@ -116,13 +113,9 @@ export function useLogin(options?: UseLoginOptions) {
             undefined,
             redirectTarget
           );
-        } catch (error) {
+        } catch {
           setSuccessMessage("");
-          setErrorMessage(
-            error instanceof Error
-              ? error.message
-              : "Không thể hoàn tất đăng nhập."
-          );
+          setErrorMessage("Không thể hoàn tất đăng nhập. Vui lòng thử lại.");
           setIsLoading(false);
         }
       }, 1000);
@@ -130,8 +123,6 @@ export function useLogin(options?: UseLoginOptions) {
       redirectScheduled = true;
     } catch (err: unknown) {
       if (err instanceof ApiClientError) {
-        setErrorMessage(err.message);
-
         const isUnverified =
           err.error?.code === "ACCOUNT_NOT_VERIFIED" ||
           err.error?.code === "EMAIL_NOT_VERIFIED" ||
@@ -141,11 +132,23 @@ export function useLogin(options?: UseLoginOptions) {
 
         if (isUnverified) {
           setNeedsVerification(true);
+          setErrorMessage("Vui lòng xác thực email trước khi đăng nhập.");
+        } else if (err.status === 401) {
+          setErrorMessage("Email hoặc mật khẩu không đúng. Vui lòng thử lại.");
+        } else if (err.status === 403 && err.message === "Account is blocked.") {
+          setErrorMessage("Tài khoản đã bị khóa. Vui lòng liên hệ quản trị viên.");
+        } else if (err.status === 429) {
+          const seconds = err.details;
+          setErrorMessage(typeof seconds === "number" && seconds > 0
+            ? `Bạn đã thử đăng nhập quá nhiều lần. Vui lòng thử lại sau ${seconds} giây.`
+            : "Bạn đã thử đăng nhập quá nhiều lần. Vui lòng thử lại sau.");
+        } else if (err.status === 0) {
+          setErrorMessage("Không thể kết nối đến máy chủ. Vui lòng kiểm tra kết nối mạng.");
+        } else {
+          setErrorMessage("Chưa thể đăng nhập. Vui lòng thử lại sau.");
         }
-      } else if (err instanceof Error) {
-        setErrorMessage(err.message);
       } else {
-        setErrorMessage("Đăng nhập không thành công. Vui lòng kiểm tra lại thông tin.");
+        setErrorMessage("Không thể hoàn tất đăng nhập. Vui lòng thử lại.");
       }
     } finally {
       if (!redirectScheduled) {
@@ -163,6 +166,7 @@ export function useLogin(options?: UseLoginOptions) {
     setRememberMe,
     isLoading,
     errorMessage,
+    fieldErrors: submitted ? fieldErrors : null,
     clearError,
     successMessage,
     needsVerification,

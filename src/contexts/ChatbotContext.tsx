@@ -101,8 +101,8 @@ function mapApiConversation(conv: AiConversationResponse): ChatbotConversation {
 }
 
 function getErrorMessage(error: unknown, fallback: string): string {
-  if (error instanceof Error && error.message.trim()) {
-    return error.message;
+  if (error instanceof ApiClientError && error.status === 0) {
+    return "Không thể kết nối đến máy chủ. Vui lòng kiểm tra kết nối mạng và thử lại.";
   }
   return fallback;
 }
@@ -587,7 +587,7 @@ function ChatbotProviderInner({
           } else {
             setSendError(error instanceof ApiClientError && error.status === 409
               ? "Phiên hỏi đáp vừa thay đổi hoặc đang xử lý câu hỏi khác. Vui lòng thử lại."
-              : getErrorMessage(error, "Không thể nhận phản hồi từ trợ lý AI. Vui lòng thử lại."));
+              : getErrorMessage(error, "Chatbot chưa thể trả lời. Vui lòng thử lại."));
           }
         } finally {
           setIsSending(false);
@@ -660,7 +660,7 @@ function ChatbotProviderInner({
             setSelectedCitationMessageId(aiMsg.id);
           }
         } catch (askError: unknown) {
-          const error = getErrorMessage(askError, "Không thể nhận phản hồi từ trợ lý AI. Vui lòng thử lại.");
+          const error = getErrorMessage(askError, "Chatbot chưa thể trả lời. Vui lòng thử lại.");
           if (!activeId) {
             setNewConversationDraft({ text: content, conversation: target, error });
             return;

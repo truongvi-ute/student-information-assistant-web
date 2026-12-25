@@ -278,7 +278,7 @@ test("Ca A failure: Reconnect refresh failure clears stale confirmed history, ex
   shouldFail = true;
   await harness.coordinator.refreshHistory(STUDENT_ID, { mode: "reconnect" });
 
-  assert.equal(harness.getState().historyErrorState?.message, "Network down");
+  assert.equal(harness.getState().historyErrorState?.message, "Không thể đồng bộ lại lịch sử tin nhắn sau khi kết nối lại.");
   assert.equal(harness.getState().hasNext, false);
   assert.equal(harness.getMessages().length, 1);
   assert.equal(harness.getMessages()[0].clientMessageId, "local-fail-1");
@@ -767,7 +767,7 @@ test("Failed page-0 resync after hide/recall blocks loadOlder until retry page 0
   // Page-0 resync failed: error must show and loadOlder MUST stay blocked
   assert.equal(
     harness.getState().historyErrorState?.message,
-    "Temporary network error during page-0 resync",
+    "Không thể tải lịch sử tin nhắn.",
   );
   assert.equal(harness.getState().hasNext, false);
 

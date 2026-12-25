@@ -148,7 +148,9 @@ test("Phân luồng sự kiện tư vấn và báo lỗi khi nhận JSON hỏng"
     receive({ body: "{" });
     receive({ body: JSON.stringify({ conversationId: queue }) });
     assert.equal(handlers[name].mock.callCount(), 1);
-    assert.deepEqual(handlers[name].mock.calls[0].arguments[0], { conversationId: queue });
+    assert.deepEqual(handlers[name].mock.calls[0].arguments[0], queue === "errors"
+      ? { conversationId: queue, message: "Không thể gửi tin nhắn. Vui lòng thử lại." }
+      : { conversationId: queue });
   }
   assert.equal(handlers.onError.mock.callCount(), 5);
 });

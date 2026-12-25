@@ -37,6 +37,7 @@ export const LoginCard: React.FC<LoginCardProps> = ({
     setRememberMe,
     isLoading,
     errorMessage,
+    fieldErrors,
     clearError,
     successMessage,
     needsVerification,
@@ -66,6 +67,7 @@ export const LoginCard: React.FC<LoginCardProps> = ({
             label="Email tài khoản"
             type="email"
             value={email}
+            error={fieldErrors?.email}
             onChange={(event) => {
               setEmail(event.target.value);
               clearError();
@@ -80,6 +82,7 @@ export const LoginCard: React.FC<LoginCardProps> = ({
             id="login-password"
             label="Mật khẩu"
             value={password}
+            error={fieldErrors?.password}
             onChange={(event) => {
               setPassword(event.target.value);
               clearError();

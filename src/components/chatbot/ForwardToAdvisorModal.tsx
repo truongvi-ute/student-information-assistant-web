@@ -86,9 +86,9 @@ export function ForwardToAdvisorModal({
         setLoadError(null);
         setIsLoading(false);
       })
-      .catch((err: unknown) => {
+      .catch(() => {
         if (cancelled) return;
-        setLoadError(err instanceof Error ? err.message : "Không tải được danh sách cố vấn");
+        setLoadError("Chưa tải được danh sách tư vấn viên.");
         setIsLoading(false);
       });
 
