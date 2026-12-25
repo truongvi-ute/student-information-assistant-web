@@ -52,7 +52,7 @@ export const LoginCard: React.FC<LoginCardProps> = ({
           Đăng nhập tài khoản
         </h2>
         <p className="mt-1.5 text-sm leading-5 text-[var(--ink-600)]">
-          Chào mừng bạn quay lại UTEChatBot.
+          Chào mừng bạn quay lại SIA.
         </p>
       </div>
 

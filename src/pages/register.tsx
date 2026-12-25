@@ -18,10 +18,10 @@ export default function RegisterPage() {
   return (
     <>
       <Head>
-        <title>Tạo tài khoản | UTEChatBot HCMUTE</title>
+        <title>Tạo tài khoản | SIA HCMUTE</title>
         <meta
           name="description"
-          content="Đăng ký tài khoản UTEChatBot HCMUTE — Nền tảng hỗ trợ tra cứu thông tin và giải đáp thắc mắc."
+          content="Đăng ký tài khoản SIA HCMUTE — Nền tảng hỗ trợ tra cứu thông tin và giải đáp thắc mắc."
           key="description"
         />
       </Head>

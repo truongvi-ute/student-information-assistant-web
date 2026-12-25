@@ -21,11 +21,11 @@ export default function LoginPage() {
     <>
       <Head>
         <title>
-          Đăng nhập tài khoản | UTEChatBot HCMUTE
+          Đăng nhập tài khoản | SIA HCMUTE
         </title>
         <meta
           name="description"
-          content="Đăng nhập tài khoản UTEChatBot HCMUTE để truy cập nền tảng trợ lý học tập và kết nối cố vấn."
+          content="Đăng nhập tài khoản SIA HCMUTE để truy cập nền tảng trợ lý học tập và kết nối cố vấn."
           key="description"
         />
       </Head>

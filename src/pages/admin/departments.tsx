@@ -5,7 +5,7 @@ export default function AdminDepartmentsPage() {
   return (
     <>
       <Head>
-        <title>Quản lý danh mục đào tạo | UTEChatBot HCMUTE</title>
+        <title>Quản lý danh mục đào tạo | SIA HCMUTE</title>
         <meta
           name="description"
           content="Quản lý danh mục Ngành học, Hệ đào tạo, Khóa đào tạo và Phòng ban Tư vấn viên."

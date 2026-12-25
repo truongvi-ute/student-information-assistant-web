@@ -21,10 +21,10 @@ export default function ChangePasswordPage() {
   return (
     <>
       <Head>
-        <title>Đổi mật khẩu | UTEChatBot HCMUTE</title>
+        <title>Đổi mật khẩu | SIA HCMUTE</title>
         <meta
           name="description"
-          content="Đổi mật khẩu bảo mật cho tài khoản UTEChatBot HCMUTE."
+          content="Đổi mật khẩu bảo mật cho tài khoản SIA HCMUTE."
         />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
       </Head>
