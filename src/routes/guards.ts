@@ -124,6 +124,11 @@ export function getSafePostLoginRedirect(path: string, role?: string | null): st
     return defaultHome;
   }
 
+  // Không chuyển hướng sau đăng nhập tới trang mà vai trò không có quyền truy cập.
+  if (determineRedirect(target, true, role, false) !== null) {
+    return defaultHome;
+  }
+
   return target;
 }
 
@@ -172,6 +177,23 @@ export function determineRedirect(
 
     // ADMIN không sử dụng giao diện Tư vấn trực tiếp (/chat)
     if (normalizedRole === "ADMIN" && matchPath(pathname, ROUTES.PORTAL.CHAT)) {
+      return getDefaultHomeByRole(normalizedRole);
+    }
+
+    // ADMIN và ADVISOR không sử dụng Chatbot AI (/chatbot)
+    if (
+      (normalizedRole === "ADMIN" || normalizedRole === "ADVISOR") &&
+      matchPath(pathname, ROUTES.PUBLIC.CHATBOT)
+    ) {
+      return getDefaultHomeByRole(normalizedRole);
+    }
+
+    // Điều hướng gốc /admin và /advisor về trang làm việc chính thay vì 404
+    if (normalizedRole === "ADMIN" && normalizePathname(pathname) === ROUTES.ADMIN.ROOT) {
+      return ROUTES.ADMIN.DOCUMENTS;
+    }
+
+    if (normalizedRole === "ADVISOR" && normalizePathname(pathname) === ROUTES.ADVISOR.ROOT) {
       return getDefaultHomeByRole(normalizedRole);
     }
   }

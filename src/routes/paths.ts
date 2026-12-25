@@ -31,12 +31,8 @@ export const ROUTES = {
 
   // Các trang dành cho người dùng đã đăng nhập (Chung)
   PORTAL: {
-    DASHBOARD: "/dashboard",
     CHAT: "/chat",
-    TRAINING: "/training",
-    SCHEDULE: "/schedule",
     PROFILE: "/profile",
-    NOTIFICATIONS: "/notifications",
   },
 
   // Phân hệ Quản trị viên (Admin)

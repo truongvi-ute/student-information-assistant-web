@@ -5,7 +5,9 @@ import {
   determineRedirect,
   getSafePostLoginRedirect,
   getRouteConfig,
+  matchPath,
 } from "./guards";
+import { ROUTES } from "./paths";
 
 interface RouteGuardProps {
   children: ReactNode;
@@ -34,6 +36,7 @@ export function RouteGuard({
   const routeConfig = getRouteConfig(router.pathname);
   const isPublic = routeConfig?.access === "public";
   const isAuthOnly = routeConfig?.access === "auth-only";
+  const isChatbotRoute = matchPath(router.pathname, ROUTES.PUBLIC.CHATBOT);
   const mustChangePassword = Boolean(isAuthenticated && user?.mustChangePassword);
   let redirectTarget: string | null = null;
 
@@ -45,7 +48,7 @@ export function RouteGuard({
         user?.role,
         true
       );
-    } else if (!isPublic) {
+    } else if (!isPublic || (isChatbotRoute && isAuthenticated)) {
       if (isAuthenticated && isAuthOnly && postLoginRedirect) {
         redirectTarget = getSafePostLoginRedirect(postLoginRedirect, user?.role);
       } else {
@@ -97,8 +100,8 @@ export function RouteGuard({
     clearPostLoginRedirect,
   ]);
 
-  // Trang công khai không cần chờ xác thực (trừ khi tài khoản đang bắt buộc đổi mật khẩu).
-  if (isPublic && !mustChangePassword) {
+  // Trang công khai không cần chờ xác thực (trừ khi tài khoản đang bắt buộc đổi mật khẩu hoặc bị chuyển hướng theo vai trò).
+  if (isPublic && !mustChangePassword && !redirectTarget) {
     return <>{children}</>;
   }
 
