@@ -22,11 +22,11 @@ export function formatFileSizeCompact(bytes?: number | null): string {
   if (typeof bytes !== "number" || !Number.isFinite(bytes) || bytes < 0) {
     return "—";
   }
-  if (bytes < 1024) return `${bytes} B`;
-  const kb = bytes / 1024;
+  if (bytes < 1000) return `${bytes} B`;
+  const kb = bytes / 1000;
   if (kb < 10) return `${kb.toFixed(1)} KB`;
-  if (kb < 1024) return `${Math.round(kb)} KB`;
-  const mb = kb / 1024;
+  if (kb < 1000) return `${Math.round(kb)} KB`;
+  const mb = kb / 1000;
   return `${mb.toFixed(mb >= 10 ? 1 : 2)} MB`;
 }
 

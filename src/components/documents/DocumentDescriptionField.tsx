@@ -10,16 +10,17 @@ interface DocumentDescriptionFieldProps {
   id: string;
   value: string;
   disabled: boolean;
+  showError?: boolean;
   onChange: (value: string) => void;
   rows: number;
 }
 
 export function DocumentDescriptionField({
-  id, value, disabled, onChange, rows,
+  id, value, disabled, showError, onChange, rows,
 }: DocumentDescriptionFieldProps) {
   const [touched, setTouched] = useState(false);
   const length = Array.from(normalizeDocumentDescription(value)).length;
-  const error = touched || value ? validateDocumentDescription(value) : null;
+  const error = showError || touched || value ? validateDocumentDescription(value) : null;
 
   return (
     <div>

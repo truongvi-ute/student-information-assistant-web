@@ -1,3 +1,5 @@
+import { MAX_DOCUMENT_SIZE_MB } from "@/validations/document.validation";
+
 export interface HomeCitationSample {
   id: string;
   tabLabel: string;
@@ -178,7 +180,7 @@ export const WORKFLOW_STAGES: WorkflowStageItem[] = [
       "Tài liệu mới phải qua xét duyệt trước khi AI sử dụng; tài liệu ngừng dùng được tách riêng.",
     detailHeadline: "Kiểm soát chặt nguồn dữ liệu của AI",
     detailDescription:
-      "Tư vấn viên tải tệp PDF/DOCX (tối đa 20 MiB) gửi duyệt; Quản trị viên xét duyệt thêm mới hoặc ngừng sử dụng tài liệu.",
+      `Tư vấn viên tải tệp PDF/DOCX (tối đa ${MAX_DOCUMENT_SIZE_MB} MB) gửi duyệt; Quản trị viên xét duyệt thêm mới hoặc ngừng sử dụng tài liệu.`,
     stageNodes: [
       { code: "Bước 1", label: "Bản nháp chờ gửi duyệt", tone: "slate" },
       { code: "Bước 2", label: "Đang trích xuất & xử lý nội dung", tone: "cobalt" },
@@ -198,7 +200,7 @@ export const LIFECYCLE_DEMO_STATES: LifecycleDemoState[] = [
     ragLive: false,
     tone: "slate",
     advisorRole:
-      "Tải PDF/DOCX (tối đa 20 MiB); được sửa hoặc xóa bản nháp của mình khi chưa có yêu cầu chờ duyệt.",
+      `Tải PDF/DOCX (tối đa ${MAX_DOCUMENT_SIZE_MB} MB); được sửa hoặc xóa bản nháp của mình khi chưa có yêu cầu chờ duyệt.`,
     adminRole: "Xem tệp chờ duyệt; xét duyệt thêm mới hoặc từ chối kèm lý do.",
     aiEffect: "Chưa được đưa vào kho tra cứu; AI chưa dùng để trả lời.",
   },

@@ -80,6 +80,102 @@ test("Phản hồi cũ không làm mất bản nháp mới, thông báo ngừng 
   assert.equal(await send.count(), 0);
 });
 
+test("Tải tài liệu chỉ báo thiếu mô tả một lần, kể cả sau khi rời ô nhập", async (t) => {
+  const page = await openSession(t);
+  await page.goto(workspace);
+  await page.getByRole("button", { name: "Tải tài liệu lên" }).click();
+  const dialog = page.getByRole("dialog");
+  const description = dialog.locator("textarea");
+  const save = dialog.getByRole("button", { name: "Lưu nháp" });
+  const error = dialog.getByText("Vui lòng nhập mô tả tài liệu.", { exact: true });
+
+  await save.click();
+  assert.equal(await error.count(), 1);
+  assert.equal(await description.getAttribute("aria-invalid"), "true");
+  await description.focus();
+  await save.click();
+  assert.equal(await error.count(), 1);
+  await description.fill(draft.description);
+  assert.equal(await error.count(), 0);
+});
+
+test("Chặn DOCX kéo thả vượt 50 MB một byte, cho chọn lại PDF đúng giới hạn", async (t) => {
+  const page = await openSession(t);
+  let uploads = 0;
+  await page.route("**/api/documents", (route) => {
+    if (route.request().method() === "POST") uploads++;
+    return route.fulfill({ json: [] });
+  });
+  await page.goto(workspace);
+  await page.getByRole("button", { name: "Tải tài liệu lên" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.locator("#upload-doc-title").fill(draft.title);
+  await dialog.locator("textarea").fill(draft.description);
+  const drop = dialog.getByRole("button", { name: /Chọn hoặc kéo thả/ });
+  await drop.evaluate((element) => {
+    const dataTransfer = new DataTransfer();
+    dataTransfer.items.add(new File([new Uint8Array(50_000_001)], "hoc-vu.docx"));
+    element.dispatchEvent(new DragEvent("drop", { bubbles: true, dataTransfer }));
+  });
+  const error = dialog.getByRole("alert");
+  assert.equal(await error.textContent(), "Dung lượng tệp không được vượt quá 50 MB.");
+  await dialog.getByRole("button", { name: "Lưu nháp" }).click();
+  assert.equal(await error.textContent(), "Dung lượng tệp không được vượt quá 50 MB.");
+  assert.equal(uploads, 0);
+
+  await dialog.locator('input[type="file"]').evaluate((input) => {
+    const files = new DataTransfer();
+    files.items.add(new File([new Uint8Array(50_000_000)], "hoc-vu.pdf", { type: "application/pdf" }));
+    input.files = files.files;
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await dialog.getByText("PDF · 50.0 MB", { exact: true }).waitFor();
+  assert.equal(await error.count(), 0);
+});
+
+for (const [status, json, message] of [
+  [400, { message: "Only valid PDF and DOCX files are allowed" }, "Tệp không đúng định dạng PDF hoặc DOCX"],
+  [409, { code: "DOCUMENT_DUPLICATE", message: "Duplicate" }, "trùng nội dung"],
+  [413, { message: "Document size must not exceed 50 MB." }, "Dung lượng tệp không được vượt quá 50 MB."],
+]) {
+  test(`Lỗi ${status} tại trường tệp giữ thông tin nháp khi chọn lại tệp`, async (t) => {
+    const page = await openSession(t, 375);
+    let uploads = 0;
+    await page.route("**/api/documents", (route) => {
+      if (route.request().method() !== "POST") return route.fulfill({ json: [] });
+      uploads++;
+      return route.fulfill({ status, json });
+    });
+    await page.goto(workspace);
+    await page.getByRole("button", { name: "Tải tài liệu lên" }).click();
+    const dialog = page.getByRole("dialog");
+    const input = dialog.locator('input[type="file"]');
+    const file = { name: draft.originalFilename, mimeType: draft.mimeType, buffer: Buffer.from("%PDF-1.4") };
+    const save = dialog.getByRole("button", { name: "Lưu nháp" });
+    await input.setInputFiles(file);
+    await dialog.locator("textarea").fill(draft.description);
+    await dialog.getByRole("checkbox").uncheck();
+    const title = dialog.locator("#upload-doc-title");
+    await title.fill("Tên đã nhập");
+    await save.click();
+    const error = dialog.getByRole("alert").filter({ hasText: message });
+    await error.waitFor();
+    assert.equal(await input.inputValue(), "");
+    assert.equal(await title.inputValue(), "Tên đã nhập");
+    assert.equal(await dialog.locator("textarea").inputValue(), draft.description);
+    await title.fill("Tên mới");
+    await dialog.locator("textarea").fill("Mô tả mới");
+    await save.click();
+    assert.ok(await error.isVisible());
+    assert.equal(uploads, 1);
+    await input.setInputFiles(file);
+    assert.equal(await error.count(), 0);
+    assert.equal(await title.inputValue(), "Tên mới");
+    assert.equal(await dialog.locator("textarea").inputValue(), "Mô tả mới");
+    assert.equal(await dialog.getByRole("checkbox").isChecked(), false);
+  });
+}
+
 test("Thư mục trên điện thoại giữ focus khi gõ và khi chuyển bằng Tab", async (t) => {
   const page = await openSession(t, 375);
   await page.route("**/api/documents", (r) => r.fulfill({ json: [draft] }));
@@ -129,7 +225,8 @@ test("Mở lại kho lấy tài liệu mới, chỉ duyệt PDF sau khi xác nh�
   const pdf = await source.pdf();
   await source.close();
 
-  await page.route("**/api/documents", (r) => r.fulfill({ json: [draft] }));
+  const document = { ...draft, sizeBytes: 50_000_000 };
+  await page.route("**/api/documents", (r) => r.fulfill({ json: [document] }));
   await page.route("**/api/document-requests/pending", (r) => r.fulfill({ json: [req] }));
   await page.route("**/api/document-requests/req-1/file", (r) =>
     r.fulfill({ contentType: "application/pdf", body: pdf }));
@@ -139,6 +236,7 @@ test("Mở lại kho lấy tài liệu mới, chỉ duyệt PDF sau khi xác nh�
   await review.click();
 
   const dialog = page.getByRole("dialog");
+  await dialog.getByText("50.0 MB", { exact: true }).waitFor();
   const confirm = dialog.getByRole("checkbox", { name: /đã kiểm tra nội dung tệp PDF/ });
   const approve = dialog.getByRole("button", { name: "Phê duyệt", exact: true });
   await dialog.locator('input[type="checkbox"]:visible:enabled').waitFor();
@@ -168,7 +266,7 @@ test("Mở lại kho lấy tài liệu mới, chỉ duyệt PDF sau khi xác nh�
     };
   });
   await dialog.locator('[data-page-number="12"]').scrollIntoViewIfNeeded();
-  await dialog.getByText("Lỗi hiển thị trang 12").waitFor();
+  await dialog.getByText("Không thể hiển thị trang PDF.").waitFor();
   assert.ok(await approve.isDisabled());
   assert.equal(await confirm.isChecked(), false);
   await dialog.getByRole("button", { name: /Thử lại|Tải lại/ }).click();
