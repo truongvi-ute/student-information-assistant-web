@@ -194,11 +194,13 @@ test("formatDateVi luôn chuẩn dd/mm/yyyy hai chữ số", () => {
 });
 
 test("formatFileSizeCompact làm tròn KB >= 10 KB và giữ định dạng MB rõ ràng", () => {
-  assert.equal(formatFileSizeCompact(512000), "500 KB");
-  assert.equal(formatFileSizeCompact(920473), "899 KB");
-  assert.equal(formatFileSizeCompact(284672), "278 KB");
-  assert.equal(formatFileSizeCompact(1478656), "1.41 MB");
-  assert.equal(formatFileSizeCompact(5120), "5.0 KB");
+  assert.equal(formatFileSizeCompact(50_000_000), "50.0 MB");
+  assert.equal(formatFileSizeCompact(1_000_000), "1.00 MB");
+  assert.equal(formatFileSizeCompact(512000), "512 KB");
+  assert.equal(formatFileSizeCompact(920473), "920 KB");
+  assert.equal(formatFileSizeCompact(284672), "285 KB");
+  assert.equal(formatFileSizeCompact(1478656), "1.48 MB");
+  assert.equal(formatFileSizeCompact(5120), "5.1 KB");
 });
 
 test("formatDistinguishingFilename giữ lại phần đuôi phân biệt khi tên tệp dài", () => {
