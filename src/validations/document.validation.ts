@@ -1,4 +1,6 @@
-export const MAX_DOCUMENT_SIZE_BYTES = 20 * 1024 * 1024; 
+export const MAX_DOCUMENT_SIZE_MB = 50;
+export const MAX_DOCUMENT_SIZE_BYTES = MAX_DOCUMENT_SIZE_MB * 1_000_000;
+export const DOCUMENT_SIZE_ERROR = `Dung lượng tệp không được vượt quá ${MAX_DOCUMENT_SIZE_MB} MB.`;
 export const ALLOWED_DOCUMENT_EXTENSIONS = [".pdf", ".docx"] as const;
 export const MAX_DOCUMENT_DESCRIPTION_LENGTH = 2000;
 export const ALLOWED_DOCUMENT_MIME_TYPES = [
@@ -28,13 +30,9 @@ export function validateDocumentDescription(value?: string | null): string | nul
   return null;
 }
 
-export function validateDocumentUploadForm(
-  file: File | null,
-  title: string,
-  description: string
-): string | null {
+export function validateDocumentFile(file: File | null): string | null {
   if (!file) {
-    return "Vui lòng chọn tệp tài liệu (.pdf hoặc .docx) để tải lên.";
+    return "Vui lòng chọn tệp PDF hoặc DOCX để tải lên.";
   }
 
   if (file.size <= 0) {
@@ -42,7 +40,7 @@ export function validateDocumentUploadForm(
   }
 
   if (file.size > MAX_DOCUMENT_SIZE_BYTES) {
-    return "Kích thước tệp tài liệu không được vượt quá 20 MB (QĐ09).";
+    return DOCUMENT_SIZE_ERROR;
   }
 
   const fileName = file.name.trim();
@@ -55,26 +53,37 @@ export function validateDocumentUploadForm(
     lowerName.endsWith(ext)
   );
   if (!hasValidExt) {
-    return "Hệ thống chỉ chấp nhận định dạng tệp PDF (.pdf) hoặc Word (.docx) theo QĐ09.";
+    return "Hệ thống chỉ hỗ trợ định dạng PDF (.pdf) hoặc Word (.docx).";
   }
 
+  return null;
+}
+
+export function validateDocumentUploadForm(
+  file: File | null,
+  title: string,
+  description: string
+) {
   const cleanTitle = title.trim();
+  let titleError: string | null = null;
   if (!cleanTitle) {
-    return "Vui lòng nhập tiêu đề chính thức của tài liệu.";
+    titleError = "Vui lòng nhập tên tài liệu.";
+  } else if (cleanTitle.length > 255) {
+    titleError = "Tên tài liệu không được vượt quá 255 ký tự.";
   }
 
-  if (cleanTitle.length > 255) {
-    return "Tiêu đề tài liệu không được vượt quá 255 ký tự.";
-  }
-
-  return validateDocumentDescription(description);
+  return {
+    file: validateDocumentFile(file),
+    title: titleError,
+    description: validateDocumentDescription(description),
+  };
 }
 
 export function formatFileSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  const kb = bytes / 1024;
-  if (kb < 1024) return `${kb.toFixed(1)} KB`;
-  const mb = kb / 1024;
+  if (bytes < 1000) return `${bytes} B`;
+  const kb = bytes / 1000;
+  if (kb < 1000) return `${kb.toFixed(1)} KB`;
+  const mb = kb / 1000;
   return `${mb.toFixed(2)} MB`;
 }
 
