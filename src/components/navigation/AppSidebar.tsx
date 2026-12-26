@@ -11,7 +11,7 @@ import { AvatarDialog } from "./AvatarDialog";
 import { ROUTES } from "@/routes";
 import { authStorage } from "@/utils/auth-storage";
 import type { UserProfile } from "@/types/auth";
-import { UteChatbotLogo } from "@/components/brand/UteChatbotLogo";
+import { HcmuteEmblem, SiaLogo } from "@/components/brand/SiaLogo";
 import { AppNavigation } from "./AppNavigation";
 import { getNavItemsByRole } from "./navigation.config";
 
@@ -52,7 +52,7 @@ export function AppSidebar({
   }, [avatarNotice]);
 
   const [avatarOwner, setAvatarOwner] = useState<string>();
-  const { applyProfile } = useAuth();
+  const { applyProfile, isLoading: isAuthLoading } = useAuth();
   const { pathname } = useRouter();
   const accountId = currentUser?.id ? String(currentUser.id) : undefined;
   const avatar = useAvatar(accountId);
@@ -111,22 +111,14 @@ export function AppSidebar({
             <Link
               href={ROUTES.PUBLIC.HOME}
               onClick={onNavigate}
-              aria-label="UTEChatBot - Phòng Đào tạo HCMUTE"
+              aria-label="SIA - Trợ lý sinh viên HCMUTE"
               className="flex min-w-0 flex-1 items-center gap-2.5 rounded-[var(--radius-sm)] py-0.5 outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
             >
-              <span className="relative h-9 w-9 shrink-0 overflow-hidden rounded-full bg-white ring-1 ring-[var(--border-card-flat)]">
-                <Image
-                  src="/assets/images/hcmute-logo.png"
-                  alt="Logo HCMUTE"
-                  width={52}
-                  height={52}
-                  className="absolute -top-[1px] left-1/2 h-[136%] w-[136%] max-w-none -translate-x-1/2 object-cover object-top"
-                />
-              </span>
-              <span className="flex min-w-0 flex-col pt-1.5">
-                <UteChatbotLogo tone="light" size="sm" />
-                <span className="mt-0.5 truncate text-[10.5px] font-normal leading-tight text-[var(--ink-subtle)]">
-                  Phòng Đào tạo · HCMUTE
+              <HcmuteEmblem tone="light" size="md" />
+              <span className="flex min-w-0 flex-col pt-2">
+                <SiaLogo tone="light" size="md" />
+                <span className="mt-0.5 truncate text-[11px] font-medium leading-[1.35] text-[var(--ink-subtle)]">
+                  Trợ lý sinh viên
                 </span>
               </span>
             </Link>
@@ -146,7 +138,7 @@ export function AppSidebar({
           <button
             type="button"
             onClick={onToggleCollapse}
-            title="HCMUTE · Mở rộng thanh điều hướng"
+            title="SIA HCMUTE · Mở rộng thanh điều hướng"
             aria-label="Mở rộng thanh điều hướng"
             className="group relative flex h-9 w-9 items-center justify-center overflow-hidden rounded-full bg-white ring-1 ring-[var(--border-card-flat)] transition-shadow duration-150 hover:ring-2 hover:ring-[var(--cobalt-start)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] cursor-pointer"
           >
@@ -168,19 +160,28 @@ export function AppSidebar({
       </div>
 
       <div className={`flex min-h-0 flex-1 flex-col overflow-y-auto ${isDocuments ? "doc-thin-scrollbar" : ""}`}>
-        <AppNavigation
-          items={navItems}
-          isCollapsed={isCollapsed}
-          isConsultationDockOpen={isConsultationDockOpen}
-          onConsultationClick={onConsultationClick}
-          onChatbotClick={onChatbotClick}
-          onItemClick={onNavigate}
-          variant={variant}
-        />
+        {isAuthLoading && !currentUser ? (
+          <div className="space-y-2 p-3" aria-hidden="true">
+            <div className="h-9 rounded-[var(--radius-md)] bg-[#E7EFFB]/60" />
+            <div className="h-9 rounded-[var(--radius-md)] bg-[#E7EFFB]/45" />
+          </div>
+        ) : (
+          <AppNavigation
+            items={navItems}
+            isCollapsed={isCollapsed}
+            isConsultationDockOpen={isConsultationDockOpen}
+            onConsultationClick={onConsultationClick}
+            onChatbotClick={onChatbotClick}
+            onItemClick={onNavigate}
+            variant={variant}
+          />
+        )}
         {children}
       </div>
 
-      {currentUser ? (
+      {isAuthLoading && !currentUser ? (
+        <div className="m-2 h-10 shrink-0 rounded-[var(--radius-sm)] bg-[#E7EFFB]/60" aria-hidden="true" />
+      ) : currentUser ? (
         <div
           ref={menuRef}
           className={`relative shrink-0 border-t p-2 ${

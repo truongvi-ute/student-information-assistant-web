@@ -10,7 +10,7 @@ interface BotAvatarProps {
 }
 
 /**
- * Geometric square-rounded monogram avatar for UTEChatBot.
+ * Geometric square-rounded monogram avatar for SIA.
  * Uses unique SVG gradient IDs via `useId` so multiple inline instances never collide.
  */
 export function BotAvatar({
@@ -21,7 +21,7 @@ export function BotAvatar({
   className,
 }: BotAvatarProps) {
   const uid = useId().replace(/:/g, "");
-  const gradId = `ute-bot-g-${uid}`;
+  const gradId = `sia-bot-g-${uid}`;
   const isCompact = size < 32;
 
   return (
@@ -31,7 +31,7 @@ export function BotAvatar({
       width={size}
       height={size}
       role={decorative ? undefined : "img"}
-      aria-label={decorative ? undefined : "UTEChatBot"}
+      aria-label={decorative ? undefined : "SIA"}
       aria-hidden={decorative ? "true" : undefined}
       className={cn("shrink-0 select-none", className)}
     >
@@ -45,14 +45,15 @@ export function BotAvatar({
       {isCompact ? (
         <>
           <path
-            d="M23 21v12a9 9 0 0 0 18 0V21"
+            d="M40.5 23 C40 18.2, 23.5 18.2, 23.5 24.8 C23.5 31.2, 40.5 31, 40.5 38.8 C40.5 45.6, 23.5 45.6, 23 40.2"
             fill="none"
             stroke="#fff"
             strokeWidth="7"
             strokeLinecap="round"
+            strokeLinejoin="round"
           />
           <circle
-            cx="47"
+            cx="48"
             cy="16"
             r="5.5"
             fill="#F59E0B"
@@ -72,11 +73,12 @@ export function BotAvatar({
             strokeWidth="2"
           />
           <path
-            d="M24 22v11a8 8 0 0 0 16 0V22"
+            d="M39.5 24.2 C39 19.8, 24.8 19.8, 24.8 25.6 C24.8 31.2, 39.2 31, 39.2 37.8 C39.2 43.8, 24.8 43.8, 24.4 39.2"
             fill="none"
             stroke="#fff"
-            strokeWidth="6"
+            strokeWidth="5.8"
             strokeLinecap="round"
+            strokeLinejoin="round"
           />
           <g className={thinking ? "bot-avatar-orbit" : undefined}>
             <circle

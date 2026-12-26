@@ -5,8 +5,8 @@ import { OtpCard } from "./OtpCard";
 export const OtpView: React.FC = () => {
   return (
     <AuthLayout
-      title="Xác thực mã OTP | UTEChatBot HCMUTE"
-      description="Nhập mã xác thực OTP gồm 6 chữ số để hoàn tất đăng ký tài khoản UTEChatBot HCMUTE."
+      title="Xác thực mã OTP | SIA HCMUTE"
+      description="Nhập mã xác thực OTP gồm 6 chữ số để hoàn tất đăng ký tài khoản SIA HCMUTE."
       headline="Xác nhận mã OTP để kích hoạt tài khoản."
       subheadline="Xác thực địa chỉ email để hoàn tất đăng ký."
       steps={[

@@ -57,30 +57,30 @@ export interface HomeQuickSuggestion {
 
 export const HOME_QUICK_SUGGESTIONS: HomeQuickSuggestion[] = [
   {
-    label: "Tín chỉ tốt nghiệp CNTT K2023?",
+    label: "CNTT K2023 cần bao nhiêu tín chỉ?",
     query: "Ngành Công nghệ thông tin K2023 cần tích lũy bao nhiêu tín chỉ?",
   },
   {
-    label: "Hạ bậc tốt nghiệp theo QĐ 3116?",
-    query: "Điều kiện hạ bậc tốt nghiệp đại học theo QĐ 3116?",
+    label: "Khi nào bị hạ bậc tốt nghiệp?",
+    query: "Khi nào sinh viên bị hạ bậc xếp loại tốt nghiệp?",
   },
   {
-    label: "Tiếng Anh theo QĐ 3239 thay thế QĐ nào?",
-    query: "Chứng chỉ tiếng Anh theo QĐ 3239 thay thế các quyết định cũ nào?",
+    label: "Chuẩn đầu ra ngoại ngữ mới nhất?",
+    query: "Quy định chuẩn đầu ra ngoại ngữ hiện hành áp dụng thế nào, có thay thế quy định cũ không?",
   },
 ];
 
 export const HOME_HERO_VERIFIED_CITATION = {
   sampleId: "cntt-k2023",
-  label: "Ví dụ trích dẫn · CTĐT CNTT K2023 (Tr. 4)",
+  label: "Xem ví dụ trích dẫn từ văn bản gốc",
   ariaLabel:
-    "Xem minh họa đối chiếu trích dẫn từ CTĐT Công nghệ thông tin K2023 trang 4",
+    "Xem ví dụ minh họa đối chiếu trích dẫn từ văn bản quy chế gốc",
 } as const;
 
 export const HOME_CITATION_SAMPLES: HomeCitationSample[] = [
   {
     id: "cntt-k2023",
-    tabLabel: "CNTT K2023",
+    tabLabel: "Tín chỉ tốt nghiệp",
     question: "Ngành CNTT khóa 2023 cần bao nhiêu tín chỉ để tốt nghiệp?",
     answerSummary:
       "Theo CTĐT chính thức ngành CNTT K2023, sinh viên cần tích lũy tối thiểu 150 tín chỉ (không tính GDTC và GDQP-AN).",
@@ -101,8 +101,8 @@ export const HOME_CITATION_SAMPLES: HomeCitationSample[] = [
   },
   {
     id: "qd-3116",
-    tabLabel: "Quy chế QĐ 3116",
-    question: "Khi nào sinh viên bị hạ bậc xếp loại tốt nghiệp theo QĐ 3116?",
+    tabLabel: "Hạ bậc tốt nghiệp",
+    question: "Khi nào sinh viên bị hạ bậc xếp loại tốt nghiệp?",
     answerSummary:
       "QĐ 3116/QĐ-ĐHSPKT (thay thế QĐ 3811, áp dụng từ K2021) giảm một mức hạng Xuất sắc hoặc Giỏi khi gặp một trong hai trường hợp:",
     answerBullets: [
@@ -120,8 +120,9 @@ export const HOME_CITATION_SAMPLES: HomeCitationSample[] = [
   },
   {
     id: "qd-3239",
-    tabLabel: "Ngoại ngữ QĐ 3239",
-    question: "QĐ 3239 về chuẩn đầu ra ngoại ngữ thay thế những quyết định nào?",
+    tabLabel: "Chuẩn ngoại ngữ",
+    question:
+      "Quy định chuẩn đầu ra ngoại ngữ hiện hành áp dụng thế nào, có thay thế quy định cũ không?",
     answerSummary:
       "QĐ 3239/QĐ-ĐHSPKT (03/09/2025) thống nhất quy định quy đổi và công nhận chứng chỉ ngoại ngữ quốc tế.",
     answerBullets: [
@@ -150,7 +151,7 @@ export const WORKFLOW_STAGES: WorkflowStageItem[] = [
       "Mỗi câu trả lời đều kèm thẻ nguồn tài liệu để mở ngay trình xem PDF/Markdown và kiểm chứng đoạn khớp.",
     stageNodes: [
       { code: "Bước 1", label: "Câu hỏi học vụ tiếng Việt", tone: "slate" },
-      { code: "Bước 2", label: "Truy xuất đoạn khớp Qdrant", tone: "cobalt" },
+      { code: "Bước 2", label: "Tìm đoạn văn bản khớp câu hỏi", tone: "cobalt" },
       { code: "Bước 3", label: "Mở PDF & tô sáng điều khoản", tone: "emerald" },
     ],
     actionLabel: "Mở Chatbot",
@@ -176,14 +177,14 @@ export const WORKFLOW_STAGES: WorkflowStageItem[] = [
     id: "rag-governance",
     title: "Kiểm duyệt kho tài liệu 5 trạng thái",
     summary:
-      "Tài liệu mới phải qua xét duyệt trước khi AI sử dụng; văn bản cũ được tách riêng.",
+      "Tài liệu mới phải qua xét duyệt trước khi AI sử dụng; tài liệu ngừng dùng được tách riêng.",
     detailHeadline: "Kiểm soát chặt nguồn dữ liệu của AI",
     detailDescription:
-      `Tư vấn viên tải tệp PDF hoặc DOCX tối đa ${MAX_DOCUMENT_SIZE_MB} MB và gửi duyệt. Quản trị viên xét duyệt trước khi Chatbot sử dụng tài liệu.`,
+      `Tư vấn viên tải tệp PDF/DOCX (tối đa ${MAX_DOCUMENT_SIZE_MB} MB) gửi duyệt; Quản trị viên xét duyệt thêm mới hoặc ngừng sử dụng tài liệu.`,
     stageNodes: [
-      { code: "DRAFT", label: "Bản nháp chưa nạp AI", tone: "slate" },
-      { code: "PROCESSING", label: "Trích xuất & đánh chỉ mục RAG", tone: "cobalt" },
-      { code: "ACTIVE", label: "Sẵn sàng trích dẫn / ARCHIVED khi hết hạn", tone: "emerald" },
+      { code: "Bước 1", label: "Bản nháp chờ gửi duyệt", tone: "slate" },
+      { code: "Bước 2", label: "Đang trích xuất & xử lý nội dung", tone: "cobalt" },
+      { code: "Bước 3", label: "Đang hoạt động hoặc đã ngừng dùng", tone: "emerald" },
     ],
     actionLabel: "Vào cổng quản lý",
     actionType: "portal",
@@ -198,30 +199,31 @@ export const LIFECYCLE_DEMO_STATES: LifecycleDemoState[] = [
     label: "Bản nháp",
     ragLive: false,
     tone: "slate",
-    advisorRole: `Tải tệp PDF hoặc DOCX tối đa ${MAX_DOCUMENT_SIZE_MB} MB, sửa thông tin, xóa nháp hoặc gửi duyệt.`,
-    adminRole: "Xem tệp chờ duyệt, phê duyệt nạp AI hoặc từ chối kèm lý do.",
-    aiEffect: "Chưa lập chỉ mục; chưa dùng để trả lời.",
+    advisorRole:
+      `Tải PDF/DOCX (tối đa ${MAX_DOCUMENT_SIZE_MB} MB); được sửa hoặc xóa bản nháp của mình khi chưa có yêu cầu chờ duyệt.`,
+    adminRole: "Xem tệp chờ duyệt; xét duyệt thêm mới hoặc từ chối kèm lý do.",
+    aiEffect: "Chưa được đưa vào kho tra cứu; AI chưa dùng để trả lời.",
   },
   {
     id: "draft-processing",
     lifecycle: "DRAFT",
     rag: "PROCESSING",
-    label: "Đang nạp RAG",
+    label: "Đang xử lý",
     ragLive: false,
     tone: "cobalt",
-    advisorRole: "Chỉ theo dõi tiến độ (khóa sửa, xóa và gửi yêu cầu mới).",
-    adminRole: "Theo dõi tiến trình trích xuất văn bản và lập chỉ mục.",
-    aiEffect: "Đang trích xuất nội dung và nạp vector vào Qdrant.",
+    advisorRole: "Chỉ theo dõi tiến độ (tạm khóa sửa, xóa và gửi yêu cầu mới).",
+    adminRole: "Theo dõi tiến trình trích xuất văn bản và chuẩn bị dữ liệu.",
+    aiEffect: "Đang trích xuất nội dung; chưa dùng để trả lời cho đến khi hoàn tất.",
   },
   {
     id: "draft-failed",
     lifecycle: "DRAFT",
     rag: "FAILED",
-    label: "Lỗi RAG",
+    label: "Lỗi xử lý",
     ragLive: false,
     tone: "amber",
-    advisorRole: "Xem trạng thái lỗi (không mở xem/tải tệp đang lỗi).",
-    adminRole: "Kiểm tra lỗi và bấm Xử lý lại để chạy lại quá trình nạp.",
+    advisorRole: "Xem trạng thái lỗi (không mở xem hoặc tải tệp đang lỗi).",
+    adminRole: "Kiểm tra lỗi và bấm Xử lý lại để chạy lại quá trình xử lý.",
     aiEffect: "Tạm dừng do lỗi xử lý; không phục vụ tra cứu AI.",
   },
   {
@@ -231,9 +233,11 @@ export const LIFECYCLE_DEMO_STATES: LifecycleDemoState[] = [
     label: "Đang hoạt động",
     ragLive: true,
     tone: "emerald",
-    advisorRole: "Xem, tải tệp (nếu cho phép), đề nghị cập nhật thông tin hoặc ngừng dùng.",
-    adminRole: "Xem tài liệu, duyệt đề nghị cập nhật hoặc ngừng sử dụng.",
-    aiEffect: "Đang phục vụ tra cứu AI và tô sáng trích dẫn gốc.",
+    advisorRole:
+      "Xem tài liệu, tải xuống khi được phép và gửi yêu cầu ngừng sử dụng.",
+    adminRole: "Xem tài liệu và xét duyệt yêu cầu ngừng sử dụng.",
+    aiEffect:
+      "Đang phục vụ tra cứu AI và tô sáng trích dẫn gốc. Khi cần thay thế nội dung, thực hiện thêm tài liệu mới và ngừng sử dụng tài liệu cũ.",
   },
   {
     id: "archived-disabled",
@@ -244,55 +248,55 @@ export const LIFECYCLE_DEMO_STATES: LifecycleDemoState[] = [
     tone: "muted",
     advisorRole: "Chỉ xem thông tin lịch sử (khóa sửa và tải tệp).",
     adminRole: "Lưu trữ chỉ đọc đối với văn bản hết hiệu lực.",
-    aiEffect: "Đã gỡ khỏi chỉ mục tìm kiếm, vẫn giữ trích dẫn ở hội thoại cũ.",
+    aiEffect: "Đã tách khỏi kho tìm kiếm mới, vẫn giữ trích dẫn ở hội thoại cũ.",
   },
 ];
 
 export const PUBLIC_REGULATIONS: PublicRegulationItem[] = [
   {
     code: "QĐ 3116/QĐ-ĐHSPKT",
-    title: "Quy chế đào tạo trình độ đại học (thay thế QĐ 3811/QĐ-ĐHSPKT)",
-    scope: "Hệ đại học · Áp dụng từ K2021",
+    title: "Quy chế đào tạo trình độ đại học",
+    scope: "Hệ đại học · Áp dụng từ K2021 · Thay thế QĐ 3811/QĐ-ĐHSPKT",
     keywords: ["quy chế", "đào tạo", "cảnh báo", "tốt nghiệp", "hạ bậc", "học lại", "3116", "3811"],
     sampleQuestion:
       "Điều kiện xét hạ bậc tốt nghiệp và cảnh báo kết quả học tập theo QĐ 3116/QĐ-ĐHSPKT quy định như thế nào?",
   },
   {
     code: "QĐ 3239/QĐ-ĐHSPKT",
-    title: "Quy định chuẩn đầu ra và quy đổi ngoại ngữ (thay thế 2930, 1238, 3603)",
-    scope: "Toàn trường · Đại trà, CLC & Quốc tế",
+    title: "Chuẩn đầu ra và quy đổi ngoại ngữ",
+    scope: "Toàn trường · Thay thế QĐ 2930, 1238, 3603",
     keywords: ["ngoại ngữ", "tiếng anh", "chứng chỉ", "ielts", "toeic", "peic", "cambridge", "chuẩn đầu ra", "tốt nghiệp", "3239"],
     sampleQuestion:
       "Quy định chuẩn đầu ra ngoại ngữ theo QĐ 3239/QĐ-ĐHSPKT thay thế các quyết định nào và công nhận chứng chỉ ra sao?",
   },
   {
     code: "QĐ 3771/QĐ-ĐHSPKT",
-    title: "Quy định tổ chức đào tạo trực tuyến và học phần tích hợp (thay thế 737, 3495)",
-    scope: "Hệ đại học · Hiệu lực từ 01/01/2025",
+    title: "Đào tạo trực tuyến và học phần tích hợp",
+    scope: "Hệ đại học · Từ 01/01/2025 · Thay thế QĐ 737, 3495",
     keywords: ["trực tuyến", "online", "tích hợp", "e-learning", "3771"],
     sampleQuestion:
       "Quy định tổ chức đào tạo trực tuyến và học phần tích hợp theo QĐ 3771/QĐ-ĐHSPKT có điểm gì cần lưu ý?",
   },
   {
     code: "QĐ 1826/QĐ-ĐHCNKT",
-    title: "Biểu đồ kế hoạch giảng dạy và học tập ĐHCQ năm học 2026–2027",
-    scope: "Kế hoạch năm học · Phòng Đào tạo",
+    title: "Lịch giảng dạy và học tập năm học 2026–2027",
+    scope: "Hệ đại học chính quy · Kế hoạch năm học",
     keywords: ["biểu đồ", "kế hoạch", "năm học", "lịch học", "học kỳ", "1826", "2026", "2027"],
     sampleQuestion:
       "Biểu đồ kế hoạch giảng dạy và học tập năm học 2026-2027 theo QĐ 1826 quy định các mốc học kỳ ra sao?",
   },
   {
     code: "TB HK1/2026–2027",
-    title: "Thông báo kế hoạch đăng ký và chỉnh sửa học phần qua mạng HK1/2026–2027",
-    scope: "Đăng ký học phần trực tuyến",
+    title: "Đăng ký và chỉnh sửa học phần HK1/2026–2027",
+    scope: "Đăng ký học phần trực tuyến qua mạng",
     keywords: ["đăng ký", "học phần", "chỉnh sửa", "rút môn", "dkmh", "hk1", "mạng"],
     sampleQuestion:
       "Kế hoạch đăng ký và chỉnh sửa học phần qua mạng học kỳ 1 năm học 2026-2027 thực hiện theo trình tự nào?",
   },
   {
     code: "CTĐT K2023–K2026",
-    title: "Hệ thống Chương trình đào tạo Đại học (44 ngành K2023 & Khung K2026 57 ngành)",
-    scope: "Chương trình đào tạo đại học · Phòng Đào tạo",
+    title: "Chương trình đào tạo đại học K2023–K2026",
+    scope: "44 ngành K2023 & khung K2026 (57 ngành)",
     keywords: ["chương trình đào tạo", "ctđt", "tín chỉ", "cntt", "k2023", "k2026", "ngành", "tốt nghiệp"],
     sampleQuestion:
       "Chương trình đào tạo ngành Công nghệ thông tin K2023 yêu cầu tích lũy bao nhiêu tín chỉ để tốt nghiệp?",

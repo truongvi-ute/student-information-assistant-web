@@ -36,7 +36,19 @@ test("Đúng trang mặc định và giới hạn truy cập theo vai trò", () 
     assert.equal(determineRedirect("/admin/users/42#info", true, role), role === "ADMIN" ? null : home);
     assert.equal(determineRedirect("/advisor/documents", true, role), role === "ADVISOR" ? null : home);
     assert.equal(determineRedirect("/chat", true, role), role === "ADMIN" ? home : null);
+    assert.equal(determineRedirect("/chatbot", true, role), role === "STUDENT" ? null : home);
   }
+  assert.equal(determineRedirect("/chatbot", false), null);
+  assert.equal(determineRedirect("/admin", true, "ADMIN"), "/admin/documents");
+  assert.equal(determineRedirect("/advisor", true, "ADVISOR"), "/chat");
+});
+
+test("Sau đăng nhập chặn redirect sang route sai vai trò", () => {
+  assert.equal(getSafePostLoginRedirect("/chat", "ADMIN"), "/admin/documents");
+  assert.equal(getSafePostLoginRedirect("/chatbot?q=abc", "ADMIN"), "/admin/documents");
+  assert.equal(getSafePostLoginRedirect("/chatbot", "ADVISOR"), "/chat");
+  assert.equal(getSafePostLoginRedirect("/admin/users", "ADVISOR"), "/chat");
+  assert.equal(getSafePostLoginRedirect("/advisor/documents", "STUDENT"), "/chat");
 });
 
 test("Sau đăng nhập giữ nguyên đường dẫn nội bộ, tham số và vị trí trên trang", () => {

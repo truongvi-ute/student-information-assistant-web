@@ -30,7 +30,7 @@ export function ChatContainer({
   const { user: authUser } = useAuth();
   const currentUser = propCurrentUser || authUser;
   const effectiveAccountId = String(accountId || currentUser?.id || "");
-  const { isSidebarOpen, openSidebar } = useAppLayout();
+  const { isDesktop, isSidebarOpen, openSidebar } = useAppLayout();
   const { isDockCapable } = useViewportTier();
 
   const {
@@ -108,11 +108,18 @@ export function ChatContainer({
     return sendMessage(text, effectiveSelectedContact.accountId);
   };
 
-  const userRole = currentUser?.role === "ADVISOR" ? "ADVISOR" : "STUDENT";
+  const normalizedRole = currentUser?.role?.toUpperCase();
+  const userRole = normalizedRole === "ADVISOR" ? "ADVISOR" : "STUDENT";
   const isStudent = userRole === "STUDENT";
   const showDesktopStudentInbox = isStudent && isDockCapable;
   const showMobileStudentListOnly =
     isStudent && !isDockCapable && !effectiveSelectedContact;
+  const showMobileAdvisorListOnly =
+    !isStudent && !isDesktop && !effectiveSelectedContact;
+
+  if (normalizedRole === "ADMIN") {
+    return null;
+  }
 
   const partnerId = effectiveSelectedContact?.accountId ?? "";
   const draftValue = partnerId ? draftByPartner[partnerId] ?? "" : "";
@@ -174,6 +181,51 @@ export function ChatContainer({
           error={conversationsError}
           onRetry={refreshConversations}
           layoutIdPrefix="chat-mobile-inbox"
+        />
+      </div>
+    );
+  }
+
+  if (showMobileAdvisorListOnly) {
+    return (
+      <div className="flex min-h-0 flex-1 flex-col bg-[#F8FAFD]">
+        <div className="flex h-16 shrink-0 items-center justify-between gap-3 border-b border-[#D3DFF0] bg-white/95 px-4">
+          <div className="flex min-w-0 items-center gap-3">
+            {!isSidebarOpen && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                onClick={openSidebar}
+                aria-label="Mở danh sách"
+                className="h-10 w-10 shrink-0 text-[#3B4D66] hover:bg-[#EEF3FA] hover:text-[#0B1A33] md:hidden"
+              >
+                <PanelLeft className="h-5 w-5" />
+              </Button>
+            )}
+            <div className="flex min-w-0 items-center gap-1.5">
+              <h1 className="truncate font-display text-[15px] font-bold tracking-[-0.015em] text-[#0B1A33]">
+                Tin nhắn sinh viên
+              </h1>
+              {conversations.length > 0 && (
+                <span className="shrink-0 rounded-[var(--radius-xs)] bg-[var(--surface-mist)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--ink-muted-hero)] tabular-nums">
+                  {conversations.length}
+                </span>
+              )}
+            </div>
+          </div>
+          <DocumentNotifications />
+        </div>
+        <AdvisorConversationList
+          role="ADVISOR"
+          tone="light"
+          conversations={conversations}
+          selectedPartnerId={null}
+          onSelectConversation={handleSelectConversation}
+          isLoading={isConversationsLoading}
+          error={conversationsError}
+          onRetry={refreshConversations}
+          layoutIdPrefix="chat-advisor-mobile-inbox"
         />
       </div>
     );

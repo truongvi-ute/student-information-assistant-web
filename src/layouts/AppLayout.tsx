@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useState, useSyncExternalStore, t
 import { useRouter } from "next/router";
 
 interface SidebarControls {
+  isDesktop: boolean;
   isSidebarOpen: boolean;
   isCollapsed: boolean;
   openSidebar: () => void;
@@ -48,6 +49,7 @@ export function AppLayout({ sidebar, children, variant = "default" }: AppLayoutP
   }, [router.events]);
 
   const controls: SidebarControls = {
+    isDesktop,
     isSidebarOpen: isDesktop ? !isCollapsed : isMobileOpen,
     isCollapsed: isDesktop && isCollapsed,
     openSidebar: () => isDesktop ? setIsCollapsed(false) : setIsMobileOpen(true),
