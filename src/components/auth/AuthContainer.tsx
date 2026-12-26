@@ -65,15 +65,15 @@ export const AuthContainer: React.FC<AuthContainerProps> = ({
 
   const pageTitle =
     step === "OTP"
-      ? "Xác thực mã OTP | UTEChatBot HCMUTE"
+      ? "Xác thực mã OTP | SIA HCMUTE"
       : mode === "login"
-        ? "Đăng nhập tài khoản | UTEChatBot HCMUTE"
-        : "Tạo tài khoản | UTEChatBot HCMUTE";
+        ? "Đăng nhập tài khoản | SIA HCMUTE"
+        : "Tạo tài khoản | SIA HCMUTE";
 
   const pageDesc =
     mode === "login"
-      ? "Đăng nhập tài khoản UTEChatBot HCMUTE để truy cập nền tảng trợ lý học tập và kết nối cố vấn."
-      : "Đăng ký tài khoản UTEChatBot HCMUTE dành cho sinh viên Trường ĐH Sư phạm Kỹ thuật TP.HCM.";
+      ? "Đăng nhập tài khoản SIA HCMUTE để truy cập nền tảng trợ lý học tập và kết nối cố vấn."
+      : "Đăng ký tài khoản SIA HCMUTE dành cho sinh viên Trường ĐH Sư phạm Kỹ thuật TP.HCM.";
 
   const registrationSteps: AuthProgressStep[] | undefined =
     mode === "register"

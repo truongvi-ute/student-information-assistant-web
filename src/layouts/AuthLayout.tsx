@@ -4,8 +4,9 @@ import Image from "next/image";
 import Link from "next/link";
 import { ArrowLeft, Check, X } from "@/components/icons/hugeicons";
 import { motion, useReducedMotion } from "framer-motion";
-import { UteChatbotLogo } from "@/components/brand/UteChatbotLogo";
-import { ROUTES } from "@/routes";
+import { HcmuteEmblem, SiaLogo } from "@/components/brand/SiaLogo";
+import { useAuth } from "@/contexts/AuthContext";
+import { getDefaultHomeByRole, ROUTES } from "@/routes";
 
 export interface AuthProgressStep {
   label: string;
@@ -32,7 +33,7 @@ const DEFAULT_HIGHLIGHTS = [
 
 export const AuthLayout: React.FC<AuthLayoutProps> = ({
   children,
-  title = "Tạo tài khoản | UTEChatBot HCMUTE",
+  title = "Tạo tài khoản | SIA HCMUTE",
   description = "Nền tảng hỗ trợ tra cứu thông tin và tư vấn học tập cho sinh viên HCMUTE.",
   headline = "Thông tin học vụ rõ ràng trong tầm tay.",
   subheadline = "Trợ lý hỏi đáp quy chế đào tạo HCMUTE kèm trích dẫn văn bản gốc và kênh tư vấn trực tiếp.",
@@ -42,6 +43,18 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
   hideBackToChatbot = false,
 }) => {
   const shouldReduceMotion = useReducedMotion();
+  const { user, isAuthenticated } = useAuth();
+  const normalizedRole = user?.role?.toUpperCase();
+  const isStaff = isAuthenticated && (normalizedRole === "ADMIN" || normalizedRole === "ADVISOR");
+  const escapeHref = isStaff ? getDefaultHomeByRole(normalizedRole) : ROUTES.PUBLIC.CHATBOT;
+  const escapeLabel = isStaff
+    ? normalizedRole === "ADMIN"
+      ? "Kho tài liệu"
+      : "Tư vấn trực tiếp"
+    : "Vào Chatbot";
+  const escapeAriaLabel = isStaff
+    ? "Đóng và quay lại trang làm việc"
+    : "Đóng và mở Chatbot";
 
   return (
     <>
@@ -82,23 +95,14 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
               {!hideBackToChatbot && (
                 <Link
                   href={ROUTES.PUBLIC.HOME}
-                  aria-label="UTEChatBot - Phòng Đào tạo HCMUTE"
+                  aria-label="SIA - Trợ lý sinh viên HCMUTE"
                   className="inline-flex w-fit items-center gap-2.5 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-[#08152B]"
                 >
-                  <span className="relative h-9.5 w-9.5 shrink-0 overflow-hidden rounded-full bg-white ring-1 ring-white/25">
-                    <Image
-                      src="/assets/images/hcmute-logo.png"
-                      alt="Biểu trưng Trường ĐH Công nghệ Kỹ thuật TP.HCM"
-                      width={52}
-                      height={52}
-                      priority
-                      className="absolute -top-[1px] left-1/2 h-[136%] w-[136%] max-w-none -translate-x-1/2 object-cover object-top"
-                    />
-                  </span>
-                  <span className="flex min-w-0 flex-col pt-1.5">
-                    <UteChatbotLogo tone="dark" size="sm" />
-                    <span className="mt-0.5 text-[12px] font-medium leading-tight text-[#C0CDE2]">
-                      Phòng Đào tạo · HCMUTE
+                  <HcmuteEmblem tone="dark" size="md" priority />
+                  <span className="flex min-w-0 flex-col pt-2">
+                    <SiaLogo tone="dark" size="md" />
+                    <span className="mt-0.5 text-[11.5px] font-medium leading-[1.35] text-[#C0CDE2]">
+                      Trợ lý sinh viên
                     </span>
                   </span>
                 </Link>
@@ -211,31 +215,21 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
               {!hideBackToChatbot && (
                 <Link
                   href={ROUTES.PUBLIC.HOME}
-                  aria-label="UTEChatBot Trang chủ"
-                  className="inline-flex items-center gap-1.5 text-[#0B1A33] lg:hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0E4DA4] rounded-lg"
+                  aria-label="SIA Trang chủ"
+                  className="inline-flex items-center gap-2 text-[#0B1A33] lg:hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0E4DA4] rounded-lg"
                 >
-                  <Image
-                    src="/assets/images/hcmute-logo.png"
-                    alt="Biểu trưng Trường ĐH Công nghệ Kỹ thuật TP.HCM"
-                    width={32}
-                    height={32}
-                    className="h-8 w-8 object-contain"
-                  />
-                  <UteChatbotLogo
-                    tone="light"
-                    size="sm"
-                    className="translate-y-[1.5px]"
-                  />
+                  <HcmuteEmblem tone="light" size="sm" />
+                  <SiaLogo tone="light" size="sm" className="pt-1.5" />
                 </Link>
               )}
 
               {!hideBackToChatbot && (
                 <Link
-                  href={ROUTES.PUBLIC.CHATBOT}
-                  aria-label="Đóng và mở Chatbot"
+                  href={escapeHref}
+                  aria-label={escapeAriaLabel}
                   className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-[#DCE4F0] bg-[#F6F8FC] px-3 text-[13px] font-medium text-[#3B4D66] transition-colors duration-150 hover:border-[#C5D2E6] hover:text-[#0B1A33] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0E4DA4]"
                 >
-                  <span className="hidden sm:inline">Vào Chatbot</span>
+                  <span className="hidden sm:inline">{escapeLabel}</span>
                   <X className="h-4 w-4" aria-hidden="true" />
                 </Link>
               )}

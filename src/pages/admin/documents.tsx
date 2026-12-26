@@ -10,7 +10,7 @@ export default function AdminDocumentsPage() {
   return (
     <>
       <Head>
-        <title>Quản lý kho tài liệu | UTEChatBot HCMUTE</title>
+        <title>Quản lý kho tài liệu | SIA HCMUTE</title>
         <meta
           name="description"
           content="Quản lý kho tài liệu đào tạo RAG và xét duyệt các yêu cầu thay đổi từ Tư vấn viên."

@@ -91,7 +91,7 @@ export const ForgotPasswordCard: React.FC = () => {
       case "RESET":
         return {
           title: "Đặt lại mật khẩu",
-          subtitle: "Thiết lập mật khẩu mới cho tài khoản UTEChatBot HCMUTE.",
+          subtitle: "Thiết lập mật khẩu mới cho tài khoản SIA HCMUTE.",
         };
       case "SUCCESS":
         return {

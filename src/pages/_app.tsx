@@ -25,7 +25,7 @@ export default function NextApp({ Component, pageProps }: AppProps) {
     router.pathname === ROUTES.ADMIN.DEPARTMENTS ||
     router.pathname === ROUTES.PORTAL.PROFILE;
 
-  const title = routeConfig?.title ?? "UTEChatBot";
+  const title = routeConfig?.title ?? "SIA";
   const description =
     routeConfig?.description ?? "Trợ lý thông tin sinh viên Trường ĐH Sư phạm Kỹ thuật TP.HCM";
 

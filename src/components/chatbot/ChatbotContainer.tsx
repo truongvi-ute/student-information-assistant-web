@@ -45,13 +45,13 @@ const RESEARCH_DESK_GROUPS = [
     topic: "Quy chế & Học vụ",
     prompts: [
       "Điều kiện xét tốt nghiệp ngành CNTT khóa 2023 cần bao nhiêu tín chỉ?",
-      "Khi nào sinh viên bị hạ bậc xếp loại tốt nghiệp theo QĐ 3116?",
+      "Khi nào sinh viên bị hạ bậc xếp loại tốt nghiệp?",
     ],
   },
   {
     topic: "Ngoại ngữ & Chương trình",
     prompts: [
-      "QĐ 3239 về chuẩn đầu ra ngoại ngữ thay thế những quyết định nào?",
+      "Quy định chuẩn đầu ra ngoại ngữ mới nhất thay thế các quy định cũ nào?",
       "Chứng chỉ tiếng Anh quốc tế nào được xét miễn học phần?",
     ],
   },
@@ -232,6 +232,8 @@ export function ChatbotContainer() {
     void loadOlderMessages();
   };
 
+  const isNonStudent = !isAuthLoading && authPromptReason === "non-student";
+
   return (
     <div className="relative flex min-h-0 min-w-0 flex-1 bg-white">
       <main className="flex min-h-0 min-w-0 flex-1 flex-col chatbot-stage-bg">
@@ -260,44 +262,46 @@ export function ChatbotContainer() {
               Tra cứu quy chế có trích dẫn nguồn
             </p>
           </div>
-          <div className="flex shrink-0 items-center gap-2">
-            {!isSidebarOpen && authPromptReason === null && (
+          {!isNonStudent && (
+            <div className="flex shrink-0 items-center gap-2">
+              {!isSidebarOpen && authPromptReason === null && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={!canUseChatbot || isSending}
+                  onClick={createConversation}
+                  title="Hội thoại mới"
+                  aria-label="Hội thoại mới"
+                  className="h-9 gap-1.5 rounded-[var(--radius-sm)] border-[var(--border-card-flat)] px-2.5 sm:px-3 text-[13px] font-medium text-[#3B4D66] shadow-none hover:border-[#0E4DA4] hover:bg-[#E7EFFB]/70 hover:text-[#0E4DA4] disabled:opacity-50"
+                >
+                  <Plus className="h-4 w-4" aria-hidden="true" />
+                  <span className="hidden md:inline">Hội thoại mới</span>
+                </Button>
+              )}
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
-                disabled={!canUseChatbot || isSending}
-                onClick={createConversation}
-                title="Hội thoại mới"
-                aria-label="Hội thoại mới"
-                className="h-9 gap-1.5 rounded-[var(--radius-sm)] border-[var(--border-card-flat)] px-2.5 sm:px-3 text-[13px] font-medium text-[#3B4D66] shadow-none hover:border-[#0E4DA4] hover:bg-[#E7EFFB]/70 hover:text-[#0E4DA4] disabled:opacity-50"
+                onClick={toggleReferencePanel}
+                aria-label="Nguồn thông tin"
+                aria-expanded={effectiveReferenceOpen}
+                className={`relative h-9 gap-1.5 rounded-[var(--radius-sm)] border-[var(--border-card-flat)] px-3 text-[13px] font-medium shadow-none ${
+                  effectiveReferenceOpen
+                    ? "bg-[#E7EFFB] text-[#0E4DA4] border-[#BFD6F6]"
+                    : "text-[#3B4D66]"
+                }`}
               >
-                <Plus className="h-4 w-4" aria-hidden="true" />
-                <span className="hidden md:inline">Hội thoại mới</span>
+                <FileText className="h-4 w-4" />
+                <span className="hidden sm:inline">Nguồn thông tin</span>
+                {activeCitations.length > 0 && (
+                  <span className="flex h-5 min-w-5 items-center justify-center rounded-[var(--radius-xs)] bg-[var(--cobalt-start)] px-1.5 text-[12px] font-semibold text-white tabular-nums">
+                    {groupCitationsByDocument(activeCitations).length}
+                  </span>
+                )}
               </Button>
-            )}
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={toggleReferencePanel}
-              aria-label="Nguồn thông tin"
-              aria-expanded={effectiveReferenceOpen}
-              className={`relative h-9 gap-1.5 rounded-[var(--radius-sm)] border-[var(--border-card-flat)] px-3 text-[13px] font-medium shadow-none ${
-                effectiveReferenceOpen
-                  ? "bg-[#E7EFFB] text-[#0E4DA4] border-[#BFD6F6]"
-                  : "text-[#3B4D66]"
-              }`}
-            >
-              <FileText className="h-4 w-4" />
-              <span className="hidden sm:inline">Nguồn thông tin</span>
-              {activeCitations.length > 0 && (
-                <span className="flex h-5 min-w-5 items-center justify-center rounded-[var(--radius-xs)] bg-[var(--cobalt-start)] px-1.5 text-[12px] font-semibold text-white tabular-nums">
-                  {groupCitationsByDocument(activeCitations).length}
-                </span>
-              )}
-            </Button>
-          </div>
+            </div>
+          )}
         </header>
 
         {!isAuthLoading &&
@@ -338,40 +342,51 @@ export function ChatbotContainer() {
           className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6"
         >
           <div className="mx-auto max-w-4xl space-y-5">
-            {!isAuthLoading && authPromptReason === "non-student" && (
-              <div className="rounded-[var(--radius-sm)] border border-[var(--citation-amber-border)] bg-[var(--citation-amber-bg)]/80 p-4 text-sm text-[var(--citation-amber-text)]">
+            {isNonStudent ? (
+              <div className="mx-auto max-w-xl rounded-[var(--radius-md)] border border-[var(--citation-amber-border)] bg-[var(--citation-amber-bg)]/80 p-5 text-sm text-[var(--citation-amber-text)]">
                 <p className="font-semibold">
-                  Trợ lý AI chỉ dành cho tài khoản Sinh viên.
+                  Trợ lý AI chỉ dành cho tài khoản Sinh viên và Khách.
                 </p>
-                <p className="mt-1 text-[13px]">
+                <p className="mt-1.5 text-[13.5px] leading-relaxed">
+                  {isAdmin
+                    ? "Tài khoản Quản trị viên không sử dụng Chatbot AI. Bạn có thể chuyển sang Kho tài liệu hoặc Quản lý người dùng để làm việc."
+                    : "Tài khoản Tư vấn viên không sử dụng Chatbot AI. Bạn có thể chuyển sang Tư vấn trực tiếp hoặc Quản lý tài liệu để hỗ trợ sinh viên."}
+                </p>
+                <div className="mt-4 flex flex-wrap gap-2">
                   {isAdmin ? (
                     <>
-                      Bạn có thể chuyển sang{" "}
                       <Link
                         href={ROUTES.ADMIN.DOCUMENTS}
-                        className="font-semibold underline"
+                        className="inline-flex items-center rounded-[var(--radius-sm)] bg-[#0E4DA4] px-3.5 py-2 text-[13px] font-semibold text-white hover:bg-[#0A3C82]"
                       >
-                        Trang quản trị
-                      </Link>{" "}
-                      để quản lý hệ thống.
+                        Kho tài liệu
+                      </Link>
+                      <Link
+                        href={ROUTES.ADMIN.USERS}
+                        className="inline-flex items-center rounded-[var(--radius-sm)] border border-[var(--citation-amber-border)] bg-white px-3.5 py-2 text-[13px] font-semibold text-[var(--citation-amber-text)] hover:bg-white/80"
+                      >
+                        Quản lý người dùng
+                      </Link>
                     </>
                   ) : (
                     <>
-                      Bạn có thể chuyển sang mục{" "}
                       <Link
                         href={ROUTES.PORTAL.CHAT}
-                        className="font-semibold underline"
+                        className="inline-flex items-center rounded-[var(--radius-sm)] bg-[#0E4DA4] px-3.5 py-2 text-[13px] font-semibold text-white hover:bg-[#0A3C82]"
                       >
                         Tư vấn trực tiếp
-                      </Link>{" "}
-                      để trao đổi với sinh viên.
+                      </Link>
+                      <Link
+                        href={ROUTES.ADVISOR.DOCUMENTS}
+                        className="inline-flex items-center rounded-[var(--radius-sm)] border border-[var(--citation-amber-border)] bg-white px-3.5 py-2 text-[13px] font-semibold text-[var(--citation-amber-text)] hover:bg-white/80"
+                      >
+                        Quản lý tài liệu
+                      </Link>
                     </>
                   )}
-                </p>
+                </div>
               </div>
-            )}
-
-            {isLoadingMessages ? (
+            ) : isLoadingMessages ? (
               <div className="flex items-center justify-center gap-2 py-16 text-sm text-[var(--ink-muted-hero)]">
                 <Loader2 className="h-4 w-4 animate-spin text-[var(--cobalt-start)]" />
                 <span>Đang tải lịch sử hội thoại...</span>
@@ -524,7 +539,7 @@ export function ChatbotContainer() {
                       <div className="min-w-0 flex-1">
                         <div className="mb-1 flex flex-wrap items-center gap-1.5">
                           <span className="text-[13px] font-bold text-[var(--ink-950)]">
-                            UTEChatBot
+                            SIA
                           </span>
                           <span className="rounded-[var(--radius-xs)] bg-[var(--avatar-cobalt-bg)] px-1.5 py-0.5 text-[11.5px] font-semibold text-[var(--avatar-cobalt-fg)]">
                             Trợ lý AI
@@ -675,11 +690,11 @@ export function ChatbotContainer() {
             </div>
           )}
 
-        <ChatbotComposer />
+        {!isNonStudent && <ChatbotComposer />}
       </main>
 
       <AnimatePresence>
-        {effectiveReferenceOpen && (
+        {effectiveReferenceOpen && !isNonStudent && (
           <motion.div
             key="chatbot-reference-panel"
             initial={shouldReduceMotion ? false : { opacity: 0, x: 20 }}

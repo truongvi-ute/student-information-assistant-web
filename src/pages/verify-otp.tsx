@@ -18,10 +18,10 @@ export default function VerifyOtpPage() {
   return (
     <>
       <Head>
-        <title>Xác thực mã OTP | UTEChatBot HCMUTE</title>
+        <title>Xác thực mã OTP | SIA HCMUTE</title>
         <meta
           name="description"
-          content="Nhập mã xác thực OTP gồm 6 chữ số để kích hoạt tài khoản UTEChatBot HCMUTE."
+          content="Nhập mã xác thực OTP gồm 6 chữ số để kích hoạt tài khoản SIA HCMUTE."
         />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
       </Head>

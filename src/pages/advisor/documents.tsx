@@ -10,7 +10,7 @@ export default function AdvisorDocumentsPage() {
   return (
     <>
       <Head>
-        <title>Quản lý yêu cầu tài liệu | UTEChatBot HCMUTE</title>
+        <title>Quản lý yêu cầu tài liệu | SIA HCMUTE</title>
         <meta
           name="description"
           content="Tải lên tài liệu nháp (.pdf, .docx) và gửi yêu cầu xét duyệt bổ sung nguồn tri thức RAG."

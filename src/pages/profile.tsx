@@ -8,7 +8,7 @@ export default function ProfilePage() {
   return (
     <>
       <Head>
-        <title>Thông tin cá nhân | UTEChatBot HCMUTE</title>
+        <title>Thông tin cá nhân | SIA HCMUTE</title>
       </Head>
       {user && <ProfileView key={user.id} accountId={String(user.id)} />}
     </>

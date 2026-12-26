@@ -49,7 +49,7 @@ export const RegistrationCard: React.FC<RegistrationCardProps> = ({
         </h2>
 
         <p className="mt-1.5 text-sm leading-5 text-[var(--ink-600)]">
-          Tạo tài khoản UTEChatBot để tra cứu và kết nối với cố vấn học tập.
+          Tạo tài khoản SIA để tra cứu và kết nối với cố vấn học tập.
         </p>
       </div>
 
@@ -156,7 +156,7 @@ export const RegistrationCard: React.FC<RegistrationCardProps> = ({
               htmlFor="registration-consent"
               className={isLoading ? "cursor-not-allowed opacity-60" : "cursor-pointer"}
             >
-              của UTEChatBot
+              của SIA
             </label>
           </span>
         </div>

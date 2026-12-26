@@ -33,7 +33,7 @@ const RAG_SCHEMATIC_DETAILS = [
     code: "Lọc nguồn",
     title: "Chỉ truy xuất tài liệu đang hiệu lực",
     detail:
-      "Hệ thống chỉ tìm trong các văn bản đã duyệt và nạp chỉ mục thành công.",
+      "Hệ thống chỉ tìm trong các văn bản đã duyệt và xử lý thành công.",
   },
   {
     code: "Tô sáng",
@@ -45,11 +45,15 @@ const RAG_SCHEMATIC_DETAILS = [
 
 const DELIVERY_STEPS = ["Đang gửi", "Đã gửi", "Đã xem"] as const;
 
+export type WorkflowAction =
+  | { href: string; label: string }
+  | { note: string };
+
 interface InteractiveWorkflowStageProps {
   isDeckMode: boolean;
   activeWorkflowId: WorkflowStageItem["id"];
   onSelectWorkflowId: (id: WorkflowStageItem["id"]) => void;
-  getWorkflowHref: (type: "chatbot" | "chat" | "portal") => string;
+  getWorkflowAction: (type: "chatbot" | "chat" | "portal") => WorkflowAction;
 }
 
 /**
@@ -62,7 +66,7 @@ export function InteractiveWorkflowStage({
   isDeckMode,
   activeWorkflowId,
   onSelectWorkflowId,
-  getWorkflowHref,
+  getWorkflowAction,
 }: InteractiveWorkflowStageProps) {
   const shouldReduceMotion = useReducedMotion();
   const [ragStepIndex, setRagStepIndex] = useState(1);
@@ -74,6 +78,7 @@ export function InteractiveWorkflowStage({
     WORKFLOW_STAGES[0];
   const activeRagDetail = RAG_SCHEMATIC_DETAILS[ragStepIndex];
   const activeLifecycle = LIFECYCLE_DEMO_STATES[lifecycleIndex];
+  const activeAction = getWorkflowAction(activeWorkflow.actionType);
 
   return (
     <section
@@ -274,7 +279,7 @@ export function InteractiveWorkflowStage({
                         <div
                           role="tablist"
                           aria-label="Mô phỏng 5 trạng thái tài liệu"
-                          className="inline-flex flex-wrap rounded-xl border border-[#C5D2E6] bg-[#F6F8FC] p-1"
+                          className="inline-flex flex-wrap gap-1 rounded-xl border border-[#C5D2E6] bg-[#F6F8FC] p-1"
                         >
                           {LIFECYCLE_DEMO_STATES.map((state, idx) => {
                             const selected = idx === lifecycleIndex;
@@ -285,7 +290,7 @@ export function InteractiveWorkflowStage({
                                 role="tab"
                                 aria-selected={selected}
                                 onClick={() => setLifecycleIndex(idx)}
-                                className={`relative min-h-9 rounded-lg px-2.5 py-1.5 text-[13px] font-semibold transition-colors duration-150 cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0E4DA4] ${
+                                className={`relative min-h-10 sm:min-h-9 rounded-lg px-2.5 py-1.5 text-[13px] font-semibold transition-colors duration-150 cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0E4DA4] ${
                                   selected
                                     ? "text-white"
                                     : "text-[#3B4D66] hover:text-[#0B1A33]"
@@ -311,8 +316,8 @@ export function InteractiveWorkflowStage({
 
                       <div className="rounded-xl bg-[#F6F8FC] p-4 space-y-2.5">
                         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DCE4F0] pb-2.5">
-                          <span className="text-[13px] font-semibold text-[#0B1A33] tabular-nums">
-                            {activeLifecycle.lifecycle} / {activeLifecycle.rag}
+                          <span className="text-[13px] font-semibold text-[#0B1A33]">
+                            Trạng thái: {activeLifecycle.label}
                           </span>
                           <span
                             className={`inline-flex items-center gap-1.5 text-[13px] font-semibold ${
@@ -362,16 +367,22 @@ export function InteractiveWorkflowStage({
               </AnimatePresence>
 
               <div className="mt-5 flex items-center justify-between gap-3 border-t border-[#DCE4F0] pt-4">
-                <Link
-                  href={getWorkflowHref(activeWorkflow.actionType)}
-                  className="group inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#0E4DA4] hover:text-[#0A3C82] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0E4DA4] rounded-sm"
-                >
-                  <span>{activeWorkflow.actionLabel}</span>
-                  <ArrowUpRight
-                    className="h-4 w-4 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
-                    aria-hidden="true"
-                  />
-                </Link>
+                {"href" in activeAction ? (
+                  <Link
+                    href={activeAction.href}
+                    className="group inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#0E4DA4] hover:text-[#0A3C82] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0E4DA4] rounded-sm"
+                  >
+                    <span>{activeAction.label}</span>
+                    <ArrowUpRight
+                      className="h-4 w-4 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
+                      aria-hidden="true"
+                    />
+                  </Link>
+                ) : (
+                  <span className="text-[13px] font-medium text-[#4E617D]">
+                    {activeAction.note}
+                  </span>
+                )}
                 {activeWorkflow.id === "rag-governance" && (
                   <button
                     type="button"

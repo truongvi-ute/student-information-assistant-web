@@ -22,7 +22,7 @@ export default function ChatPage() {
   return (
     <>
       <Head>
-        <title>Tin nhắn | UTEChatBot HCMUTE</title>
+        <title>Tin nhắn | SIA HCMUTE</title>
         <meta
           name="description"
           content="Trao đổi trực tiếp giữa Cố vấn học tập và sinh viên."

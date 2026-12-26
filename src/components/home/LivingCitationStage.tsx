@@ -20,6 +20,7 @@ interface LivingCitationStageProps {
   isDeckMode: boolean;
   activeSampleId: string;
   onSelectSampleId: (id: string) => void;
+  userRole?: string;
 }
 
 /**
@@ -31,6 +32,7 @@ export function LivingCitationStage({
   isDeckMode,
   activeSampleId,
   onSelectSampleId,
+  userRole,
 }: LivingCitationStageProps) {
   const shouldReduceMotion = useReducedMotion();
   const [highlightPulse, setHighlightPulse] = useState(0);
@@ -39,6 +41,23 @@ export function LivingCitationStage({
   const activeSample =
     HOME_CITATION_SAMPLES.find((item) => item.id === activeSampleId) ??
     HOME_CITATION_SAMPLES[0];
+
+  const normalizedRole = userRole?.toUpperCase();
+  const actionHref =
+    normalizedRole === "ADMIN"
+      ? ROUTES.ADMIN.DOCUMENTS
+      : normalizedRole === "ADVISOR"
+        ? ROUTES.ADVISOR.DOCUMENTS
+        : {
+            pathname: ROUTES.PUBLIC.CHATBOT,
+            query: { q: activeSample.question },
+          };
+  const actionLabel =
+    normalizedRole === "ADMIN"
+      ? "Quản lý kho tài liệu"
+      : normalizedRole === "ADVISOR"
+        ? "Quản lý tài liệu của tôi"
+        : "Thử hỏi trong Chatbot";
 
   const handleReplayHighlight = () => {
     setHighlightPulse((prev) => prev + 1);
@@ -67,14 +86,14 @@ export function LivingCitationStage({
                 Kiểm chứng câu trả lời ngay trên văn bản gốc
               </h2>
               <p className="mt-2 text-[15px] leading-[1.55] text-[#4E617D]">
-                Minh họa cách UTEChatBot gắn thẻ nguồn và tô sáng trực tiếp đoạn khớp trên tài liệu gốc.
+                Minh họa cách SIA gắn thẻ nguồn và tô sáng trực tiếp đoạn khớp trên tài liệu gốc.
               </p>
             </div>
 
             <div
               role="tablist"
               aria-label="Chọn kịch bản văn bản minh họa"
-              className="inline-flex shrink-0 w-full sm:w-auto flex-wrap sm:flex-nowrap rounded-xl border border-[#C5D2E6] bg-white p-1 shadow-[0_1px_2px_rgba(11,26,51,0.04)]"
+              className="grid grid-cols-1 gap-1 sm:inline-flex sm:flex-nowrap sm:gap-0 shrink-0 w-full sm:w-auto rounded-xl border border-[#C5D2E6] bg-white p-1 shadow-[0_1px_2px_rgba(11,26,51,0.04)]"
             >
               {HOME_CITATION_SAMPLES.map((sample) => {
                 const isActive = sample.id === activeSample.id;
@@ -88,7 +107,7 @@ export function LivingCitationStage({
                       onSelectSampleId(sample.id);
                       setHighlightPulse((prev) => prev + 1);
                     }}
-                    className={`relative flex-1 sm:flex-initial min-h-10 rounded-lg px-3.5 py-2 text-[13px] font-medium transition-colors duration-150 cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0E4DA4] focus-visible:ring-offset-1 ${
+                    className={`relative w-full sm:w-auto sm:flex-initial min-h-10 rounded-lg px-3.5 py-2 text-center text-[13px] font-medium leading-[1.35] transition-colors duration-150 cursor-pointer whitespace-normal sm:whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0E4DA4] focus-visible:ring-offset-1 ${
                       isActive ? "text-white" : "text-[#3B4D66] hover:text-[#0B1A33]"
                     }`}
                   >
@@ -136,7 +155,7 @@ export function LivingCitationStage({
                 <div>
                   <div className="flex items-center gap-1.5">
                     <p className="text-[13px] font-bold text-[#0B1A33]">
-                      UTEChatBot
+                      SIA
                     </p>
                     <span className="rounded bg-[#E7EFFB] px-1.5 py-0.5 text-[11.5px] font-semibold text-[#0E4DA4]">
                       Trợ lý AI
@@ -180,16 +199,13 @@ export function LivingCitationStage({
 
             <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-[#DCE4F0] pt-4">
               <span className="text-[13px] text-[#4E617D]">
-                Minh họa đối chiếu nguồn
+                Ví dụ minh họa từ văn bản nguồn
               </span>
               <Link
-                href={{
-                  pathname: ROUTES.PUBLIC.CHATBOT,
-                  query: { q: activeSample.question },
-                }}
+                href={actionHref}
                 className="group inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#0E4DA4] hover:text-[#0A3C82] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0E4DA4] rounded-sm"
               >
-                <span>Thử hỏi trong Chatbot</span>
+                <span>{actionLabel}</span>
                 <ArrowRight
                   className="h-4 w-4 transition-transform duration-150 group-hover:translate-x-0.5"
                   aria-hidden="true"
@@ -249,7 +265,7 @@ export function LivingCitationStage({
               </div>
 
               {/* Thanh điều hướng đoạn khớp mô phỏng PdfHighlightViewer */}
-              <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#DCE4F0] bg-[#F8FAFC] px-3 py-1.5 text-[12px] text-[#3B4D66]">
+              <div className="mt-3.5 flex flex-wrap items-center justify-start gap-2 rounded-lg border border-[#DCE4F0] bg-[#F8FAFC] px-3 py-1.5 text-[12px] text-[#3B4D66]">
                 <span className="inline-flex items-center gap-1.5 font-medium text-[#0B1A33] tabular-nums">
                   <Crosshair className="h-3.5 w-3.5 text-[#0E4DA4]" aria-hidden="true" />
                   <span>
@@ -257,7 +273,6 @@ export function LivingCitationStage({
                     {activeSample.pageNumber ? ` · Tr. ${activeSample.pageNumber}` : ""}
                   </span>
                 </span>
-                <span className="font-medium text-[#4E617D] tabular-nums">115%</span>
               </div>
 
               <div className="mt-3 rounded-xl border border-[#DCE4F0] border-l-4 border-l-[#D97706] bg-white p-4 text-[14.5px] leading-[1.62] text-[#3B4D66] [overflow-wrap:anywhere]">

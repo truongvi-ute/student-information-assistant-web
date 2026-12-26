@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState, type MouseEvent } from "react";
-import Image from "next/image";
 import Link from "next/link";
 import {
   ArrowRight,
@@ -12,10 +11,12 @@ import {
   ExternalLink,
   Mail,
   MapPin,
+  FileText,
   MessageSquare,
   Phone,
+  Users,
 } from "@/components/icons/hugeicons";
-import { UteChatbotLogo } from "@/components/brand/UteChatbotLogo";
+import { HcmuteEmblem, SiaLogo } from "@/components/brand/SiaLogo";
 
 interface ContactFooterSectionProps {
   isDeckMode: boolean;
@@ -23,6 +24,8 @@ interface ContactFooterSectionProps {
   primaryLabel: string;
   secondaryHref: string;
   secondaryLabel: string;
+  secondaryIcon?: "chat" | "users" | "documents";
+  ctaSubtitle?: string;
   onNavigateSection?: (sectionId: string) => void;
 }
 
@@ -65,8 +68,16 @@ export function ContactFooterSection({
   primaryLabel,
   secondaryHref,
   secondaryLabel,
+  secondaryIcon = "chat",
+  ctaSubtitle = "Hỏi AI có dẫn nguồn gốc, hoặc nhắn Cố vấn học tập.",
   onNavigateSection,
 }: ContactFooterSectionProps) {
+  const SecondaryIcon =
+    secondaryIcon === "users"
+      ? Users
+      : secondaryIcon === "documents"
+        ? FileText
+        : MessageSquare;
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const timerRef = useRef<number | null>(null);
 
@@ -126,13 +137,13 @@ export function ContactFooterSection({
         <div className="rounded-2xl border border-white/12 bg-white/[0.04] px-5 py-5 sm:px-7 sm:py-5.5 flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
           <div className="max-w-xl">
             <p className="text-[13px] font-medium text-[#8CB4F0]">
-              Phòng Đào tạo · HCMUTE
+              SIA · Trợ lý sinh viên HCMUTE
             </p>
             <h2 className="mt-1 font-display text-[26px] sm:text-[30px] font-bold tracking-[-0.02em] leading-[1.2] text-white">
               Cần tra cứu quy chế hay tư vấn ngay?
             </h2>
             <p className="mt-1.5 text-[15px] leading-[1.55] text-[#C0CDE2]">
-              Hỏi AI có dẫn nguồn gốc, hoặc nhắn Cố vấn học tập.
+              {ctaSubtitle}
             </p>
           </div>
 
@@ -148,14 +159,22 @@ export function ContactFooterSection({
               href={secondaryHref}
               className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-white/18 bg-white/[0.06] px-4.5 text-[14.5px] font-medium text-white hover:bg-white/[0.12] hover:border-white/30 active:scale-[0.99] transition-[background-color,border-color,transform] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-[#0B1A33]"
             >
-              <MessageSquare className="h-4 w-4 text-[#8CB4F0]" aria-hidden="true" />
+              <SecondaryIcon className="h-4 w-4 text-[#8CB4F0]" aria-hidden="true" />
               <span>{secondaryLabel}</span>
             </Link>
           </div>
         </div>
 
         {/* Tầng 2: Bento 3 thẻ chuyên biệt Phòng Đào tạo */}
-        <div className="mt-4 grid grid-cols-1 gap-3.5 lg:grid-cols-3">
+        <div className="mt-5 flex flex-col gap-0.5 sm:flex-row sm:items-baseline sm:justify-between">
+          <p className="text-[13px] font-semibold text-[#DCE6F5]">
+            Thông tin liên hệ chính thức · Phòng Đào tạo HCMUTE
+          </p>
+          <p className="hidden sm:block text-[12.5px] text-[#9FB2CC]">
+            Kênh tiếp nhận thủ tục và văn bản chính thức của trường
+          </p>
+        </div>
+        <div className="mt-2.5 grid grid-cols-1 gap-3.5 lg:grid-cols-3">
           {/* Thẻ 1: Tiếp nhận trực tiếp */}
           <div className="flex flex-col justify-between rounded-2xl border border-white/10 bg-white/[0.04] p-5 transition-colors duration-150 hover:border-[#60A5FA]/40">
             <div>
@@ -346,19 +365,9 @@ export function ContactFooterSection({
         {/* Tầng 3: Thanh chân trang gọn 1 hàng */}
         <div className="mt-5 flex flex-col gap-3 border-t border-white/10 pt-4 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex flex-wrap items-center gap-2.5 text-[13px] text-[#C0CDE2]">
-            <div className="inline-flex items-center gap-1.5 shrink-0">
-              <Image
-                src="/assets/images/hcmute-logo.png"
-                alt="Biểu trưng Trường ĐH Công nghệ Kỹ thuật TP.HCM"
-                width={24}
-                height={24}
-                className="h-6 w-6 rounded bg-white p-0.5 object-contain"
-              />
-              <UteChatbotLogo
-                tone="dark"
-                size="sm"
-                className="translate-y-[1px]"
-              />
+            <div className="inline-flex items-center gap-2 shrink-0">
+              <HcmuteEmblem tone="dark" size="xs" />
+              <SiaLogo tone="dark" size="sm" className="pt-1" />
             </div>
             <span aria-hidden="true" className="hidden sm:inline text-white/30">
               ·

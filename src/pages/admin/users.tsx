@@ -5,7 +5,7 @@ export default function AdminUsersPage() {
   return (
     <>
       <Head>
-        <title>Quản lý người dùng | UTEChatBot HCMUTE</title>
+        <title>Quản lý người dùng | SIA HCMUTE</title>
         <meta
           name="description"
           content="Tra cứu hồ sơ Sinh viên, Tư vấn viên, quản lý trạng thái truy cập và khởi tạo tài khoản Tư vấn viên."
