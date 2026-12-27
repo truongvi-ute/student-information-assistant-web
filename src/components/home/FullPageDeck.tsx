@@ -19,7 +19,8 @@ export type DeckHeaderTone = (typeof HOME_DECK_SECTIONS)[number]["headerTone"];
 
 export const DECK_EASE: [number, number, number, number] = [0.16, 1, 0.3, 1];
 
-const LOCK_MS = 580;
+const SLIDE_SECONDS = 0.78;
+const LOCK_MS = SLIDE_SECONDS * 1000;
 const INERTIA_GAP_MS = 120;
 const WHEEL_THRESHOLD = 24;
 
@@ -91,7 +92,9 @@ export function useDesktopDeckMode(): boolean {
   const [matchesViewport, setMatchesViewport] = useState(false);
 
   useEffect(() => {
-    const mq = window.matchMedia("(min-width: 1024px) and (min-height: 660px)");
+    const mq = window.matchMedia(
+      "(min-width: 1024px) and (min-height: 660px) and (pointer: fine)"
+    );
     const sync = () => setMatchesViewport(mq.matches);
     const rafId = window.requestAnimationFrame(sync);
 
@@ -107,7 +110,7 @@ export function useDesktopDeckMode(): boolean {
 
 /**
  * Hardware-accelerated full-screen presentation deck with depth recession and slide elevation.
- * Automatically falls back to standard document scroll on mobile/tablet and reduced motion.
+ * Automatically falls back to standard document scroll on touch devices and reduced motion.
  */
 export function FullPageDeck({
   slides,
@@ -119,12 +122,6 @@ export function FullPageDeck({
 }: FullPageDeckProps) {
   const deckRef = useRef<HTMLDivElement | null>(null);
   const slideRefs = useRef<Array<HTMLDivElement | null>>([]);
-
-  const lockUntilRef = useRef(0);
-  const lastWheelTimeRef = useRef(0);
-  const lastAbsDeltaRef = useRef(0);
-  const wheelAccRef = useRef(0);
-  const wheelResetTimerRef = useRef<number | null>(null);
 
   const activeIndexRef = useRef(activeIndex);
   const slideCountRef = useRef(slides.length);
@@ -149,13 +146,11 @@ export function FullPageDeck({
     const deckEl = deckRef.current;
     if (!deckEl) return;
 
-    const resetWheelAcc = () => {
-      wheelAccRef.current = 0;
-      if (wheelResetTimerRef.current !== null) {
-        window.clearTimeout(wheelResetTimerRef.current);
-        wheelResetTimerRef.current = null;
-      }
-    };
+    let lockUntil = 0;
+    let lastWheelTime = 0;
+    let referenceDelta = 0;
+    let accumulated = 0;
+    let gestureHandled = false;
 
     const onWheel = (e: WheelEvent) => {
       if (e.ctrlKey) return;
@@ -175,48 +170,27 @@ export function FullPageDeck({
       e.preventDefault();
 
       const now = performance.now();
-      const absDelta = Math.abs(e.deltaY);
-      const timeSinceLast = now - lastWheelTimeRef.current;
-      const prevAbsDelta = lastAbsDeltaRef.current;
+      const delta = e.deltaMode === WheelEvent.DOM_DELTA_PIXEL
+        ? e.deltaY
+        : Math.sign(e.deltaY) * WHEEL_THRESHOLD;
+      const fresh = now - lastWheelTime > INERTIA_GAP_MS || delta * referenceDelta <= 0;
+      if (fresh) gestureHandled = false;
+      // So với mức thấp nhất trong đợt cộng dồn để dao động 7, 8, 7 không bị coi là giảm tốc.
+      const decaying = gestureHandled && Math.abs(delta) < Math.abs(referenceDelta);
+      lastWheelTime = now;
+      if (fresh || decaying || now < lockUntil) referenceDelta = delta;
+      if (fresh || decaying) accumulated = 0;
+      if (now < lockUntil || decaying) return;
 
-      lastWheelTimeRef.current = now;
-      lastAbsDeltaRef.current = absDelta;
+      const next = current + Math.sign(delta);
+      if (next < 0 || next >= slideCountRef.current) return;
 
-      if (now < lockUntilRef.current) {
-        return;
-      }
-
-      // Suppress decaying trackpad momentum tail after lock expires unless a fresh impulse arrives
-      if (timeSinceLast <= INERTIA_GAP_MS) {
-        const isFreshImpulse = absDelta > prevAbsDelta + 10 && absDelta >= 28;
-        if (!isFreshImpulse) {
-          return;
-        }
-      }
-
-      const stepDirection: 1 | -1 = e.deltaY > 0 ? 1 : -1;
-      const total = slideCountRef.current;
-      if (
-        (current === 0 && stepDirection === -1) ||
-        (current === total - 1 && stepDirection === 1)
-      ) {
-        resetWheelAcc();
-        return;
-      }
-
-      wheelAccRef.current += e.deltaY;
-      if (wheelResetTimerRef.current !== null) {
-        window.clearTimeout(wheelResetTimerRef.current);
-      }
-      wheelResetTimerRef.current = window.setTimeout(() => {
-        wheelAccRef.current = 0;
-        wheelResetTimerRef.current = null;
-      }, 140);
-
-      if (Math.abs(wheelAccRef.current) >= WHEEL_THRESHOLD) {
-        resetWheelAcc();
-        lockUntilRef.current = now + LOCK_MS;
-        navigateRef.current(current + stepDirection);
+      accumulated += delta;
+      if (Math.abs(accumulated) >= WHEEL_THRESHOLD) {
+        accumulated = 0;
+        gestureHandled = true;
+        lockUntil = now + LOCK_MS;
+        navigateRef.current(next);
       }
     };
 
@@ -230,22 +204,22 @@ export function FullPageDeck({
       if (e.key === "ArrowDown" || e.key === "PageDown") {
         if (current < total - 1) {
           e.preventDefault();
-          lockUntilRef.current = performance.now() + LOCK_MS;
+          lockUntil = performance.now() + LOCK_MS;
           navigateRef.current(current + 1);
         }
       } else if (e.key === "ArrowUp" || e.key === "PageUp") {
         if (current > 0) {
           e.preventDefault();
-          lockUntilRef.current = performance.now() + LOCK_MS;
+          lockUntil = performance.now() + LOCK_MS;
           navigateRef.current(current - 1);
         }
       } else if (e.key === "Home") {
         e.preventDefault();
-        lockUntilRef.current = performance.now() + LOCK_MS;
+        lockUntil = performance.now() + LOCK_MS;
         navigateRef.current(0);
       } else if (e.key === "End") {
         e.preventDefault();
-        lockUntilRef.current = performance.now() + LOCK_MS;
+        lockUntil = performance.now() + LOCK_MS;
         navigateRef.current(total - 1);
       }
     };
@@ -256,10 +230,6 @@ export function FullPageDeck({
     return () => {
       deckEl.removeEventListener("wheel", onWheel);
       window.removeEventListener("keydown", onKeyDown);
-      if (wheelResetTimerRef.current !== null) {
-        window.clearTimeout(wheelResetTimerRef.current);
-        wheelResetTimerRef.current = null;
-      }
     };
   }, [isDeckMode]);
 
@@ -276,7 +246,7 @@ export function FullPageDeck({
   return (
     <div
       ref={deckRef}
-      className="relative h-dvh w-full overflow-hidden bg-[#F6F8FC]"
+      className="relative h-dvh w-full overflow-clip bg-[#F6F8FC]"
     >
       {slides.map((slide, index) => {
         const isActive = index === activeIndex;
@@ -293,8 +263,8 @@ export function FullPageDeck({
             previousIndex === null
               ? { duration: 0 }
               : {
-                  y: { duration: 0.78, ease: DECK_EASE },
-                  scale: { duration: 0.78, ease: DECK_EASE },
+                  y: { duration: SLIDE_SECONDS, ease: DECK_EASE },
+                  scale: { duration: SLIDE_SECONDS, ease: DECK_EASE },
                   opacity: { duration: 0.52, ease: DECK_EASE },
                 };
         } else if (isPrevious) {
@@ -302,8 +272,8 @@ export function FullPageDeck({
             target = { y: "-10%", scale: 0.94, opacity: 0 };
             zIndex = 10;
             transition = {
-              y: { duration: 0.78, ease: DECK_EASE },
-              scale: { duration: 0.78, ease: DECK_EASE },
+              y: { duration: SLIDE_SECONDS, ease: DECK_EASE },
+              scale: { duration: SLIDE_SECONDS, ease: DECK_EASE },
               opacity: { duration: 0.55, ease: DECK_EASE },
             };
           } else {
