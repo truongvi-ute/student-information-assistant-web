@@ -246,7 +246,7 @@ export function FullPageDeck({
   return (
     <div
       ref={deckRef}
-      className="relative h-dvh w-full overflow-hidden bg-[#F6F8FC]"
+      className="relative h-dvh w-full overflow-clip bg-[#F6F8FC]"
     >
       {slides.map((slide, index) => {
         const isActive = index === activeIndex;

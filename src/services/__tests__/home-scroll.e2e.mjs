@@ -33,6 +33,25 @@ test("Home combines small trackpad deltas and accepts continuous wheel input", a
   assert.equal(new URL(page.url()).hash, "#quy-trinh");
 });
 
+test("The visible section matches the URL after each transition", async (t) => {
+  const page = await openDesktop(t);
+  for (const [id, delta] of [
+    ["kiem-chung", 120], ["quy-trinh", 120], ["lien-he", 120],
+    ["quy-trinh", -120], ["kiem-chung", -120], ["top", -120],
+  ]) {
+    await page.mouse.wheel(0, delta);
+    await page.waitForURL((url) => url.hash === (id === "top" ? "" : "#" + id), { timeout: 3000 });
+    await page.waitForTimeout(1000);
+    const slide = page.locator('div.h-dvh[aria-hidden="false"]');
+    const visible = await slide.evaluate((el, sectionId) => {
+      if (sectionId !== "top" && !el.querySelector("#" + sectionId)) return false;
+      return Math.abs(el.getBoundingClientRect().top) < 1 &&
+        el.contains(document.elementFromPoint(innerWidth / 2, innerHeight / 2));
+    }, id);
+    assert.ok(visible, id);
+  }
+});
+
 for (const deltas of [[8], [7, 8]]) {
   test(`Light scrolling (${deltas}) continues past the first section`, async (t) => {
     const page = await openDesktop(t);
