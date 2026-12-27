@@ -563,7 +563,7 @@ export function PdfHighlightViewer({
           )}
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
           {matches.length > 0 && (
             <div className="flex items-center gap-1">
               <Button
@@ -604,27 +604,29 @@ export function PdfHighlightViewer({
               </Button>
             </div>
           )}
-          <Button
-            type="button"
-            variant="outline"
-            size="icon"
-            onClick={() => setScale((s) => Math.max(0.5, Number((s - 0.15).toFixed(2))))}
-            aria-label="Thu nhỏ"
-            className="h-7 w-7"
-          >
-            <ZoomOut className="h-3.5 w-3.5" />
-          </Button>
-          <span className="min-w-11 text-center font-medium">{Math.round(scale * 100)}%</span>
-          <Button
-            type="button"
-            variant="outline"
-            size="icon"
-            onClick={() => setScale((s) => Math.min(2.2, Number((s + 0.15).toFixed(2))))}
-            aria-label="Phóng to"
-            className="h-7 w-7"
-          >
-            <ZoomIn className="h-3.5 w-3.5" />
-          </Button>
+          <div className="flex items-center gap-1.5">
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              onClick={() => setScale((s) => Math.max(0.5, Number((s - 0.15).toFixed(2))))}
+              aria-label="Thu nhỏ"
+              className="h-7 w-7"
+            >
+              <ZoomOut className="h-3.5 w-3.5" />
+            </Button>
+            <span className="min-w-11 text-center font-medium">{Math.round(scale * 100)}%</span>
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              onClick={() => setScale((s) => Math.min(2.2, Number((s + 0.15).toFixed(2))))}
+              aria-label="Phóng to"
+              className="h-7 w-7"
+            >
+              <ZoomIn className="h-3.5 w-3.5" />
+            </Button>
+          </div>
         </div>
       </div>
 

@@ -572,17 +572,25 @@ export function ChatbotContainer() {
                                     openReferencePanel();
                                   }
                                 }}
-                                className="inline-flex max-w-full items-center gap-1.5 rounded-[var(--radius-xs)] border border-[var(--citation-amber-border)] bg-[var(--citation-amber-bg)] px-2.5 py-1 text-[13px] font-medium text-[var(--citation-amber-text)] transition-colors duration-[120ms] hover:bg-[#FDE68A]/80 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+                                title={group.sourceTitle}
+                                className="flex min-h-11 w-full min-w-0 max-w-full items-start gap-2 rounded-[var(--radius-sm)] border border-[var(--citation-amber-border)] bg-[var(--citation-amber-bg)] px-3 py-2 text-left text-[13px] text-[var(--citation-amber-text)] transition-colors duration-[120ms] hover:bg-[#FDE68A]/80 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] sm:w-auto sm:max-w-sm"
                               >
                                 <BookOpen
-                                  className="h-3.5 w-3.5 shrink-0 text-[#B45309]"
+                                  className="mt-0.5 h-4 w-4 shrink-0 text-[#B45309]"
                                   aria-hidden="true"
                                 />
-                                <span className="max-w-[220px] truncate">
-                                  {group.sourceTitle}
-                                </span>
-                                <span className="shrink-0 font-semibold text-[#92400E] tabular-nums">
-                                  {group.chunks.length} đoạn
+                                <span className="min-w-0">
+                                  <span className="flex flex-wrap items-baseline gap-x-2">
+                                    <span className="font-semibold">
+                                      {group.documentId ? "Mở tài liệu" : "Xem nguồn"}
+                                    </span>
+                                    <span className="text-xs tabular-nums">
+                                      {group.chunks.length} đoạn trích
+                                    </span>
+                                  </span>
+                                  <span className="line-clamp-2 [overflow-wrap:anywhere]">
+                                    {group.sourceTitle}
+                                  </span>
                                 </span>
                               </button>
                             ))}
@@ -595,7 +603,7 @@ export function ChatbotContainer() {
                               }}
                               className="px-2 py-1 text-[13px] font-semibold text-[#0E4DA4] hover:underline cursor-pointer"
                             >
-                              Nguồn thông tin ({groupedSources.length})
+                              Danh sách nguồn ({groupedSources.length})
                             </button>
                           </div>
                         )}
