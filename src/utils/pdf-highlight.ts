@@ -29,12 +29,10 @@ export interface PageTextIndex {
   charMap: Array<{ spanIdx: number; charIdx: number } | null>;
   /** Chỉ số dòng hiển thị của span (-1 nếu span chỉ chứa khoảng trắng) */
   spanLine: number[];
-  /** Các span không rỗng thuộc từng dòng */
-  lineSpans: number[][];
+  /** Chỉ số các span trong từng ô, nhóm theo dòng */
+  lineCells: number[][][];
   /** Dải tọa độ dọc (top, bottom) của từng dòng hiển thị */
   lineBounds: Array<{ top: number; bottom: number }>;
-  /** Số ô (cụm span cách nhau xa theo chiều ngang) trên từng dòng */
-  lineCellCount: number[];
   /** Vị trí ký tự không trắng đầu/cuối của span và số ký tự không trắng */
   spanTrim: Array<{ a: number; b: number; nonSpace: number }>;
 }
@@ -51,6 +49,10 @@ export interface ChunkPhrases {
   short: string[];
   /** Header bảng: chỉ dùng chấm điểm trang, không tô */
   scoreOnly: string[];
+  /** Tiêu đề Markdown có thể được lặp ở đầu nhiều đoạn. */
+  heading: string;
+  /** Các cụm dài nằm trọn trong một ô có ngắt dòng. */
+  multilineCells: Set<string>;
 }
 
 export interface PageAnalysis {
@@ -98,49 +100,47 @@ function isTableSeparatorRow(line: string): boolean {
   return line.includes("-") && /^\|?[\s:|-]+\|?$/.test(line);
 }
 
+type TextBox = { left: number; right: number; height: number };
+
+// Dùng tỷ lệ theo chiều cao chữ để phân biệt mảnh chữ, từ và ô bảng ở mọi mức thu phóng.
+function inlineSeparator(a: TextBox, b: TextBox, sameLine = true, text = ""): string {
+  const height = Math.min(a.height, b.height);
+  if (!sameLine) {
+    // Tách số thứ tự ở cột bên trái, giữ đề mục chỉ thụt lề nhẹ.
+    return a.left - b.right > 0.8 * height && /^\d+[.)]?$/.test(text.trim()) ? HARD_SEP : " ";
+  }
+  const gap = Math.max(b.left - a.right, a.left - b.right);
+  if (gap > 0.8 * height) return HARD_SEP;
+  return gap > 0.15 * height ? " " : "";
+}
+
 /** Chuẩn hóa nhanh danh sách item từ `page.getTextContent()` (không cần vẽ canvas/DOM) */
 export function buildNormTextFromTextItems(
-  items: ReadonlyArray<{ str?: string; hasEOL?: boolean }>
+  items: ReadonlyArray<{
+    str?: string;
+    hasEOL?: boolean;
+    transform?: readonly number[];
+    width?: number;
+    height?: number;
+  }>
 ): string {
-  let normText = "";
-  let prevWasSpace = true;
-
-  for (const item of items) {
-    const raw = item.str;
-    if (!raw) continue;
-    if (normText.length > 0 && !prevWasSpace && !/^\s/.test(raw)) {
-      normText += " ";
-      prevWasSpace = true;
-    }
-
-    for (let i = 0; i < raw.length; i++) {
-      const ch = raw[i];
-      if (/\s/.test(ch)) {
-        if (!prevWasSpace) {
-          normText += " ";
-          prevWasSpace = true;
-        }
-      } else {
-        const isSpaceAfterPunct =
-          prevWasSpace &&
-          normText.endsWith(" ") &&
-          normText.length >= 2 &&
-          /[./]/.test(normText[normText.length - 2]);
-        if (isSpaceAfterPunct) {
-          normText = normText.slice(0, -1);
-        }
-        normText += ch.toLowerCase();
-        prevWasSpace = false;
+  let text = "";
+  let prev: (TextBox & { y: number }) | undefined;
+  for (const { str, hasEOL, transform, width, height } of items) {
+    if (str?.trim()) {
+      const box = transform && width != null && height
+        ? { left: transform[4], right: transform[4] + width, height, y: transform[5] }
+        : undefined;
+      if (prev && box) {
+        const sameLine = Math.abs(prev.y - box.y) < 0.5 * Math.min(prev.height, box.height);
+        text += inlineSeparator(prev, box, sameLine, str);
       }
+      prev = box;
     }
-
-    if (item.hasEOL && !prevWasSpace) {
-      normText += " ";
-      prevWasSpace = true;
-    }
+    text += str ?? "";
+    if (hasEOL) text += " ";
   }
-
-  return normText;
+  return normalizePhrase(text).replace(/ *\u0001 */g, HARD_SEP);
 }
 
 /** Tách nội dung 1 chunk thành các cụm tìm kiếm (dòng, mệnh đề, ô bảng) */
@@ -149,6 +149,7 @@ export function buildChunkPhrases(raw: string): ChunkPhrases {
   const strong: string[] = [];
   const short: string[] = [];
   const scoreOnly: string[] = [];
+  const multilineCells = new Set<string>();
 
   const addTo = (target: string[], candidate: string, minLen: number) => {
     const normalized = normalizePhrase(candidate);
@@ -196,7 +197,15 @@ export function buildChunkPhrases(raw: string): ChunkPhrases {
         const cleanedCell = cleanMarkdownForPdfSearch(cell);
         if (!cleanedCell) continue;
         if (isHeader) addTo(scoreOnly, cleanedCell, MIN_PHRASE_LEN);
-        else addText(cleanedCell);
+        else {
+          const start = strong.length;
+          addText(cleanedCell);
+          if (/<br\s*\/?>/i.test(cell)) {
+            for (const phrase of strong.slice(start)) {
+              if (phrase.split(" ").length >= WINDOW_WORDS) multilineCells.add(phrase);
+            }
+          }
+        }
       }
       return;
     }
@@ -204,7 +213,10 @@ export function buildChunkPhrases(raw: string): ChunkPhrases {
   });
 
   strong.sort((a, b) => b.length - a.length);
-  return { strong, short, scoreOnly };
+  const heading = strong.length > 1 && /^#{1,6}\s/.test(lines[0])
+    ? normalizePhrase(cleanMarkdownForPdfSearch(lines[0]))
+    : "";
+  return { strong, short, scoreOnly, heading, multilineCells };
 }
 
 export function totalPhraseLength(phrases: ChunkPhrases): number {
@@ -216,14 +228,15 @@ function findOccurrences(normText: string, phrase: string): NormRange[] {
   if (!phrase) return ranges;
   let idx = normText.indexOf(phrase);
   while (idx !== -1) {
-    ranges.push({ start: idx, end: idx + phrase.length });
-    idx = normText.indexOf(phrase, idx + phrase.length);
+    const end = idx + phrase.length;
+    // Không khớp số 1 của tên học phần với một phần của số 10 hoặc 21.
+    const partialNumber =
+      (/^\d/.test(phrase) && /\d/.test(normText.charAt(idx - 1))) ||
+      (/\d$/.test(phrase) && /\d/.test(normText.charAt(end)));
+    if (!partialNumber) ranges.push({ start: idx, end });
+    idx = normText.indexOf(phrase, end);
   }
   return ranges;
-}
-
-function cellGapThreshold(a: { height: number }, b: { height: number }): number {
-  return Math.max(6, 0.8 * Math.min(a.height, b.height));
 }
 
 /** Dựng chỉ mục văn bản của 1 trang. Gọi sau khi TextLayer đã được gắn vào DOM. */
@@ -284,14 +297,14 @@ export function buildPageTextIndex(textDivs: HTMLElement[]): PageTextIndex {
     }
   });
 
-  const lineCellCount = lineSpans.map((ids) => {
-    if (ids.length === 0) return 0;
-    const sorted = [...ids].sort((x, y) => spanRects[x].left - spanRects[y].left);
-    let cells = 1;
-    for (let k = 1; k < sorted.length; k++) {
-      const p = spanRects[sorted[k - 1]];
-      const c = spanRects[sorted[k]];
-      if (c.left - p.right > cellGapThreshold(p, c)) cells++;
+  const lineCells = lineSpans.map((ids) => {
+    ids.sort((x, y) => spanRects[x].left - spanRects[y].left);
+    const cells: number[][] = [];
+    for (let i = 0; i < ids.length; i++) {
+      if (i === 0 || inlineSeparator(spanRects[ids[i - 1]], spanRects[ids[i]]) === HARD_SEP) {
+        cells.push([]);
+      }
+      cells[cells.length - 1].push(ids[i]);
     }
     return cells;
   });
@@ -309,12 +322,10 @@ export function buildPageTextIndex(textDivs: HTMLElement[]): PageTextIndex {
     if (!isBlank && prevNonBlank >= 0) {
       const p = spanRects[prevNonBlank];
       const c = spanRects[spanIdx];
-      const threshold = cellGapThreshold(p, c);
-      const isCellBreak =
-        spanLine[prevNonBlank] === spanLine[spanIdx] &&
-        (c.left - p.right > threshold || p.left - c.right > threshold);
+      const sameLine = spanLine[prevNonBlank] === spanLine[spanIdx];
+      const separator = inlineSeparator(p, c, sameLine, raw);
 
-      if (isCellBreak) {
+      if (separator === HARD_SEP) {
         if (normText.endsWith(" ")) {
           normText = normText.slice(0, -1);
           charMap.pop();
@@ -324,7 +335,7 @@ export function buildPageTextIndex(textDivs: HTMLElement[]): PageTextIndex {
           charMap.push(null);
         }
         prevWasSpace = true;
-      } else if (!prevWasSpace && !/^\s/.test(raw)) {
+      } else if (separator === " " && !prevWasSpace && !/^\s/.test(raw)) {
         normText += " ";
         charMap.push(null);
         prevWasSpace = true;
@@ -365,9 +376,8 @@ export function buildPageTextIndex(textDivs: HTMLElement[]): PageTextIndex {
     normText,
     charMap,
     spanLine,
-    lineSpans,
+    lineCells,
     lineBounds,
-    lineCellCount,
     spanTrim,
   };
 }
@@ -387,10 +397,26 @@ export function analyzePage(normText: string, phrases: ChunkPhrases): PageAnalys
     if (normText.includes(phrase)) result.exactScore += phrase.length;
   }
 
+  let spacedText: string | undefined;
   for (const phrase of phrases.strong) {
-    const hits = findOccurrences(normText, phrase);
+    let hits = findOccurrences(normText, phrase);
+    // Thử lại trên văn bản gốc để giữ đúng vị trí ký tự khi PDF tách dấu câu hoặc số đề mục.
+    if (!hits.length && phrase.includes(":")) {
+      const alternative = phrase.includes(" :") ? phrase.replaceAll(" :", ":") : phrase.replaceAll(":", " :");
+      hits = findOccurrences(normText, alternative);
+    }
+    if (!hits.length && /^[ivxlcdm]+\./.test(phrase)) {
+      hits = findOccurrences(normText, phrase.replace(".", "." + HARD_SEP));
+    }
+    // Ô căn đều có thể chứa khoảng cách lớn như ranh giới cột. Chỉ thử lại cả cụm trong ô.
+    if (!hits.length && phrases.multilineCells.has(phrase)) {
+      spacedText ??= normText.replaceAll(HARD_SEP, " ");
+      hits = findOccurrences(spacedText, phrase);
+    }
     if (hits.length > 0) {
-      result.exactScore += phrase.length;
+      // Tiêu đề chung chỉ giúp chọn trang khi chưa có đủ căn cứ từ nội dung chính.
+      if (phrase === phrases.heading) result.windowScore += phrase.length;
+      else result.exactScore += phrase.length;
       result.exactRanges.push(...hits);
       result.exactGroups.push({ phrase, hits });
       continue;
@@ -497,10 +523,9 @@ function resolveChunkYBand(
 
   // Nhóm các anchor duy nhất theo khoảng cách dọc: một chunk liên tục không có khoảng trống lớn bất thường
   uniqueAnchors.sort((a, b) => a.top - b.top);
-  const avgHeight =
-    uniqueAnchors.reduce((s, a) => s + Math.max(8, a.bottom - a.top), 0) / uniqueAnchors.length;
-  // Cho phép khoảng hở tối đa ~6 dòng giữa 2 anchor kế tiếp trong cùng 1 chunk (đề phòng vài dòng ngắn không có anchor)
-  const maxGap = Math.max(75, avgHeight * 6.5);
+  const avgHeight = uniqueAnchors.reduce((s, a) => s + (a.bottom - a.top), 0) / uniqueAnchors.length;
+  // Tính theo chiều cao chữ để khoảng cách giữa tiêu đề và nội dung không phụ thuộc mức zoom.
+  const maxGap = avgHeight * 8;
 
   const clusters: Array<{ minY: number; maxY: number; weight: number; count: number }> = [];
   for (const a of uniqueAnchors) {
@@ -516,7 +541,7 @@ function resolveChunkYBand(
 
   clusters.sort((a, b) => b.weight - a.weight || b.count - a.count);
   const best = clusters[0];
-  const pad = Math.max(10, avgHeight * 1.1);
+  const pad = avgHeight * 1.1;
   return { minY: best.minY - pad, maxY: best.maxY + pad };
 }
 
@@ -525,7 +550,7 @@ function computeChunkSpanRanges(
   index: PageTextIndex,
   input: ChunkPageHighlight
 ): Map<number, LocalRange[]> {
-  const { normText, charMap, spanLine, spanRects, lineBounds, spanTrim, spans } = index;
+  const { normText, charMap, spanLine, lineBounds, spanTrim, spans } = index;
   const local = new Map<number, LocalRange[]>();
 
   // Xác định vùng dọc liên tục [minY, maxY] của chunk để loại bỏ các cụm lặp (như mã môn tiên quyết) ngoài chunk
@@ -555,23 +580,24 @@ function computeChunkSpanRanges(
     }
   };
 
-  // Tầng 1: cụm dài — chỉ giữ các hit nằm trong dải [minY, maxY] của chunk
+  // Ưu tiên mã tiên quyết lặp trên hàng có tên hoặc mã học phần khớp duy nhất.
+  const anchoredLines = new Set<number>();
+  const hitLine = (hit: NormRange) => {
+    const start = charMap[hit.start];
+    return start ? spanLine[start.spanIdx] : -1;
+  };
   for (const group of input.analysis.exactGroups) {
-    if (group.hits.length === 1) {
-      const hit = group.hits[0];
-      if (isInsideBand(getNormRangeYBounds(index, hit))) {
-        addNorm(hit, true);
-      }
-      continue;
-    }
-
-    // Cụm xuất hiện nhiều lần trên trang (ví dụ mã HP tiên quyết): chỉ giữ hit nằm trong vùng chunk
-    for (const hit of group.hits) {
-      if (isInsideBand(getNormRangeYBounds(index, hit))) {
-        addNorm(hit, true);
-      }
-    }
+    if (group.hits.length !== 1) continue;
+    const line = hitLine(group.hits[0]);
+    if (line >= 0 && index.lineCells[line].length > 1) anchoredLines.add(line);
   }
+  const exactHits: NormRange[] = [];
+  for (const group of input.analysis.exactGroups) {
+    const hits = group.hits.filter((hit) => isInsideBand(getNormRangeYBounds(index, hit)));
+    const anchored = hits.filter((hit) => anchoredLines.has(hitLine(hit)));
+    exactHits.push(...(anchored.length ? anchored : hits));
+  }
+  for (const hit of exactHits) addNorm(hit, true);
 
   for (const r of input.analysis.windowRanges) {
     if (isInsideBand(getNormRangeYBounds(index, r))) {
@@ -593,25 +619,13 @@ function computeChunkSpanRanges(
     }
   }
 
-  // Hỗ trợ hàng bảng nhiều dòng: nếu cụm dài khớp xuyên qua 2 dòng (ví dụ tên học phần bị xuống dòng),
-  // hoặc dòng liền kề bị kẹp trong cùng 1 ô nhiều dòng (số STT, số tín chỉ căn giữa theo chiều dọc),
-  // mở rộng strongLines cho các dòng nằm trong dải dọc của các hàng bảng đó.
+  // Giữ cả ô căn giữa theo chiều dọc khi tên học phần xuống dòng.
   const multiLineRowBands: Array<{ top: number; bottom: number }> = [];
-  for (const group of input.analysis.exactGroups) {
-    for (const hit of group.hits) {
-      const bounds = getNormRangeYBounds(index, hit);
-      if (!bounds || !isInsideBand(bounds)) continue;
-
-      const hitLines = new Set<number>();
-      for (let pos = hit.start; pos < hit.end; pos++) {
-        const m = charMap[pos];
-        if (m && spanLine[m.spanIdx] >= 0) hitLines.add(spanLine[m.spanIdx]);
-      }
-      if (hitLines.size >= 2) {
-        hitLines.forEach((l) => strongLines.add(l));
-        multiLineRowBands.push(bounds);
-      }
-    }
+  for (const hit of exactHits) {
+    const last = charMap[hit.end - 1];
+    if (!last || hitLine(hit) === spanLine[last.spanIdx]) continue;
+    const bounds = getNormRangeYBounds(index, hit);
+    if (bounds) multiLineRowBands.push(bounds);
   }
 
   // Các dòng nằm lọt trong dải dọc của một ô nhiều dòng (như STT `2`, `3`, `9` hoặc tín chỉ `2` căn giữa)
@@ -675,32 +689,17 @@ function computeChunkSpanRanges(
     }
   }
 
-  // Tô đều cả dòng bảng khi dòng có >= 2 span khớp
+  // Một ô có thể gồm nhiều span. Chỉ mở rộng trong các ô thực sự khớp.
   for (const line of strongLines) {
-    if (index.lineCellCount[line] < 2) continue;
-    const ids = index.lineSpans[line];
-    const hitCount = ids.filter((id) => local.has(id)).length;
-    if (hitCount < 2) continue;
-    for (const id of ids) {
-      const t = spanTrim[id];
-      if (t.nonSpace === 0) continue;
-      const existing = local.get(id);
-      local.set(id, [{ start: t.a, end: t.b, exact: existing?.some((r) => r.exact) ?? false }]);
-    }
-  }
-
-  // Tô đủ các span căn giữa ô (STT, số tín chỉ) nằm trong dải dọc của hàng bảng nhiều dòng đã khớp
-  for (const band of multiLineRowBands) {
-    for (let spanIdx = 0; spanIdx < spans.length; spanIdx++) {
-      const t = spanTrim[spanIdx];
-      if (t.nonSpace === 0) continue;
-      const r = spanRects[spanIdx];
-      const midY = r.top + r.height / 2;
-      if (midY >= band.top - 2 && midY <= band.bottom + 2) {
-        const existing = local.get(spanIdx);
-        local.set(spanIdx, [
-          { start: t.a, end: t.b, exact: existing?.some((item) => item.exact) ?? false },
-        ]);
+    const cells = index.lineCells[line];
+    if (cells.length < 2) continue;
+    const matched = cells.filter((cell) => cell.some((id) => local.has(id)));
+    if (matched.length < 2) continue;
+    for (const cell of matched) {
+      for (const id of cell) {
+        const { a, b } = spanTrim[id];
+        const exact = local.get(id)?.some((r) => r.exact) ?? false;
+        local.set(id, [{ start: a, end: b, exact }]);
       }
     }
   }
