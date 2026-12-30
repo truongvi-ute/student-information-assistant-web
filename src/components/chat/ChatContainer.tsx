@@ -164,11 +164,11 @@ export function ChatContainer({
           <button
             type="button"
             onClick={() => setIsAdvisorDialogOpen(true)}
-            aria-label="Tìm và liên hệ cố vấn mới"
+            aria-label="Liên hệ tư vấn viên"
             className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-[var(--radius-sm)] bg-[#E7EFFB] px-2.5 text-[12px] font-semibold text-[var(--cobalt-start)] hover:bg-[var(--cobalt-start)] hover:text-white transition-colors duration-[120ms] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
           >
             <UserPlus className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span>Cố vấn</span>
+            <span>Liên hệ</span>
           </button>
         </div>
         <AdvisorConversationList
@@ -251,11 +251,11 @@ export function ChatContainer({
             <button
               type="button"
               onClick={() => setIsAdvisorDialogOpen(true)}
-              aria-label="Tìm và liên hệ cố vấn mới"
+              aria-label="Liên hệ tư vấn viên"
               className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-[var(--radius-sm)] bg-[#E7EFFB] px-2.5 text-[12px] font-semibold text-[var(--cobalt-start)] hover:bg-[var(--cobalt-start)] hover:text-white transition-colors duration-[120ms] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
             >
               <UserPlus className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span>Cố vấn</span>
+              <span>Liên hệ</span>
             </button>
           </div>
           <AdvisorConversationList
@@ -328,7 +328,7 @@ export function ChatContainer({
                           : "bg-[var(--avatar-sky-bg)] text-[var(--avatar-sky-fg)] border-[#7DD3FC]/60"
                       }`}
                     >
-                      {effectiveSelectedContact.role === "ADVISOR" ? "Cố vấn" : "Sinh viên"}
+                      {effectiveSelectedContact.role === "ADVISOR" ? "Tư vấn viên" : "Sinh viên"}
                     </span>
                   </div>
                   <p className="truncate text-[12.5px] leading-tight text-[#4E617D]">
@@ -343,7 +343,7 @@ export function ChatContainer({
                 </h1>
                 <p className="truncate text-[12.5px] leading-tight text-[#4E617D]">
                   {userRole === "STUDENT"
-                    ? "Trao đổi trực tiếp với cố vấn học tập"
+                    ? "Nhắn tin với tư vấn viên"
                     : "Trao đổi và giải đáp cho sinh viên"}
                 </p>
               </div>

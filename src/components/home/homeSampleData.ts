@@ -162,7 +162,7 @@ export const WORKFLOW_STAGES: WorkflowStageItem[] = [
     title: "Tư vấn trực tiếp theo thời gian thực",
     summary:
       "Sinh viên nhắn tin với Tư vấn viên Phòng Đào tạo trên cùng giao diện.",
-    detailHeadline: "Chuyển tiếp liền mạch sang Cố vấn phụ trách",
+    detailHeadline: "Chuyển câu hỏi đến tư vấn viên",
     detailDescription:
       "Dành cho tài khoản Sinh viên khi cần xử lý hồ sơ riêng; đồng bộ tin nhắn thời gian thực và trạng thái đã đọc.",
     stageNodes: [

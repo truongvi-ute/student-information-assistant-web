@@ -78,7 +78,7 @@ export function AdvisorContactDialog({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Liên hệ cố vấn học tập"
+      aria-label="Liên hệ tư vấn viên"
       onClick={onClose}
       className="fixed inset-0 z-50 bg-[var(--modal-overlay)] backdrop-blur-[3px] flex items-center justify-center p-4"
     >
@@ -89,10 +89,10 @@ export function AdvisorContactDialog({
         <div className="p-5 border-b border-[var(--border-card-flat)] flex items-center justify-between bg-white">
           <div>
             <h3 className="font-display text-base font-bold text-[var(--ink-950)]">
-              Liên hệ cố vấn học tập
+              Liên hệ tư vấn viên
             </h3>
             <p className="text-xs text-[var(--ink-muted-hero)] mt-0.5">
-              Chọn cố vấn để bắt đầu trao đổi hoặc tiếp tục hội thoại
+              Chọn người bạn muốn trao đổi.
             </p>
           </div>
           <Button
@@ -114,7 +114,7 @@ export function AdvisorContactDialog({
               type="text"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="Tìm theo tên cố vấn..."
+              placeholder="Tìm theo tên tư vấn viên..."
               className="pl-9 h-10 rounded-[var(--radius-sm)] text-[13px] border-[var(--border-input)] bg-white text-[var(--ink-950)] placeholder:text-[var(--ink-subtle)] focus:border-[var(--cobalt-start)]"
             />
           </div>
@@ -161,7 +161,7 @@ export function AdvisorContactDialog({
             </div>
           ) : filteredAdvisors.length === 0 ? (
             <div className="text-center py-10 text-xs text-[var(--ink-subtle)]">
-              Không tìm thấy cố vấn phù hợp
+              Không tìm thấy tư vấn viên phù hợp
             </div>
           ) : (
             filteredAdvisors.map((advisor) => {
@@ -202,11 +202,11 @@ export function AdvisorContactDialog({
                     {hasExisting && (
                       <span className="text-[11px] text-[var(--status-active-fg)] bg-[var(--status-active-bg)] px-2 py-0.5 rounded-[var(--radius-xs)] flex items-center gap-1 font-medium">
                         <UserCheck className="w-3 h-3" />
-                        Đã có chat
+                        Đã liên hệ
                       </span>
                     )}
-                    <span className="text-[11px] px-2 py-0.5 rounded-[var(--radius-xs)] bg-[var(--advisor-teal-bg)] text-[var(--advisor-teal-text)] border border-[var(--advisor-teal-ring)]/35 font-semibold">
-                      Cố vấn
+                    <span className="hidden sm:inline-flex text-[11px] px-2 py-0.5 rounded-[var(--radius-xs)] bg-[var(--advisor-teal-bg)] text-[var(--advisor-teal-text)] border border-[var(--advisor-teal-ring)]/35 font-semibold">
+                      Tư vấn viên
                     </span>
                   </div>
                 </button>

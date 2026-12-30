@@ -25,7 +25,7 @@ export default function ChatPage() {
         <title>Tin nhắn | SIA HCMUTE</title>
         <meta
           name="description"
-          content="Trao đổi trực tiếp giữa Cố vấn học tập và sinh viên."
+          content="Trao đổi trực tiếp giữa sinh viên và tư vấn viên."
         />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
       </Head>

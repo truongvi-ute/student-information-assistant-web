@@ -182,7 +182,7 @@ export const HomeView: React.FC = () => {
     ? "Quản lý người dùng"
     : isAdvisor
       ? "Quản lý tài liệu"
-      : "Nhắn Cố vấn học tập";
+      : "Nhắn tin với tư vấn viên";
   const footerSecondaryIcon: "chat" | "users" | "documents" = isAdmin
     ? "users"
     : isAdvisor
@@ -192,7 +192,7 @@ export const HomeView: React.FC = () => {
     ? "Kiểm duyệt kho tài liệu tri thức, quản lý người dùng và danh mục đào tạo."
     : isAdvisor
       ? "Giải đáp câu hỏi trực tiếp từ sinh viên và quản lý tài liệu học vụ."
-      : "Hỏi AI có dẫn nguồn gốc, hoặc nhắn Cố vấn học tập.";
+      : "Hỏi AI để nhận câu trả lời kèm nguồn trích dẫn hoặc nhắn tin với tư vấn viên.";
 
   const getWorkflowAction = (
     type: "chatbot" | "chat" | "portal"

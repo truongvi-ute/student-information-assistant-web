@@ -72,7 +72,7 @@ export const AuthContainer: React.FC<AuthContainerProps> = ({
 
   const pageDesc =
     mode === "login"
-      ? "Đăng nhập tài khoản SIA HCMUTE để truy cập nền tảng trợ lý học tập và kết nối cố vấn."
+      ? "Đăng nhập SIA HCMUTE để hỏi Chatbot và trao đổi với tư vấn viên."
       : "Đăng ký tài khoản SIA HCMUTE dành cho sinh viên Trường ĐH Sư phạm Kỹ thuật TP.HCM.";
 
   const registrationSteps: AuthProgressStep[] | undefined =
@@ -104,8 +104,8 @@ export const AuthContainer: React.FC<AuthContainerProps> = ({
     step === "OTP"
       ? "Xác thực địa chỉ email để hoàn tất đăng ký và lưu lịch sử tra cứu."
       : mode === "login"
-        ? "Đăng nhập để lưu lại các cuộc hội thoại AI kèm trích dẫn gốc và nhắn tin cùng cố vấn học tập."
-        : "Đăng ký chỉ với một bước xác thực email để sử dụng trợ lý học vụ và kết nối cố vấn chuyên trách.";
+        ? "Đăng nhập để lưu hội thoại AI kèm nguồn trích dẫn và nhắn tin với tư vấn viên."
+        : "Đăng ký và xác thực email để sử dụng trợ lý học vụ và liên hệ với tư vấn viên.";
 
   return (
     <AuthLayout

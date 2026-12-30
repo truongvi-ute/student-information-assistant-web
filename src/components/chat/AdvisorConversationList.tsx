@@ -82,7 +82,7 @@ export function AdvisorConversationList({
     unreadConversationsCount > 0 ? filterMode : "ALL";
 
   const searchPlaceholder = isStudent
-    ? "Tìm cố vấn, khoa, nội dung..."
+    ? "Tìm tên, phòng ban, tin nhắn..."
     : "Tìm sinh viên, nội dung...";
 
   const query = searchTerm.trim().toLowerCase();
@@ -378,7 +378,7 @@ export function AdvisorConversationList({
                 {hasActiveFilter
                   ? "Thử xóa bộ lọc hoặc nhập từ khóa khác."
                   : isStudent
-                  ? "Chọn cố vấn phụ trách để bắt đầu trao đổi trực tiếp."
+                  ? "Chọn tư vấn viên để bắt đầu trao đổi."
                   : "Các câu hỏi mới từ sinh viên sẽ hiển thị tại đây."}
               </p>
             </div>
@@ -406,7 +406,7 @@ export function AdvisorConversationList({
                   className="h-8 gap-1.5 rounded-[var(--radius-sm)] bg-[#E7EFFB] text-[12px] font-semibold text-[#0E4DA4] shadow-none hover:bg-[#0E4DA4] hover:text-white transition-colors duration-150 cursor-pointer"
                 >
                   <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Liên hệ cố vấn</span>
+                  <span>Liên hệ tư vấn viên</span>
                 </Button>
               )
             )}

@@ -614,7 +614,7 @@ export function ChatbotContainer() {
                               disabled={!message.replyToMessageId}
                               title={
                                 message.replyToMessageId
-                                  ? "Chuyển tiếp cặp hỏi đáp này tới cố vấn học tập"
+                                  ? "Chuyển tiếp câu hỏi và câu trả lời tới tư vấn viên"
                                   : "Câu trả lời cũ chưa liên kết câu hỏi nên không thể chuyển tiếp"
                               }
                               onClick={() => {

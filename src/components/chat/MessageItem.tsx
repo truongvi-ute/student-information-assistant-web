@@ -137,7 +137,7 @@ export function MessageItem({
               </span>
               {partnerRole === "ADVISOR" && (
                 <span className="rounded-[var(--radius-xs)] bg-[var(--advisor-teal-bg)] px-1.5 py-0.5 text-[11.5px] font-semibold text-[var(--advisor-teal-text)]">
-                  Cố vấn
+                  Tư vấn viên
                 </span>
               )}
               {partnerRole === "STUDENT" && (

@@ -264,7 +264,7 @@ export function ConsultationProvider({
           const senderRole = existingConv?.partnerRole ?? fallbackRole;
           const senderName =
             existingConv?.partnerName ??
-            (senderRole === "ADVISOR" ? "Cố vấn học tập" : "Sinh viên");
+            (senderRole === "ADVISOR" ? "Tư vấn viên" : "Sinh viên");
 
           if (toastTimerRef.current) {
             clearTimeout(toastTimerRef.current);
@@ -420,7 +420,7 @@ export function ConsultationProvider({
         accountId: partnerId,
         fullName:
           fallbackName ||
-          (currentUserRoleRef.current === "ADVISOR" ? "Sinh viên" : "Cố vấn học tập"),
+          (currentUserRoleRef.current === "ADVISOR" ? "Sinh viên" : "Tư vấn viên"),
         role:
           fallbackRole ||
           (currentUserRoleRef.current === "ADVISOR" ? "STUDENT" : "ADVISOR"),
