@@ -80,7 +80,7 @@ function AdvisorIntroCard({ contact }: AdvisorIntroCardProps) {
         {contact.fullName}
       </p>
       <span className="mt-1.5 inline-flex rounded-[var(--radius-xs)] bg-[var(--advisor-teal-bg)] px-2 py-0.5 text-[11.5px] font-semibold text-[var(--advisor-teal-text)]">
-        Cố vấn học tập
+        Tư vấn viên
       </span>
       {department ? (
         <p className="mt-1.5 text-[13px] text-[var(--ink-subtle)]">{department}</p>

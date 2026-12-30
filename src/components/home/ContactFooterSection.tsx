@@ -69,7 +69,7 @@ export function ContactFooterSection({
   secondaryHref,
   secondaryLabel,
   secondaryIcon = "chat",
-  ctaSubtitle = "Hỏi AI có dẫn nguồn gốc, hoặc nhắn Cố vấn học tập.",
+  ctaSubtitle = "Hỏi AI để nhận câu trả lời kèm nguồn trích dẫn hoặc nhắn tin với tư vấn viên.",
   onNavigateSection,
 }: ContactFooterSectionProps) {
   const SecondaryIcon =

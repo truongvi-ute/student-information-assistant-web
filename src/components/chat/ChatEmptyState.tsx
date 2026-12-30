@@ -46,7 +46,7 @@ export function ChatEmptyState({
         <p className="text-xs text-[var(--ink-muted-hero)] mt-1.5 leading-relaxed">
           {userRole === "ADVISOR"
             ? "Vui lòng chọn một sinh viên từ danh sách bên trái để xem và trả lời tin nhắn."
-            : "Vui lòng chọn một người từ danh sách bên trái hoặc nhấn “Cố vấn” để bắt đầu."}
+            : "Chọn một hội thoại hoặc nhấn “Liên hệ” để tìm tư vấn viên."}
         </p>
       </div>
     </div>

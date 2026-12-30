@@ -96,7 +96,7 @@ export function InteractiveWorkflowStage({
               Kết hợp tra cứu tự động và tư vấn con người
             </h2>
             <p className="mt-2 text-[15px] leading-[1.55] text-[#4E617D]">
-              Khách hỏi thử AI tối đa 3 lượt; Sinh viên đăng nhập để hỏi không giới hạn và nhắn trực tiếp Cố vấn.
+              Khách được hỏi AI tối đa 3 lượt. Sinh viên đăng nhập để hỏi không giới hạn và nhắn tin với tư vấn viên.
             </p>
           </div>
         </ScrollReveal>

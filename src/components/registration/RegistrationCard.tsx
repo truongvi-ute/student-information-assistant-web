@@ -49,7 +49,7 @@ export const RegistrationCard: React.FC<RegistrationCardProps> = ({
         </h2>
 
         <p className="mt-1.5 text-sm leading-5 text-[var(--ink-600)]">
-          Tạo tài khoản SIA để tra cứu và kết nối với cố vấn học tập.
+          Tạo tài khoản SIA để tra cứu thông tin và liên hệ với tư vấn viên.
         </p>
       </div>
 

@@ -28,7 +28,7 @@ interface AuthLayoutProps {
 const DEFAULT_HIGHLIGHTS = [
   "Tra cứu quy chế kèm trích dẫn trang gốc",
   "Lưu lịch sử hỏi đáp AI theo tài khoản",
-  "Kết nối trực tiếp cố vấn học tập",
+  "Trao đổi trực tiếp với tư vấn viên",
 ];
 
 export const AuthLayout: React.FC<AuthLayoutProps> = ({

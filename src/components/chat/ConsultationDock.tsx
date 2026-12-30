@@ -157,11 +157,11 @@ export function ConsultationDock({ isWideDesktop }: ConsultationDockProps) {
             <button
               type="button"
               onClick={() => setIsAdvisorDialogOpen(true)}
-              aria-label="Tìm và liên hệ cố vấn mới"
+              aria-label="Liên hệ tư vấn viên"
               className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-[var(--radius-sm)] bg-[#E7EFFB] px-2.5 text-[12px] font-semibold text-[var(--cobalt-start)] hover:bg-[var(--cobalt-start)] hover:text-white transition-colors duration-[120ms] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
             >
               <UserPlus className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span>Cố vấn</span>
+              <span>Liên hệ</span>
             </button>
           )}
           {showingThread && (
@@ -233,11 +233,11 @@ export function ConsultationDock({ isWideDesktop }: ConsultationDockProps) {
                   {effectiveSelectedContact.fullName}
                 </p>
                 <span className="shrink-0 rounded-[var(--radius-xs)] border border-[var(--advisor-teal-ring)]/35 bg-[var(--advisor-teal-bg)] px-1.5 py-0.5 text-[10.5px] font-semibold text-[var(--advisor-teal-text)]">
-                  Cố vấn
+                  Tư vấn viên
                 </span>
               </div>
               <p className="truncate text-[12px] text-[#4E617D]">
-                {effectiveSelectedContact.departmentName || "Cố vấn học tập"}
+                {effectiveSelectedContact.departmentName || "Tư vấn trực tiếp"}
               </p>
             </div>
           </div>

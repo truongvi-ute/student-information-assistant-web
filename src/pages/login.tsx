@@ -25,7 +25,7 @@ export default function LoginPage() {
         </title>
         <meta
           name="description"
-          content="Đăng nhập tài khoản SIA HCMUTE để truy cập nền tảng trợ lý học tập và kết nối cố vấn."
+          content="Đăng nhập SIA HCMUTE để hỏi Chatbot và trao đổi với tư vấn viên."
           key="description"
         />
       </Head>

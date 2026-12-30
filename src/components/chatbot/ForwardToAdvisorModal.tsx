@@ -29,13 +29,13 @@ function formatForwardError(err: unknown): string {
       return "Không thể gửi lại yêu cầu này. Câu hỏi nguồn có thể không còn khả dụng hoặc bản gửi trước đã bị xóa hay thu hồi. Vui lòng đóng và mở lại hộp thoại để kiểm tra.";
     }
     if (err.status === 404) {
-      return "Không tìm thấy câu trả lời AI hoặc cố vấn đã chọn.";
+      return "Không tìm thấy câu trả lời AI hoặc tư vấn viên đã chọn.";
     }
     if (err.status === 403) {
-      return "Bạn hoặc cố vấn hiện không khả dụng để chuyển tiếp tin nhắn.";
+      return "Hiện không thể chuyển tiếp tin nhắn đến tư vấn viên này.";
     }
     if (err.status === 400) {
-      return "Dữ liệu chuyển tiếp không hợp lệ. Vui lòng kiểm tra ghi chú và cố vấn.";
+      return "Vui lòng kiểm tra lại ghi chú và tư vấn viên đã chọn.";
     }
   }
   return "Không thể chuyển tiếp câu trả lời AI. Vui lòng thử lại.";

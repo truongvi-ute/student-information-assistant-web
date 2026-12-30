@@ -47,7 +47,7 @@ export function ChatIncomingToast({
               <MessageSquare className="h-3 w-3 shrink-0" />
               <span>
                 {toast.senderRole === "ADVISOR"
-                  ? "Tin nhắn mới • Cố vấn"
+                  ? "Tin nhắn mới • Tư vấn viên"
                   : "Tin nhắn mới • Sinh viên"}
               </span>
             </div>

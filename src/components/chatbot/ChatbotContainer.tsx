@@ -42,24 +42,24 @@ function formatChatbotTime(isoString?: string): string {
 
 const RESEARCH_DESK_GROUPS = [
   {
-    topic: "Quy chế & Học vụ",
+    topic: "Tiểu luận & Khóa luận",
     prompts: [
-      "Điều kiện xét tốt nghiệp ngành CNTT khóa 2023 cần bao nhiêu tín chỉ?",
-      "Khi nào sinh viên bị hạ bậc xếp loại tốt nghiệp?",
+      "Em cần tích lũy bao nhiêu tín chỉ để được đăng ký khóa luận tốt nghiệp?",
+      "Em có thể thực tập tốt nghiệp và làm khóa luận trong cùng một học kỳ không?",
     ],
   },
   {
-    topic: "Ngoại ngữ & Chương trình",
+    topic: "Tiếng Anh & Chứng chỉ",
     prompts: [
-      "Quy định chuẩn đầu ra ngoại ngữ mới nhất thay thế các quy định cũ nào?",
-      "Chứng chỉ tiếng Anh quốc tế nào được xét miễn học phần?",
+      "Nộp chứng chỉ tiếng Anh từ học kỳ nào thì bị trừ điểm quy đổi và mỗi học kỳ bị trừ bao nhiêu điểm?",
+      "Cần đạt tối thiểu bao nhiêu điểm TOEIC để được quy đổi 10 điểm cho cả 5 học phần Anh văn?",
     ],
   },
   {
-    topic: "Đăng ký & Kế hoạch",
+    topic: "Học vụ & Tốt nghiệp",
     prompts: [
-      "Kế hoạch đăng ký và chỉnh sửa học phần qua mạng học kỳ mới?",
-      "Tôi có thể tra cứu biểu đồ kế hoạch năm học ở đâu?",
+      "Ngoài các đợt xét tốt nghiệp định kỳ, trường tổ chức xét tốt nghiệp sớm vào những tháng nào?",
+      "Sinh viên Khoa CNTT cần tích lũy bao nhiêu điểm Chuyên đề doanh nghiệp để hoàn thành học phần?",
     ],
   },
 ] as const;
@@ -614,7 +614,7 @@ export function ChatbotContainer() {
                               disabled={!message.replyToMessageId}
                               title={
                                 message.replyToMessageId
-                                  ? "Chuyển tiếp cặp hỏi đáp này tới cố vấn học tập"
+                                  ? "Chuyển tiếp câu hỏi và câu trả lời tới tư vấn viên"
                                   : "Câu trả lời cũ chưa liên kết câu hỏi nên không thể chuyển tiếp"
                               }
                               onClick={() => {
